@@ -78,7 +78,12 @@ export default defineConfig({
                 id: "speqify@8cells.dev",
                 strict_min_version: "140.0",
                 data_collection_permissions: {
-                  required: ["browsingActivity", "websiteActivity", "websiteContent"],
+                  required: [
+                    "authenticationInfo",
+                    "browsingActivity",
+                    "websiteActivity",
+                    "websiteContent",
+                  ],
                 },
               },
             },
