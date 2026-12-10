@@ -113,10 +113,15 @@ test.describe("reproduction steps", () => {
     await saveSettings(serviceWorker, { capture: baseCapture });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
+    await page.evaluate(() => {
+      addEventListener("pageshow", (e) => ((window as unknown as { restored: boolean }).restored = e.persisted));
+    });
     await page.click("#next");
     await page.waitForURL("**/page2.html");
-    await page.goBack();
-    await page.waitForURL("**/index.html");
+    await page.goBack({ waitUntil: "commit" }); // a page restored from the cache fires no load
+    await page.waitForURL("**/index.html", { waitUntil: "commit" });
+    // The page came back from the back/forward cache: its content script never restarted.
+    expect(await page.evaluate(() => (window as unknown as { restored?: boolean }).restored)).toBe(true);
     await page.waitForTimeout(500);
     await page.click("#go");
     await stopRecording(panel);

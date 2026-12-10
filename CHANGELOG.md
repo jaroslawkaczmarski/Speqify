@@ -6,6 +6,20 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+- Reproduction steps, console errors and failed requests are no longer lost when the page
+  navigates during a recording, including going back to a page from the browser's cache.
+  The recording follows the tab to each new page, and the blur follows it too, with no time
+  limit (it used to give up after 15 seconds).
+- Navigation steps now include pages Speqify can't run on and reloads.
+
+### Changed
+- Firefox: the add-on declares the data it sends to your tracker and AI endpoint, as
+  addons.mozilla.org requires for new add-ons, and needs Firefox 140 or later (was 128).
+
+### Added
+- Browser tests (`podman compose run --rm e2e`), run before each release.
+
 ## [0.3.0] — 2026-12-10
 
 ### Added

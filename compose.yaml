@@ -60,7 +60,7 @@ services:
       COREPACK_HOME: /tmp/.corepack
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       CI: "1"
-      E2E_WHISPER: $${E2E_WHISPER:-}
+      E2E_WHISPER: ${E2E_WHISPER:-}
     # The image's Node has no corepack, so install the pnpm version pinned in package.json.
     command: ["bash", "-lc", "npm install -g -s --prefix /tmp/pnpm pnpm@9.15.0 && export PATH=/tmp/pnpm/bin:$PATH && pnpm ext:build && pnpm ext:e2e"]
   audit:

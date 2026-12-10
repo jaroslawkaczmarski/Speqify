@@ -57,6 +57,8 @@ export const test = base.extend<Fixtures>({
     const context = await chromium.launchPersistentContext(profile, {
       channel: "chromium",
       headless: true,
+      // Playwright turns the back/forward cache off; users have it on.
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
       viewport: { width: 1000, height: 700 },
       args: [
         `--disable-extensions-except=${EXTENSION_DIR}`,

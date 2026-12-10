@@ -1,17 +1,26 @@
 import { browser } from "#imports";
-import { emptyContext, type CaptureContext } from "@speqify/core";
 import {
-  MASK_PORT,
+  emptyContext,
+  type CaptureContext,
+  type ConsoleEntry,
+  type JsErrorEntry,
+  type NetworkEntry,
+  type PageInfo,
+  type ReproStep,
+} from "@speqify/core";
+import {
+  SESSION_PORT,
   type AreaResponse,
   type BackgroundRequest,
   type ContentRequest,
   type ContextResponse,
   type LiveClickMessage,
-  type MaskPortReply,
-  type MaskPortRequest,
   type PickResponse,
   type ScreenshotResponse,
+  type SessionMessage,
+  type SessionRequest,
 } from "./messaging";
+import { maskText } from "./lib/mask";
 
 async function activeTab() {
   const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
@@ -50,51 +59,24 @@ async function sendToTab<T>(tabId: number, msg: ContentRequest): Promise<T> {
   }
 }
 
-/** Collect console/network/error/step context from the active tab's content script. */
+/** The page's address, title and buffers, or null when no content script answers. */
+async function readPage(tabId: number): Promise<ContextResponse | null> {
+  try {
+    return await sendToTab<ContextResponse>(tabId, { type: "SPEQIFY_GET_CONTEXT" } satisfies ContentRequest);
+  } catch {
+    return null; // no content script (chrome://, web store, etc.)
+  }
+}
+
+function tabPageInfo(tab: { url?: string; title?: string } | undefined): PageInfo {
+  return { url: tab?.url ?? "", title: tab?.title ?? "", userAgent: navigator.userAgent, viewport: { w: 0, h: 0, dpr: 1 } };
+}
+
+/** Console/network/error context of the active tab, outside a capture session (no steps). */
 export async function getContext(): Promise<CaptureContext> {
   const tab = await activeTab();
-  const fallback = emptyContext({
-    url: tab?.url ?? "",
-    title: tab?.title ?? "",
-    userAgent: navigator.userAgent,
-    viewport: { w: 0, h: 0, dpr: 1 },
-  });
-  if (!tab?.id) return fallback;
-  try {
-    const res = await sendToTab<ContextResponse>(tab.id, {
-      type: "SPEQIFY_GET_CONTEXT",
-    } satisfies ContentRequest);
-    return {
-      page: res.page,
-      console: res.console,
-      network: res.network,
-      errors: res.errors,
-      steps: res.steps ?? [],
-    };
-  } catch {
-    return fallback; // no content script (chrome://, web store, etc.)
-  }
-}
-
-/** Tell the active tab to begin/stop a capture (resets step buffer, streams live clicks). */
-export async function startCapture(trackSteps: boolean): Promise<void> {
-  const tab = await activeTab();
-  if (!tab?.id) return;
-  try {
-    await sendToTab(tab.id, { type: "SPEQIFY_START_CAPTURE", trackSteps } satisfies ContentRequest);
-  } catch {
-    /* no content script on this page */
-  }
-}
-
-export async function endCapture(): Promise<void> {
-  const tab = await activeTab();
-  if (!tab?.id) return;
-  try {
-    await sendToTab(tab.id, { type: "SPEQIFY_END_CAPTURE" } satisfies ContentRequest);
-  } catch {
-    /* ignore */
-  }
+  const res = tab?.id != null ? await readPage(tab.id) : null;
+  return res ? { ...res, steps: [] } : emptyContext(tabPageInfo(tab));
 }
 
 /** Subscribe to live click coordinates streamed during a capture. Returns an unsubscribe fn. */
@@ -154,58 +136,132 @@ export class MaskUnavailable extends Error {
   }
 }
 
-export interface MaskSession {
-  /** Unmask the page. */
+/** Same cap as the page's own buffers. */
+const MAX = 100;
+const keepLast = <T>(list: T[]) => list.slice(-MAX);
+
+export interface CaptureSession {
+  /** Everything the session recorded, across every page it covered, merged with the
+   *  current page's address, title and buffers. */
+  context(): Promise<CaptureContext>;
+  /** End the session: the page stops recording and is unmasked. */
   stop(): void;
 }
 
+export interface SessionOptions {
+  /** Record reproduction steps (recordings) or only the page buffers (screenshots). */
+  trackSteps: boolean;
+  /** Blur personal data with these extra selectors; null = don't mask. */
+  mask: string[] | null;
+  /** A page opened during the session couldn't be masked (it is neither masked nor recorded). */
+  onMaskFailed?: () => void;
+}
+
 /**
- * Blur personal data on the active tab until `stop()` (or until this panel closes). Resolves
- * once the tab has painted the mask, so a capture taken afterwards is masked; throws
- * MaskUnavailable if the tab never confirms. After a navigation the new page is masked again
- * as soon as its content script is up (its first frames can render before that).
+ * Start a capture session on the active tab (see SESSION_PORT). Resolves once the page records
+ * and, when masking, has painted the mask, so a capture taken afterwards is masked. Throws
+ * MaskUnavailable if masking was asked for and the page can't be masked. Without masking, a
+ * page Speqify can't reach (a browser page) still starts a session, which picks up the next
+ * page the tab opens. After a full navigation the session moves on to the new document as soon
+ * as its content script runs (its first frames can render before that).
  */
-export async function startMask(selectors: string[]): Promise<MaskSession> {
+export async function startSession(opts: SessionOptions): Promise<CaptureSession> {
   const tab = await activeTab();
-  if (tab?.id == null) throw new MaskUnavailable();
+  if (tab?.id == null) {
+    if (opts.mask) throw new MaskUnavailable();
+    return { context: getContext, stop() {} };
+  }
   const tabId = tab.id;
   let stopped = false;
-  let port: ReturnType<typeof browser.tabs.connect> | null = null;
+  const steps: ReproStep[] = [];
+  // Buffers streamed by documents that are gone (navigated away from), oldest first.
+  const earlier = { console: [] as ConsoleEntry[], network: [] as NetworkEntry[], errors: [] as JsErrorEntry[] };
+  // The connected document: its port and what it streamed (its own buffers hold more).
+  type Live = { port: ReturnType<typeof browser.tabs.connect>; console: ConsoleEntry[]; network: NetworkEntry[]; errors: JsErrorEntry[] };
+  let live: Live | null = null;
 
-  /** "applied"; "failed" (the page blocked the styles); "absent" (no content script answered
-   *  the connection); or "timeout" (one is there but didn't answer in time). */
-  type Outcome = "applied" | "failed" | "absent" | "timeout";
+  /** "started"; "mask-failed" (the page blocked the mask); "absent" (no content script
+   *  answered the connection); or "timeout" (one is there but didn't answer in time). */
+  type Outcome = "started" | "mask-failed" | "absent" | "timeout";
   const connect = () =>
     new Promise<Outcome>((resolve) => {
       let settled = false;
-      const p = browser.tabs.connect(tabId, { name: MASK_PORT, frameId: 0 });
+      const port = browser.tabs.connect(tabId, { name: SESSION_PORT, frameId: 0 });
+      const doc: Live = { port, console: [], network: [], errors: [] };
       const finish = (outcome: Outcome) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        if (outcome === "applied" && !stopped) port = p;
-        else p.disconnect();
+        if (outcome === "started" && !stopped) live = doc;
+        else port.disconnect();
         resolve(outcome);
       };
       const timeout = setTimeout(() => finish("timeout"), 2000);
-      p.onMessage.addListener((m: MaskPortReply) => finish(m?.type === "applied" ? "applied" : "failed"));
-      p.onDisconnect.addListener(() => {
+      port.onMessage.addListener((m: SessionMessage) => {
+        switch (m.type) {
+          case "started":
+            return finish("started");
+          case "mask-failed":
+            return finish("mask-failed");
+          case "step":
+            steps.push(m.step);
+            return;
+          case "console":
+          case "network":
+          case "error": {
+            const list = m.type === "console" ? doc.console : m.type === "network" ? doc.network : doc.errors;
+            (list as unknown[]).push(m.entry);
+            if (list.length > MAX) list.shift();
+            return;
+          }
+        }
+      });
+      port.onDisconnect.addListener(() => {
         void browser.runtime.lastError; // "no receiving end" while a page is loading
         if (!settled) return finish("absent");
-        if (port !== p) return;
-        port = null;
-        if (!stopped) void reconnect(); // the page navigated: mask the new document too
+        if (live !== doc) return;
+        // The document went away (navigation, back/forward cache): keep what it streamed.
+        live = null;
+        earlier.console.push(...doc.console);
+        earlier.network.push(...doc.network);
+        earlier.errors.push(...doc.errors);
+        if (!stopped) void follow();
       });
-      p.postMessage({ type: "apply", selectors } satisfies MaskPortRequest);
+      port.postMessage({ type: "start", trackSteps: opts.trackSteps, mask: opts.mask } satisfies SessionRequest);
     });
 
-  const reconnect = async () => {
-    const until = Date.now() + 15_000;
-    while (!stopped && Date.now() < until) {
-      if ((await connect()) === "applied") return;
-      await new Promise((r) => setTimeout(r, 50));
+  // Move on to the tab's next document for as long as the session runs. New documents get the
+  // content scripts from the manifest, so never inject here (a slow page would get two copies).
+  let following = false;
+  const follow = async () => {
+    if (following) return;
+    following = true;
+    try {
+      while (!stopped && !live) {
+        const outcome = await connect();
+        if (outcome === "mask-failed") {
+          opts.onMaskFailed?.();
+          return;
+        }
+        if (outcome !== "started") await new Promise((r) => setTimeout(r, 100));
+      }
+    } finally {
+      following = false;
     }
   };
+
+  // Navigation steps: from the tab itself, so pages that never connect (a browser page, one left
+  // within moments) are still in the timeline. A reload has no new URL but starts loading.
+  let lastNav = { url: "", at: 0 };
+  const onTabUpdated = (id: number, change: { url?: string; status?: string }, current: { url?: string }) => {
+    if (id !== tabId || stopped || !opts.trackSteps) return;
+    const url = change.url ?? (change.status === "loading" ? current.url : undefined);
+    const at = Date.now();
+    if (!url || (url === lastNav.url && at - lastNav.at < 1000)) return;
+    lastNav = { url, at };
+    steps.push({ kind: "nav", at, url: opts.mask ? maskText(url) : url });
+  };
+  browser.tabs.onUpdated.addListener(onTabUpdated);
 
   let outcome = await connect();
   // Same rule as sendToTab: inject only when nothing is listening (a tab that predates the
@@ -214,12 +270,35 @@ export async function startMask(selectors: string[]): Promise<MaskSession> {
     await injectContentScripts(tabId);
     outcome = await connect();
   }
-  if (outcome !== "applied") throw new MaskUnavailable();
+  if (outcome !== "started") {
+    if (opts.mask) {
+      stopped = true;
+      browser.tabs.onUpdated.removeListener(onTabUpdated);
+      throw new MaskUnavailable();
+    }
+    void follow(); // e.g. a browser page: record from the next page the tab opens
+  }
+
   return {
+    async context() {
+      const current = live ? await readPage(tabId) : null;
+      const page = current?.page ?? tabPageInfo(await browser.tabs.get(tabId).catch(() => undefined));
+      // A connected page's own buffers include what it streamed, so only add earlier pages'.
+      const own = current ?? { console: live?.console ?? [], network: live?.network ?? [], errors: live?.errors ?? [] };
+      return {
+        page,
+        console: keepLast([...earlier.console, ...own.console]),
+        network: keepLast([...earlier.network, ...own.network]),
+        errors: keepLast([...earlier.errors, ...own.errors]),
+        // Steps arrive from the page and from tab updates; order them by time.
+        steps: keepLast([...steps].sort((a, b) => a.at - b.at)),
+      };
+    },
     stop() {
       stopped = true;
-      port?.disconnect();
-      port = null;
+      browser.tabs.onUpdated.removeListener(onTabUpdated);
+      live?.port.disconnect();
+      live = null;
     },
   };
 }

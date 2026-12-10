@@ -110,10 +110,16 @@ pixels, not on recorded frames.
   is what lets it call tracker APIs directly, bypassing CORS — that's the whole reason it's an
   extension and not a web app). CSP includes `'wasm-unsafe-eval'` so ONNX Runtime can run on-device.
 - Entry points (`src/entrypoints/`): `background.ts` (service worker), `sidepanel/` (main React UI),
-  `options/` (settings, opens as a tab), `capture.content.ts` (buffers console/network/errors +
-  observed reproduction steps, the element picker and the drag-to-select area picker, streams live
-  click coords during a capture) and `inject.content.ts` (hooks `console`/`fetch`/`XHR`/errors,
-  relays via `window.postMessage`).
+  `options/` (settings, opens as a tab), `capture.content.ts` (buffers console/network/errors,
+  the element picker and the drag-to-select area picker, and, while a capture session is
+  connected, records reproduction steps, applies the blur and streams both to the panel) and
+  `inject.content.ts` (hooks `console`/`fetch`/`XHR`/errors, relays via `window.postMessage`).
+- **Capture sessions** (`SESSION_PORT` in `src/messaging.ts`, `startSession` in
+  `src/capture-client.ts`) live in the panel, not the page: the panel holds a port to the
+  captured tab, follows it to each new document after a full navigation (back/forward cache
+  included), collects the steps each page streams, and records navigation steps from tab
+  updates. Ending the session or closing the panel disconnects the port, which stops recording
+  and unmasks the page.
 - **AI layer (`src/ai/`)** is the real model client (core has none): `local.ts` (Transformers.js
   Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `chrome-ai.ts`
   (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for
