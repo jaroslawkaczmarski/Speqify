@@ -6,6 +6,8 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-10
+
 ### Added
 - **Copy as prompt for a coding agent** (Review): the ticket as a Markdown task for Claude Code,
   Cursor, Codex and similar agents, with the captured page context fenced and labelled as
