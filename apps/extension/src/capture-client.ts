@@ -140,7 +140,16 @@ export class MaskUnavailable extends Error {
 const MAX = 100;
 const keepLast = <T>(list: T[]) => list.slice(-MAX);
 /** Entries from several pages, in the order they happened. */
-const merge = <T extends { at: number }>(lists: T[][]) => keepLast(lists.flat().sort((a, b) => a.at - b.at));
+const merge = <T extends { at: number }>(lists: T[][]) =>
+  keepLast(lists.flat().sort((a, b) => a.at - b.at));
+const samePath = (a: string, b: string) => {
+  try {
+    const [x, y] = [new URL(a), new URL(b)];
+    return x.origin === y.origin && x.pathname === y.pathname;
+  } catch {
+    return false;
+  }
+};
 
 type Buffers = { console: ConsoleEntry[]; network: NetworkEntry[]; errors: JsErrorEntry[] };
 
@@ -223,7 +232,7 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
             entries.set(m.doc, { console: [...m.console], network: [...m.network], errors: [...m.errors] });
             lastPage = m.page;
             // A reload changes no URL, so the tab reports no navigation: the new page says so.
-            if (joined && !known && m.reloaded) recordNav(m.page.url, m.doc);
+            if (joined && !known && m.reloaded) recordNav(m.page.url, m.doc, true);
             joined = true;
             return finish("started");
           }
@@ -293,22 +302,24 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   // browser page, one left within moments) are in the timeline too. Chrome reports the new URL
   // when the navigation commits, also for history.pushState and replaceState.
   let lastNav: { step: ReproStep; url: string; doc: string | undefined } | null = null;
-  const recordNav = (url: string, doc: string | undefined) => {
+  const recordNav = (url: string, doc: string | undefined, reload = false) => {
     if (!opts.trackSteps) return;
     const step: ReproStep = { kind: "nav", at: Date.now(), url: shownUrl(url) };
     const prev = lastNav;
     const latest = steps[steps.length - 1];
-    lastNav = { step, url, doc };
-    if (prev && latest === prev.step && step.at - prev.step.at < 1000) {
-      // The same address reported twice (by the tab and by a reloaded page): keep one.
-      if (prev.url === url) return;
-      // An app rewriting its URL while you type or scroll (same document, no page change in
-      // between): keep the latest.
-      if (doc && prev.doc === doc) {
+    if (prev && latest === prev.step) {
+      // The same address reported twice in a row (by the tab, and by the reloaded page once it
+      // has loaded, as Firefox does): keep one.
+      if (prev.url === url && (reload || step.at - prev.step.at < 1000)) return;
+      // An app rewriting its query or hash while you type or scroll (same document, same path,
+      // nothing else in between): keep the latest.
+      if (doc && prev.doc === doc && step.at - prev.step.at < 1000 && samePath(prev.url, url)) {
         steps[steps.length - 1] = step;
+        lastNav = { step, url, doc };
         return;
       }
     }
+    lastNav = { step, url, doc };
     record(step);
   };
   const onTabUpdated = (id: number, change: { url?: string }) => {

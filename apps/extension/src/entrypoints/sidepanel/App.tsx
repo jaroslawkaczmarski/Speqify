@@ -112,6 +112,8 @@ export function App() {
   const sessionRef = useRef<CaptureSession | null>(null);
   /** A page opened during the recording couldn't be blurred: the recording must stop. */
   const maskFailedRef = useRef(false);
+  /** From the start of a recording until it is stopped (or fails to start). */
+  const recordingRef = useRef(false);
 
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
@@ -156,6 +158,7 @@ export function App() {
   };
 
   const stopMedia = () => {
+    recordingRef.current = false;
     stopSession();
     recorderRef.current?.cancel();
     recorderRef.current = null;
@@ -204,6 +207,7 @@ export function App() {
     const rec = recorderRef.current;
     recorderRef.current = null;
     if (!rec) return;
+    recordingRef.current = false;
     flowCancelled.current = false;
     const blob = await rec.stop();
     setAnalyser(null);
@@ -298,6 +302,7 @@ export function App() {
   const beginRecording = async (crop: CropRegion | null) => {
     setError(null);
     maskFailedRef.current = false;
+    recordingRef.current = true;
     try {
       const rec = await startRecording({
         mic: capture.mic,
@@ -314,6 +319,8 @@ export function App() {
         beforeRecord: () =>
           startCaptureSession(capture.repro, () => {
             // A page opened during the recording can't be masked: stop rather than record it.
+            // (After Stop, the session can still be following the tab: nothing to stop then.)
+            if (!recordingRef.current) return;
             maskFailedRef.current = true;
             setError(
               "Speqify couldn't blur personal data on the page that just opened, so it stopped the recording. Its last moments may show that page; check the recording before you attach it.",
@@ -333,6 +340,7 @@ export function App() {
       // No still for recordings — the video is the evidence (and a screenshot would
       // just duplicate the first frame).
     } catch (e) {
+      recordingRef.current = false;
       stopSession();
       if (!(e instanceof CaptureCancelled)) setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
       setArmedCrop(null);

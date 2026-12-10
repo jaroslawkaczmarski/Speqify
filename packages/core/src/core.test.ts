@@ -4,6 +4,7 @@ import { composeAgentPrompt, composeMarkdown } from "./trackers/format.js";
 import { composeAdf } from "./trackers/adf.js";
 import { SCREENSHOT_EMBED } from "./trackers/media.js";
 import { emptyContext } from "./capture.js";
+import { redactUrl } from "./redact.js";
 import { TicketSchema, type Ticket } from "./ticket.js";
 
 const ticket: Ticket = TicketSchema.parse({
@@ -72,6 +73,18 @@ describe("composeMarkdown with observed steps", () => {
     expect(body.startsWith("**Where it happened:** https://x.test/")).toBe(true);
     expect(body).toContain("Observed steps");
     expect(body).toContain("Click button#go");
+  });
+});
+
+describe("redactUrl", () => {
+  it("keeps web addresses without query and fragment", () => {
+    expect(redactUrl("https://x.test/a/b?token=1#c")).toBe("https://x.test/a/b");
+  });
+  it("names other kinds of pages without leaking paths or content", () => {
+    expect(redactUrl("chrome://settings/privacy")).toBe("chrome://settings/privacy");
+    expect(redactUrl("about:blank")).toBe("about:blank");
+    expect(redactUrl("file:///home/u/Documents/passport.pdf")).toBe("a local file");
+    expect(redactUrl("data:text/html,<p>secret</p>")).toBe("a data: URL");
   });
 });
 

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { EXTENSION_DIR, expect, test } from "./extension";
 
-const { version } = JSON.parse(readFileSync(`${EXTENSION_DIR}manifest.json`, "utf8")) as { version: string };
+const { version } = JSON.parse(readFileSync(`${EXTENSION_DIR}manifest.json`, "utf8")) as {
+  version: string;
+};
 
 test("panel and settings open without errors", async ({ context, extensionId }) => {
   const errors: string[] = [];

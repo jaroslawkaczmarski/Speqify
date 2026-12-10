@@ -54,13 +54,20 @@ export default defineContentScript({
     };
 
     // The page's world can post anything here, so only well-formed entries of the three kinds
-    // get through; the panel sorts them by time.
+    // get through (the panel sorts them by time and writes them into the issue).
+    const wellFormed = (m: CaptureMessage): boolean => {
+      const e = m.entry as unknown as Record<string, unknown> | null;
+      if (typeof e !== "object" || e === null || !Number.isFinite(e.at)) return false;
+      if (m.kind === "console") return typeof e.message === "string" && typeof e.level === "string";
+      if (m.kind === "network") {
+        return typeof e.url === "string" && typeof e.method === "string" && typeof e.status === "number";
+      }
+      return typeof e.message === "string" && (e.stack === undefined || typeof e.stack === "string");
+    };
     window.addEventListener("message", (e: MessageEvent) => {
       if (e.source !== window) return;
       const data = e.data as CaptureMessage | undefined;
-      if (!data || data.source !== CAPTURE_SOURCE) return;
-      const entry = data.entry as { at?: unknown } | null | undefined;
-      if (typeof entry !== "object" || entry === null || typeof entry.at !== "number") return;
+      if (!data || data.source !== CAPTURE_SOURCE || !wellFormed(data)) return;
       // During a session, also stream it: this document's buffers die with it on navigation.
       if (data.kind === "console") {
         push(consoleBuf, data.entry);

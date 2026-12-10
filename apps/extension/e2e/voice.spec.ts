@@ -2,7 +2,14 @@ import { chromium } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { baseCapture, expect, openPageAndPanel, saveSettings, startRecording, test } from "./extension";
+import {
+  baseCapture,
+  expect,
+  openPageAndPanel,
+  saveSettings,
+  startRecording,
+  test,
+} from "./extension";
 
 // On-device transcription of Polish speech with the spoken language on Auto-detect. Opt-in
 // (E2E_WHISPER=1): it downloads Whisper tiny (~75 MB) from Hugging Face on every run.
@@ -34,7 +41,8 @@ test.beforeAll(async () => {
     node.start();
     const pcm = (await offline.startRendering()).getChannelData(0);
     const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
-    const ascii = (at: number, s: string) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    const ascii = (at: number, s: string) =>
+      [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
     ascii(0, "RIFF");
     view.setUint32(4, 36 + pcm.length * 2, true);
     ascii(8, "WAVEfmt ");
@@ -54,7 +62,11 @@ test.beforeAll(async () => {
   writeFileSync(WAV, Uint8Array.from(bytes));
 });
 
-test("Polish speech is transcribed in Polish on Auto-detect", async ({ context, serviceWorker, extensionId }) => {
+test("Polish speech is transcribed in Polish on Auto-detect", async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
   test.setTimeout(10 * 60_000);
   await saveSettings(serviceWorker, {
     capture: { ...baseCapture, mic: true },

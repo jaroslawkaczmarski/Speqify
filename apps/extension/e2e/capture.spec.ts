@@ -18,10 +18,19 @@ const maskState = () => ({
 });
 
 test.describe("blur personal data", () => {
-  test("a screenshot is masked in the image itself", async ({ context, serviceWorker, extensionId }) => {
+  test("a screenshot is masked in the image itself", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
     // The invalid second line must be ignored without breaking the rest of the mask.
     await saveSettings(serviceWorker, {
-      capture: { ...baseCapture, mode: "screenshot", mask: true, maskSelectors: ".customer-name\nnot a [valid" },
+      capture: {
+        ...baseCapture,
+        mode: "screenshot",
+        mask: true,
+        maskSelectors: ".customer-name\nnot a [valid",
+      },
     });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await panel.getByRole("button", { name: /Take screenshot/ }).click();
@@ -33,11 +42,19 @@ test.describe("blur personal data", () => {
     expect(await page.evaluate(maskState)).toEqual({ style: false, ranges: 0, emailBlur: "none" });
   });
 
-  test("a recording keeps the page masked, also after navigating", async ({ context, serviceWorker, extensionId }) => {
+  test("a recording keeps the page masked, also after navigating", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
     await saveSettings(serviceWorker, { capture: { ...baseCapture, mask: true } });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
-    expect(await page.evaluate(maskState)).toEqual({ style: true, ranges: 4, emailBlur: "blur(6px)" });
+    expect(await page.evaluate(maskState)).toEqual({
+      style: true,
+      ranges: 4,
+      emailBlur: "blur(6px)",
+    });
     await page.click("#next");
     await page.waitForURL("**/page2.html");
     await expect
@@ -47,11 +64,20 @@ test.describe("blur personal data", () => {
     expect(await page.evaluate(() => !!document.getElementById("speqify-mask-style"))).toBe(false);
   });
 
-  test("a page with a strict style CSP is still masked", async ({ context, serviceWorker, extensionId }) => {
+  test("a page with a strict style CSP is still masked", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
     await saveSettings(serviceWorker, {
       capture: { ...baseCapture, mask: true, maskSelectors: ".customer-name, #email" },
     });
-    const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId, "/csp.html");
+    const { page, panel } = await openPageAndPanel(
+      context,
+      serviceWorker,
+      extensionId,
+      "/csp.html",
+    );
     await startRecording(panel);
     const state = await page.evaluate(() => ({
       name: getComputedStyle(document.querySelector(".customer-name")!).filter,
@@ -62,7 +88,9 @@ test.describe("blur personal data", () => {
   });
 
   test("recorded steps hide the same values", async ({ context, serviceWorker, extensionId }) => {
-    await saveSettings(serviceWorker, { capture: { ...baseCapture, mask: true, maskSelectors: ".customer-name" } });
+    await saveSettings(serviceWorker, {
+      capture: { ...baseCapture, mask: true, maskSelectors: ".customer-name" },
+    });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
     await page.locator("#plain").fill("write to bob@example.com now");
@@ -84,13 +112,19 @@ test.describe("blur personal data", () => {
 });
 
 test.describe("reproduction steps", () => {
-  test("are kept across a full page navigation", async ({ context, serviceWorker, extensionId }) => {
+  test("are kept across a full page navigation", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
     await saveSettings(serviceWorker, { capture: baseCapture });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
     await page.click("#go");
     // A slow server: the old page stays up until the new one commits.
-    await page.evaluate(() => ((document.querySelector("#next") as HTMLAnchorElement).href = "page2.html?delay=1500"));
+    await page.evaluate(
+      () => ((document.querySelector("#next") as HTMLAnchorElement).href = "page2.html?delay=1500"),
+    );
     await page.click("#next");
     await page.waitForURL("**/page2.html?delay=1500");
     await page.waitForTimeout(500);
@@ -117,7 +151,10 @@ test.describe("reproduction steps", () => {
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
     await page.evaluate(() => {
-      addEventListener("pageshow", (e) => ((window as unknown as { restored: boolean }).restored = e.persisted));
+      addEventListener(
+        "pageshow",
+        (e) => ((window as unknown as { restored: boolean }).restored = e.persisted),
+      );
     });
     await page.click("#go");
     await page.click("#next");
@@ -125,7 +162,9 @@ test.describe("reproduction steps", () => {
     await page.goBack({ waitUntil: "commit" }); // a page restored from the cache fires no load
     await page.waitForURL("**/index.html", { waitUntil: "commit" });
     // The page came back from the back/forward cache: its content script never restarted.
-    expect(await page.evaluate(() => (window as unknown as { restored?: boolean }).restored)).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as { restored?: boolean }).restored)).toBe(
+      true,
+    );
     await page.waitForTimeout(500);
     await page.click("#long");
     await stopRecording(panel);
@@ -164,7 +203,11 @@ test.describe("reproduction steps", () => {
     expect(await panel.locator("body").innerText()).toContain("Error on the second page");
   });
 
-  test("show a reload, but not a frame loading inside the page", async ({ context, serviceWorker, extensionId }) => {
+  test("show a reload, but not a frame loading inside the page", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
     await saveSettings(serviceWorker, { capture: baseCapture });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);

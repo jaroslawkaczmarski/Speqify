@@ -14,8 +14,11 @@ All notable changes to Speqify are documented here. The format is based on
 - Errors a page logs while it loads are kept even when it opened during the recording.
 - Navigation steps now include reloads, in-page URL changes in single-page apps, and pages
   Speqify can't run on.
-- If a page opened during a recording with blur on can't be blurred, the recording stops,
-  also when that happens while the microphone prompt is still open.
+- If a page opened during a recording with blur on blocks the blur (a strict content security
+  policy), the recording stops, also when that happens while the microphone prompt is still
+  open. Pages Speqify can't run on at all (browser pages, the PDF viewer) still aren't blurred.
+- Steps to browser pages, local files and data: URLs read "Navigate to chrome://settings/" or
+  "a local file" instead of exposing the file's path or the URL's content.
 - Tokens typed or clicked during a capture (for example a pasted GitHub token) are scrubbed
   from the steps in the issue and the AI prompt, like they already were from console messages.
 
