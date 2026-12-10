@@ -121,6 +121,7 @@ test.describe("reproduction steps", () => {
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
     await page.click("#go");
+    await page.click("#throw");
     // A slow server: the old page stays up until the new one commits.
     await page.evaluate(
       () => ((document.querySelector("#next") as HTMLAnchorElement).href = "page2.html?delay=1500"),
@@ -132,6 +133,7 @@ test.describe("reproduction steps", () => {
     await stopRecording(panel);
     expect(await capturedSteps(panel)).toEqual([
       'Click #go ("Go")',
+      'Click #throw ("Throw")',
       'Click #next ("next page")',
       `Navigate to ${SITE}/page2.html`, // the query is left out of steps
       'Click #second ("Second button")',
@@ -139,6 +141,7 @@ test.describe("reproduction steps", () => {
     // Errors and failed requests from the first page are kept too.
     const context_ = await panel.locator("body").innerText();
     expect(context_).toContain("Go failed on purpose");
+    expect(context_).toContain("Thrown on purpose");
     expect(context_).toContain("Error on the second page");
   });
 
@@ -201,6 +204,27 @@ test.describe("reproduction steps", () => {
       `Navigate to ${SITE}/csp.html`,
     ]);
     expect(await panel.locator("body").innerText()).toContain("Error on the second page");
+  });
+
+  test("show a reload right after arriving on a page", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
+    await saveSettings(serviceWorker, { capture: baseCapture });
+    const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
+    await startRecording(panel);
+    await page.click("#next");
+    await page.waitForURL("**/page2.html");
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await page.waitForTimeout(500);
+    await stopRecording(panel);
+    expect(await capturedSteps(panel)).toEqual([
+      'Click #next ("next page")',
+      `Navigate to ${SITE}/page2.html`,
+      `Navigate to ${SITE}/page2.html`,
+    ]);
   });
 
   test("show a reload, but not a frame loading inside the page", async ({

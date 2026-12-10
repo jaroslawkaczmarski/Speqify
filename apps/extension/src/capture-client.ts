@@ -196,6 +196,7 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   type Live = { port: ReturnType<typeof browser.tabs.connect>; doc: string };
   let live: Live | null = null;
   let joined = false; // a document has joined before (so a new one comes from a navigation)
+  let reportedSinceJoin: string | null = null; // the last URL the tab reported since then
 
   const record = (step: ReproStep) => {
     if (opts.trackSteps) steps.push(step);
@@ -231,9 +232,13 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
             doc = m.doc;
             entries.set(m.doc, { console: [...m.console], network: [...m.network], errors: [...m.errors] });
             lastPage = m.page;
-            // A reload changes no URL, so the tab reports no navigation: the new page says so.
-            if (joined && !known && m.reloaded) recordNav(m.page.url, m.doc, true);
+            // A reload changes no URL, so Chrome reports no navigation: the new page says so.
+            // (Firefox does report the URL again; then the tab's step stands.)
+            if (joined && !known && m.reloaded && reportedSinceJoin !== m.page.url) {
+              recordNav(m.page.url, m.doc);
+            }
             joined = true;
+            reportedSinceJoin = null;
             return finish("started");
           }
           case "mask-failed":
@@ -302,15 +307,14 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   // browser page, one left within moments) are in the timeline too. Chrome reports the new URL
   // when the navigation commits, also for history.pushState and replaceState.
   let lastNav: { step: ReproStep; url: string; doc: string | undefined } | null = null;
-  const recordNav = (url: string, doc: string | undefined, reload = false) => {
+  const recordNav = (url: string, doc: string | undefined) => {
     if (!opts.trackSteps) return;
     const step: ReproStep = { kind: "nav", at: Date.now(), url: shownUrl(url) };
     const prev = lastNav;
     const latest = steps[steps.length - 1];
     if (prev && latest === prev.step) {
-      // The same address reported twice in a row (by the tab, and by the reloaded page once it
-      // has loaded, as Firefox does): keep one.
-      if (prev.url === url && (reload || step.at - prev.step.at < 1000)) return;
+      // The same address reported twice in a row at once: keep one.
+      if (prev.url === url && step.at - prev.step.at < 1000) return;
       // An app rewriting its query or hash while you type or scroll (same document, same path,
       // nothing else in between): keep the latest.
       if (doc && prev.doc === doc && step.at - prev.step.at < 1000 && samePath(prev.url, url)) {
@@ -325,7 +329,9 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   const onTabUpdated = (id: number, change: { url?: string }) => {
     if (id !== tabId || stopped) return;
     wake?.(); // a new document may be up: try it now
-    if (change.url) recordNav(change.url, live?.doc);
+    if (!change.url) return;
+    reportedSinceJoin = change.url;
+    recordNav(change.url, live?.doc);
   };
   const onTabRemoved = (id: number) => {
     if (id !== tabId) return;

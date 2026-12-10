@@ -20,11 +20,15 @@
     <button id="go">Go</button>
     <button id="long">Contact us at support-team@example-company.com today</button>
     <button id="frame">Add a frame</button>
+    <button id="throw">Throw</button>
     <p><a href="page2.html" id="next">next page</a></p>
     <script>
       document.getElementById("go").addEventListener("click", () => {
         console.error("Go failed on purpose");
         fetch("/api/fail", { method: "POST" });
+      });
+      document.getElementById("throw").addEventListener("click", () => {
+        throw new Error("Thrown on purpose");
       });
       // Loads a frame, which puts the tab in a loading state without navigating it.
       document.getElementById("frame").addEventListener("click", () => {
