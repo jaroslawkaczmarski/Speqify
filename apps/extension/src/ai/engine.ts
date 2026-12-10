@@ -22,22 +22,28 @@ export interface EngineLoadOpts {
   needLlm: boolean;
 }
 
-/** True when WebGPU can actually be used. `navigator.gpu` alone isn't enough: browsers expose it
- *  while returning no adapter (blocklisted GPU, Linux without WebGPU), and loading a model on
- *  "webgpu" then fails instead of running on the CPU. */
-let gpuUsable: Promise<boolean> | null = null;
-function webGpuUsable(): Promise<boolean> {
-  gpuUsable ??= (async () => {
-    type WithGpu = Navigator & { gpu?: { requestAdapter(): Promise<unknown> } };
+/** What WebGPU offers here: nothing, or a GPU with or without 16-bit float shaders.
+ *  `navigator.gpu` alone isn't enough: browsers expose it while returning no adapter
+ *  (blocklisted GPU, Linux without WebGPU), and loading a model on "webgpu" then fails instead
+ *  of running on the CPU. Many GPUs (and Chrome on Linux) lack "shader-f16"; an fp16 model
+ *  then loads but fails on its first run ("requires f16 but the device does not support it"). */
+type GpuSupport = "none" | "f32" | "f16";
+let gpuSupport: Promise<GpuSupport> | null = null;
+function webGpuSupport(): Promise<GpuSupport> {
+  gpuSupport ??= (async () => {
+    type Adapter = { features: { has(name: string): boolean } };
+    type WithGpu = Navigator & { gpu?: { requestAdapter(): Promise<Adapter | null> } };
     const gpu = (globalThis.navigator as WithGpu | undefined)?.gpu;
-    if (!gpu) return false;
+    if (!gpu) return "none";
     try {
-      return (await gpu.requestAdapter()) != null;
+      const adapter = await gpu.requestAdapter();
+      if (!adapter) return "none";
+      return adapter.features.has("shader-f16") ? "f16" : "f32";
     } catch {
-      return false;
+      return "none";
     }
   })();
-  return gpuUsable;
+  return gpuSupport;
 }
 
 export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown) => void): Promise<void> {
@@ -60,13 +66,13 @@ export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown)
     loadedTier = opts.tier;
   }
   // Prefer WebGPU (fast); fall back to WASM/CPU so it still runs without a GPU.
-  const hasGPU = await webGpuUsable();
-  const device = hasGPU ? "webgpu" : "wasm";
+  const gpu = await webGpuSupport();
+  const device = gpu === "none" ? "wasm" : "webgpu";
   // Whisper has no q4f16 ONNX build (requesting it throws "Unsupported model type:
   // whisper"), so it stays q4 — which runs on GPU and CPU. Qwen3 ships a q4f16 build
-  // that's smaller and faster on WebGPU; fall back to q4 on CPU/wasm (no fp16 there).
+  // that's smaller and faster on a GPU with fp16 shaders; q4 runs everywhere else.
   const asrOpts = { dtype: "q4", device, progress_callback: onProgress } as Record<string, unknown>;
-  const llmOpts = { dtype: hasGPU ? "q4f16" : "q4", device, progress_callback: onProgress } as Record<string, unknown>;
+  const llmOpts = { dtype: gpu === "f16" ? "q4f16" : "q4", device, progress_callback: onProgress } as Record<string, unknown>;
   if (opts.needAsr && !asr) asr = (await pipeline("automatic-speech-recognition", opts.models.stt, asrOpts)) as unknown as AnyPipeline;
   if (opts.needLlm && !gen) {
     gen = (await pipeline("text-generation", opts.models.llm, llmOpts)) as unknown as AnyPipeline;
