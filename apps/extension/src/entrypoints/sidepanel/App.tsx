@@ -10,7 +10,8 @@ import {
   type Ticket,
 } from "@speqify/core";
 import { trackerDisplay, useSettings } from "@/store";
-import { captureScreenshot, endCapture, getContext, onLiveClick, pickArea, pickElement, startCapture } from "@/capture-client";
+import { captureScreenshot, endCapture, getContext, MaskUnavailable, onLiveClick, pickArea, pickElement, startCapture, startMask, type MaskSession } from "@/capture-client";
+import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
 import { probeNano } from "@/ai/chrome-ai";
 import { startRecording, recordVoiceNote, CaptureCancelled, type ActiveRecorder, type CropRegion, type VoiceNote as VoiceNoteHandle } from "@/panel/recorder";
@@ -19,7 +20,7 @@ import { Shell, type PanelView } from "@/panel/Shell";
 import { Onboarding } from "@/panel/Onboarding";
 import { SourcePicker } from "@/panel/SourcePicker";
 import { Recording } from "@/panel/Recording";
-import { Review } from "@/panel/Review";
+import { applyInclude, Review } from "@/panel/Review";
 import { Drafts } from "@/panel/Drafts";
 import { ArmedConfirm } from "@/panel/ArmedConfirm";
 import { Sending, Success, Transcribing, VoiceNote, type TranscribePhase } from "@/panel/FlowStates";
@@ -108,6 +109,7 @@ export function App() {
   const pickedElementRef = useRef<ElementInfo | null>(null);
   const voiceNoteRef = useRef<VoiceNoteHandle | null>(null);
   const recordedAudioRef = useRef(false);
+  const maskRef = useRef<MaskSession | null>(null);
 
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
@@ -128,7 +130,23 @@ export function App() {
     return () => clearInterval(id);
   }, [state]);
 
+  /** Blur personal data on the page when the user asked for it. Throws MaskUnavailable when
+   *  the page can't be masked: never capture it unmasked behind the user's back. */
+  const startMasking = async (): Promise<void> => {
+    if (capture.mask) maskRef.current = await startMask(parseMaskSelectors(capture.maskSelectors));
+  };
+  const maskError = (e: unknown) =>
+    e instanceof MaskUnavailable
+      ? "Speqify can't blur personal data on this page. Turn off \u201cBlur personal data\u201d to capture it anyway."
+      : null;
+
+  const stopMasking = () => {
+    maskRef.current?.stop();
+    maskRef.current = null;
+  };
+
   const stopMedia = () => {
+    stopMasking();
     recorderRef.current?.cancel();
     recorderRef.current = null;
     voiceNoteRef.current?.cancel();
@@ -179,6 +197,7 @@ export function App() {
     if (!rec) return;
     flowCancelled.current = false;
     const blob = await rec.stop();
+    stopMasking();
     setAnalyser(null);
     setDisplayStream(null);
     setRecording(blob);
@@ -208,7 +227,15 @@ export function App() {
     recordedAudioRef.current = false;
     try {
       await startCapture(false); // refresh console/network buffers; no steps for a still
+      try {
+        await startMasking();
+      } catch (e) {
+        setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
+        void endCapture();
+        return;
+      }
       const shot = await captureScreenshot();
+      stopMasking();
       const cropped = shot && crop ? await cropDataUrl(shot, crop) : shot;
       shotRef.current = cropped;
       const ctx: CaptureContext = {
@@ -233,6 +260,7 @@ export function App() {
       setDraft(stubDraft(ctx));
       setState("review");
     } catch (e) {
+      stopMasking();
       setError(e instanceof Error ? e.message : String(e));
       setDraft(stubDraft());
       setState("review");
@@ -274,6 +302,9 @@ export function App() {
         onEnded: () => {
           if (recorderRef.current) void onStop();
         },
+        // Mask after the share prompt (so getDisplayMedia keeps the click's activation) but
+        // before the first recorded frame.
+        beforeRecord: startMasking,
       });
       recorderRef.current = rec;
       setArmedCrop(null);
@@ -286,8 +317,10 @@ export function App() {
       // No still for recordings — the video is the evidence (and a screenshot would
       // just duplicate the first frame).
     } catch (e) {
+      stopMasking();
       void endCapture();
-      if (!(e instanceof CaptureCancelled)) setError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof CaptureCancelled)) setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
+      setArmedCrop(null);
       setState("idle");
     }
   };
@@ -343,15 +376,7 @@ export function App() {
     setError(null);
     try {
       // Honor the Review include toggles — drop unchecked groups from the issue body.
-      const ctx = context
-        ? {
-            ...context,
-            errors: include.errors ? context.errors : [],
-            console: include.errors ? context.console : [],
-            network: include.network ? context.network : [],
-            steps: include.steps ? context.steps : [],
-          }
-        : undefined;
+      const ctx = applyInclude(context, include);
       // Attach the recording only when kept (checkbox) and the tracker can host it.
       const video = includeVideo && VIDEO_UPLOAD[tracker.kind] ? videoBlobRef.current : null;
       const res = await submitTicket(tracker, { ticket: draft, context: ctx, video });

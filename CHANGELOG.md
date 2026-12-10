@@ -6,6 +6,27 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-10
+
+### Added
+- **Copy as prompt for a coding agent** (Review): the ticket as a Markdown task for Claude Code,
+  Cursor, Codex and similar agents, with the captured page context fenced and labelled as
+  evidence rather than instructions. Works without a connected tracker.
+- **Blur personal data while capturing** (opt-in, off by default): blurs email, phone, password,
+  name, address and card fields plus user-listed selectors, and paints over emails and phone
+  numbers in page text; recorded steps hide the same values. Best-effort: not iframes, shadow
+  DOM, canvas or images.
+- **Best speech** local tier with Whisper small.
+
+### Fixed
+- On-device transcription with **Auto-detect** now detects the spoken language. Before, it
+  assumed English and turned other languages into a poor English translation.
+- Local models run on the CPU when the browser exposes WebGPU but has no usable adapter,
+  instead of failing.
+- Code fences around page text in issue bodies can no longer be closed early by that text.
+- Tokens in the URLs of recorded navigation steps are now redacted, like the page URL.
+- Settings > About shows the real version.
+
 ## [0.2.0] — 2026-12-10
 
 ### Cross-browser & distribution

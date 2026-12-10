@@ -40,6 +40,12 @@ export interface StartOptions {
   subscribeClicks?: (cb: (c: LiveClick) => void) => () => void;
   /** Called if the user ends screen sharing from the browser UI. */
   onEnded?: () => void;
+  /**
+   * Awaited after the share prompt and before the first frame is recorded (e.g. to mask the
+   * page). Runs after getDisplayMedia so it can't use up the click's user activation. If it
+   * throws, the screen share is stopped and the error is rethrown.
+   */
+  beforeRecord?: () => Promise<void>;
 }
 
 export class CaptureCancelled extends Error {}
@@ -58,7 +64,7 @@ const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
  * Throws CaptureCancelled if the user dismisses the screen-share picker.
  */
 export async function startRecording(opts: StartOptions): Promise<ActiveRecorder> {
-  const { mic, source, quality, cursor, crop = null, subscribeClicks, onEnded } = opts;
+  const { mic, source, quality, cursor, crop = null, subscribeClicks, onEnded, beforeRecord } = opts;
   if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === "undefined") {
     throw new Error("Screen recording isn't supported in this browser.");
   }
@@ -87,6 +93,15 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
       throw new CaptureCancelled(e.message || "Screen share cancelled");
     }
     throw new Error(`Couldn't start screen capture: ${e?.message || String(err)}`, { cause: err });
+  }
+
+  if (beforeRecord) {
+    try {
+      await beforeRecord();
+    } catch (err) {
+      for (const t of displayStream.getTracks()) t.stop();
+      throw err;
+    }
   }
 
   // 2) Mic (optional voiceover).

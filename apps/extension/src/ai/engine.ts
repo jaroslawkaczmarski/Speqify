@@ -22,6 +22,24 @@ export interface EngineLoadOpts {
   needLlm: boolean;
 }
 
+/** True when WebGPU can actually be used. `navigator.gpu` alone isn't enough: browsers expose it
+ *  while returning no adapter (blocklisted GPU, Linux without WebGPU), and loading a model on
+ *  "webgpu" then fails instead of running on the CPU. */
+let gpuUsable: Promise<boolean> | null = null;
+function webGpuUsable(): Promise<boolean> {
+  gpuUsable ??= (async () => {
+    type WithGpu = Navigator & { gpu?: { requestAdapter(): Promise<unknown> } };
+    const gpu = (globalThis.navigator as WithGpu | undefined)?.gpu;
+    if (!gpu) return false;
+    try {
+      return (await gpu.requestAdapter()) != null;
+    } catch {
+      return false;
+    }
+  })();
+  return gpuUsable;
+}
+
 export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown) => void): Promise<void> {
   const { pipeline } = transformers;
   if (!configured) {
@@ -42,7 +60,7 @@ export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown)
     loadedTier = opts.tier;
   }
   // Prefer WebGPU (fast); fall back to WASM/CPU so it still runs without a GPU.
-  const hasGPU = typeof navigator !== "undefined" && "gpu" in navigator;
+  const hasGPU = await webGpuUsable();
   const device = hasGPU ? "webgpu" : "wasm";
   // Whisper has no q4f16 ONNX build (requesting it throws "Unsupported model type:
   // whisper"), so it stays q4 — which runs on GPU and CPU. Qwen3 ships a q4f16 build
@@ -55,10 +73,56 @@ export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown)
   }
 }
 
+/** The parts of the Transformers.js speech pipeline that language detection needs. */
+interface WhisperParts {
+  processor: (audio: Float32Array) => Promise<{ input_features: unknown }>;
+  model: ((inputs: Record<string, unknown>) => Promise<{ logits: { data: ArrayLike<number> } }>) & {
+    generation_config: { decoder_start_token_id: number; lang_to_id: Record<string, number> };
+  };
+}
+
+/**
+ * Whisper's spoken language, from the first 30 s of audio. Transformers.js doesn't detect it:
+ * with no language it assumes English, which turns any other language into a poor English
+ * translation. So run Whisper's own language-ID step: the most likely language token after
+ * <|startoftranscript|>.
+ */
+async function detectLanguage(pcm: Float32Array): Promise<string | undefined> {
+  try {
+    return await whisperLanguage(pcm);
+  } catch (err) {
+    // Relies on pipeline internals; if they change, transcribe as before rather than fail.
+    console.warn("[speqify] Whisper language detection failed; assuming English.", err);
+    return undefined;
+  }
+}
+
+async function whisperLanguage(pcm: Float32Array): Promise<string> {
+  const { processor, model } = asr as unknown as WhisperParts;
+  const { input_features } = await processor(pcm.subarray(0, 30 * 16000));
+  const config = model.generation_config;
+  const decoder_input_ids = new transformers.Tensor(
+    "int64",
+    BigInt64Array.from([BigInt(config.decoder_start_token_id)]),
+    [1, 1],
+  );
+  const scores = (await model({ input_features, decoder_input_ids })).logits.data;
+  let best = "en";
+  let bestScore = -Infinity;
+  for (const [token, id] of Object.entries(config.lang_to_id)) {
+    const score = scores[id] ?? -Infinity;
+    if (score > bestScore) {
+      bestScore = score;
+      best = token.slice(2, -2); // "<|pl|>" → "pl"
+    }
+  }
+  return best;
+}
+
 export async function engineTranscribe(pcm: Float32Array, lang?: string): Promise<string> {
   if (!asr) throw new Error("Local STT model is not loaded");
   const out = (await asr(pcm, {
-    language: lang && lang !== "auto" ? lang : undefined,
+    language: lang && lang !== "auto" ? lang : await detectLanguage(pcm),
     task: "transcribe",
     chunk_length_s: 30,
   })) as { text?: string } | { text?: string }[];

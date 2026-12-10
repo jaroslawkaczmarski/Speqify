@@ -64,6 +64,17 @@ export interface LiveClickMessage {
   viewport: { w: number; h: number };
 }
 
+/**
+ * Masking runs over a port from the side panel to the captured tab's content script, so it
+ * lasts exactly as long as the port: ending the capture, closing the panel or leaving the
+ * page disconnects it and the page is unmasked. The panel reconnects after a navigation.
+ */
+export const MASK_PORT = "speqify-mask";
+
+export type MaskPortRequest = { type: "apply"; selectors: string[] };
+/** "failed": the page blocked the mask styles (e.g. a strict CSP), so it isn't masked. */
+export type MaskPortReply = { type: "applied" } | { type: "failed" };
+
 /** Messages sent from the side panel to the background service worker. */
 export type BackgroundRequest = { type: "SPEQIFY_SCREENSHOT"; windowId: number };
 

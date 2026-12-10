@@ -1,11 +1,15 @@
 import { defineContentScript, browser } from "#imports";
 import {
   CAPTURE_SOURCE,
+  MASK_PORT,
   type AreaRect,
   type CaptureMessage,
   type ContentRequest,
   type LiveClickMessage,
+  type MaskPortReply,
+  type MaskPortRequest,
 } from "@/messaging";
+import { afterPaint, createMasker, maskText } from "@/lib/mask";
 import type {
   ConsoleEntry,
   ElementInfo,
@@ -29,6 +33,7 @@ export default defineContentScript({
     /** True between START_CAPTURE and END_CAPTURE. */
     let capturing = false;
     let trackSteps = false;
+    const masker = createMasker();
 
     const push = <T>(buf: T[], entry: T) => {
       buf.push(entry);
@@ -62,7 +67,10 @@ export default defineContentScript({
       if (!trackSteps) return;
       const el = e.target as Element | null;
       if (!el) return;
-      const text = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+      // While masking, recorded text follows the same rule as the pixels. Mask before cutting
+      // the text short, or a cut-off email or number no longer matches and leaks.
+      const raw = (el.textContent ?? "").trim().replace(/\s+/g, " ");
+      const text = (masker.active ? (masker.isSensitiveField(el) ? "•••" : maskText(raw)) : raw).slice(0, 40);
       push(stepBuf, { kind: "click", at: Date.now(), target: cssPath(el), text: text || undefined });
     };
 
@@ -78,7 +86,14 @@ export default defineContentScript({
         el.type === "password" ||
         /(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)/.test(ac) ||
         /pass|secret|token|otp|cvv|cvc|card|ssn|pin/.test(hint);
-      const value = isSecret ? "•••" : String(el.value ?? "").slice(0, 60);
+      const raw = String(el.value ?? "");
+      const value = (
+        isSecret || (masker.active && masker.isSensitiveField(el))
+          ? "•••"
+          : masker.active
+            ? maskText(raw)
+            : raw
+      ).slice(0, 60);
       push(stepBuf, { kind: "input", at: Date.now(), target: cssPath(el), value: value || undefined });
     };
 
@@ -91,7 +106,7 @@ export default defineContentScript({
 
     const onNav = () => {
       if (!capturing || !trackSteps) return;
-      push(stepBuf, { kind: "nav", at: Date.now(), url: location.href });
+      push(stepBuf, { kind: "nav", at: Date.now(), url: masker.active ? maskText(location.href) : location.href });
     };
 
     // Scroll fires in bursts; throttle to a periodic marker so the timeline shows
@@ -111,6 +126,23 @@ export default defineContentScript({
     window.addEventListener("popstate", onNav);
     window.addEventListener("hashchange", onNav);
     window.addEventListener("scroll", onScroll, { passive: true });
+
+    // Masking lives as long as the panel's port: see MASK_PORT.
+    let maskPort: ReturnType<typeof browser.tabs.connect> | null = null;
+    browser.runtime.onConnect.addListener((port) => {
+      if (port.name !== MASK_PORT) return;
+      maskPort = port;
+      port.onMessage.addListener((msg: MaskPortRequest) => {
+        if (msg.type !== "apply") return;
+        const reply: MaskPortReply = masker.apply(msg.selectors) ? { type: "applied" } : { type: "failed" };
+        void afterPaint().then(() => port.postMessage(reply));
+      });
+      port.onDisconnect.addListener(() => {
+        if (maskPort !== port) return;
+        maskPort = null;
+        masker.clear();
+      });
+    });
 
     browser.runtime.onMessage.addListener(
       (msg: ContentRequest, _sender, sendResponse: (r: unknown) => void) => {

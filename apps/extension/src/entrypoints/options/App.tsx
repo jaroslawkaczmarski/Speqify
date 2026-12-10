@@ -4,8 +4,10 @@ import { Icons, SpeqifyWordmark, Trackers, type TrackerLogoName } from "@speqify
 import type { TicketType, TrackerConfig, TrackerKind } from "@speqify/core";
 import { useSettings, type AiConfig, type AiMode, type LocalTier, type RemoteEndpoint } from "@/store";
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
+import { TIER_MODELS } from "@/ai/local";
 import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
 import { SHORTCUTS } from "@/lib/shortcuts";
+import { parseMaskSelectors } from "@/lib/mask";
 import { Toggle } from "@/panel/controls";
 
 type Section = "integrations" | "voice" | "templates" | "shortcuts" | "privacy" | "about";
@@ -367,6 +369,7 @@ const LOCAL_TIERS: {
 }[] = [
   { id: "light", name: "Fast", whisper: "Whisper tiny", qwen: "Qwen3 0.6B", speechSize: "~0.1 GB", llmSize: "~0.5 GB", memory: "~1 GB RAM", desc: "Runs on most laptops." },
   { id: "medium", name: "Accurate", whisper: "Whisper base", qwen: "Qwen3 1.7B", speechSize: "~0.2 GB", llmSize: "~1.3 GB", memory: "~2.5 GB RAM · WebGPU recommended", desc: "Sharper drafts & multilingual." },
+  { id: "large", name: "Best speech", whisper: "Whisper small", qwen: "Qwen3 1.7B", speechSize: "~0.3 GB", llmSize: "~1.3 GB", memory: "~3 GB RAM · WebGPU recommended", desc: "Clearest transcripts, especially outside English. Slower without WebGPU." },
 ];
 
 // Remote presets per role. Voice needs an /audio/transcriptions-capable endpoint
@@ -405,7 +408,7 @@ function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
 
       <div style={{ fontSize: 16, fontWeight: 600, marginTop: 34, marginBottom: 10 }}>Behaviour</div>
       <div style={{ background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 19px" }}>
-        <Row title="Detected language" desc="Whisper auto-detects most languages. Lock it down if you record in one language consistently.">
+        <Row title="Detected language" desc="On this device, Auto-detect first checks which language you speak: a few seconds, longer with Best speech and no WebGPU. Pick your language to skip it.">
           <select className="sp-input" style={{ width: 192, height: 38, padding: "0 12px" }} value={ai.detectedLang} onChange={(e) => setAi({ detectedLang: e.target.value })}>
             <option value="auto">Auto-detect</option>
             <option value="en">English</option>
@@ -614,14 +617,22 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: (p: Partial<AiConfig
   return (
     <div style={{ marginBottom: 14 }}>
       <Label>Model size · shared by both local models</Label>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
         {LOCAL_TIERS.map((t) => {
           const sel = ai.localTier === t.id;
           return (
             <button
               key={t.id}
-              // Changing size invalidates any already-downloaded models for the old tier.
-              onClick={() => setAi({ localTier: t.id, speechDownloaded: false, llmDownloaded: false })}
+              // Changing size invalidates the downloaded models the new tier doesn't share.
+              onClick={() => {
+                const from = TIER_MODELS[ai.localTier];
+                const to = TIER_MODELS[t.id];
+                setAi({
+                  localTier: t.id,
+                  speechDownloaded: ai.speechDownloaded && from.stt === to.stt,
+                  llmDownloaded: ai.llmDownloaded && from.llm === to.llm,
+                });
+              }}
               style={{ textAlign: "left", cursor: "pointer", padding: 14, borderRadius: 10, background: sel ? "var(--sp-indigo-50)" : "var(--sp-surface)", border: "1px solid", borderColor: sel ? "var(--sp-indigo-300)" : "var(--sp-border)" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
@@ -932,6 +943,38 @@ function TemplatesSection() {
   );
 }
 
+function MaskSettings() {
+  const { capture, setCapture } = useSettings();
+  const lines = capture.maskSelectors.split("\n").filter((l) => l.trim());
+  const invalid = lines.length - parseMaskSelectors(capture.maskSelectors).length;
+  return (
+    <div style={{ marginTop: 24, background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 19px 19px" }}>
+      <Row title="Blur personal data while capturing" desc="Blurs email, phone, password, name, address and card fields, and paints over emails and phone numbers in page text, on the captured tab. Recorded steps hide the same values. Off by default; also switchable in the capture panel.">
+        <Toggle on={capture.mask} onChange={(mask) => setCapture({ mask })} />
+      </Row>
+      <Label>Also blur these elements · one CSS selector per line</Label>
+      <textarea
+        className="sp-textarea"
+        rows={4}
+        value={capture.maskSelectors}
+        onChange={(e) => setCapture({ maskSelectors: e.target.value })}
+        placeholder={".customer-name\n[data-pii]\n#account-panel"}
+        style={{ fontFamily: "var(--sp-mono)", fontSize: 14, lineHeight: 1.6 }}
+      />
+      {invalid > 0 && (
+        <div style={{ fontSize: 13, color: "var(--sp-danger)", marginTop: 7 }}>
+          {invalid === 1 ? "1 line isn't" : `${invalid} lines aren't`} a valid CSS selector and will be ignored.
+        </div>
+      )}
+      <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 12, lineHeight: 1.5 }}>
+        Best-effort, so check the capture before you send it. Not covered: content inside iframes, shadow DOM, canvas and
+        images, other windows in a whole-screen recording, and emails typed into plain text fields. After the page
+        navigates, the new page can show for a moment before it is blurred again.
+      </div>
+    </div>
+  );
+}
+
 function SimpleSection({ id }: { id: Section }) {
   const copy: Record<string, { title: string; sub: string; body: ReactNode }> = {
     shortcuts: {
@@ -955,12 +998,15 @@ function SimpleSection({ id }: { id: Section }) {
       title: "Privacy & data",
       sub: "Speqify is local-first by design.",
       body: (
+        <>
+        <MaskSettings />
         <ul style={{ marginTop: 19, color: "var(--sp-text-2)", fontSize: 16, lineHeight: 1.7, paddingLeft: 22 }}>
           <li>No Speqify account and no Speqify server — there is nothing to sign in to.</li>
           <li>Tracker tokens and AI keys are stored only in your browser's local storage.</li>
           <li>With local models, audio is transcribed on-device and never uploaded.</li>
           <li>With on-device AI, nothing leaves your browser except the issue you create. With a remote AI endpoint, your recorded audio and page context are sent there to transcribe and draft.</li>
         </ul>
+        </>
       ),
     },
     about: {
@@ -969,7 +1015,7 @@ function SimpleSection({ id }: { id: Section }) {
       body: (
         <div style={{ marginTop: 19, color: "var(--sp-text-2)", fontSize: 16, lineHeight: 1.7 }}>
           A cross-browser sidebar that turns a voice note + page context into a structured issue in Jira, GitHub,
-          Linear, or GitLab. Version 0.0.0.
+          Linear, or GitLab. Version {browser.runtime.getManifest().version}.
         </div>
       ),
     },

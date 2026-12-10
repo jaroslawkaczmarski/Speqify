@@ -77,7 +77,7 @@ export function describeStep(s: ReproStep): string {
     case "input":
       return `Type into ${s.target}${s.value ? ` ("${s.value}")` : ""}`;
     case "nav":
-      return `Navigate to ${s.url}`;
+      return `Navigate to ${redactUrl(s.url)}`;
     case "key":
       return `Press ${s.key}`;
     case "scroll":
