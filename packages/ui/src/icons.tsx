@@ -159,6 +159,29 @@ export const Icons = {
       }
     />
   ),
+  EyeOff: (p: IconProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+          <path d="M3 3l18 18" />
+        </>
+      }
+    />
+  ),
+  Terminal: (p: IconProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="M6 9l3 3-3 3M12 15h6" />
+        </>
+      }
+    />
+  ),
 };
 
 const markPaths = (
