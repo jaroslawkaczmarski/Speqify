@@ -572,8 +572,9 @@ const INSTALL_TARGETS = [
       "Unzip the download into a folder you'll keep.",
       "Open opera://extensions and turn on Developer mode.",
       "Click Load unpacked and choose that folder.",
+      "Open Speqify from Opera's sidebar.",
     ],
-    note: "Opera support is experimental. Please report anything that misbehaves.",
+    note: "Opera support is experimental: Alt+S doesn't open it there yet. Please report anything that misbehaves.",
   },
 ];
 
@@ -610,7 +611,8 @@ function Install() {
         ))}
       </div>
       <p style={{ maxWidth: 864, margin: "29px auto 0", textAlign: "center", fontSize: 16, color: "var(--sp-text-3)", lineHeight: 1.55 }}>
-        Then press <strong>Alt+S</strong> (<strong>⌥S</strong> on a Mac) on any page to open Speqify. To update, download the
+        Then press <strong>Alt+S</strong> (<strong>⌥S</strong> on a Mac) on any page to open Speqify (in Opera, use the
+        sidebar). To update, download the
         new release, replace the folder, and click Reload on the extensions page.{" "}
         <a href={RELEASES_URL} target="_blank" rel="noreferrer" style={{ color: "var(--sp-indigo-600)" }}>
           All releases

@@ -1,7 +1,8 @@
 # Publishes installable extension packages to a GitHub Release when a version tag is pushed.
 #   git tag v<version> && git push origin v<version>
 # The tag must match apps/extension/package.json. This workflow runs no lint, typecheck or
-# tests: .githooks/pre-push does that before the tagged commit is pushed.
+# tests: tag a commit that is already pushed, so it passed .githooks/pre-push then.
+# Pushing the tag itself re-checks nothing.
 #
 # Asset names are stable (no version), so the landing page can link to
 # https://github.com/<repo>/releases/latest/download/<name>.
@@ -114,12 +115,15 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
-          gh release create "$TAG" \
-            --repo "$REPO" \
-            --verify-tag \
-            --title "Speqify $TAG" \
-            --notes-file release/NOTES.md \
-            release/speqify-chrome.zip \
-            release/speqify-firefox.zip \
-            release/speqify-opera.zip \
-            release/speqify-sources.zip
+          assets=(release/speqify-chrome.zip release/speqify-firefox.zip release/speqify-opera.zip release/speqify-sources.zip)
+          # A re-run after a partial upload finds the release already there: replace its assets.
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$REPO" --clobber "${assets[@]}"
+          else
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --verify-tag \
+              --title "Speqify $TAG" \
+              --notes-file release/NOTES.md \
+              "${assets[@]}"
+          fi
