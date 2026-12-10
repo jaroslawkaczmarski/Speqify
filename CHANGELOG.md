@@ -6,6 +6,8 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-10
+
 ### Fixed
 - Reproduction steps, console errors and failed requests are no longer lost when the page
   navigates during a recording, including going back to a page from the browser's cache.
@@ -21,6 +23,8 @@ All notable changes to Speqify are documented here. The format is based on
   "a local file" instead of exposing the file's path or the URL's content.
 - Tokens typed or clicked during a capture (for example a pasted GitHub token) are scrubbed
   from the steps in the issue and the AI prompt, like they already were from console messages.
+- On-device drafting works on graphics cards without 16-bit float shaders (common with Chrome
+  on Linux): the draft used to fail there and the issue fell back to the raw transcript.
 
 ### Changed
 - Firefox: the add-on declares the data it sends to your tracker and AI endpoint, as
