@@ -1,77 +1,101 @@
 # Privacy Policy
 
-_Last updated: 2026-05-30_
+_Last updated: 2026-12-10_
 
-Speqify is a browser extension that turns a note — typed or spoken — into a structured
-issue and submits it to your issue tracker. **Speqify has no backend and no user accounts.**
-We do not operate any servers, we do not collect analytics or telemetry, and **none of your
-data is ever sent to us** — there is nothing to send it to.
+Speqify is a browser extension that turns a screenshot or screen recording, plus your voice
+note, into a structured issue and submits it to your issue tracker. **Speqify has no backend
+and no user accounts.** We do not operate any servers and do not collect analytics or
+telemetry. **None of your data is ever sent to us**: there is nothing to send it to.
 
 This policy explains what data Speqify handles, where it stays, and the only cases in which
 data leaves your browser.
 
 ## The short version
 
-- **No Speqify servers, no accounts, no telemetry by default.**
-- Your settings, tracker tokens, and AI keys are stored **only in your browser**.
-- The only data that leaves your browser goes **directly to services you configure
-  yourself** — your issue tracker, and (optionally) an AI endpoint you choose.
-- The microphone is used **only** when you turn dictation on; audio is transcribed and then
-  discarded.
+- **No Speqify servers, no accounts, no telemetry.**
+- Your settings, tracker tokens and AI keys are stored **only in your browser**.
+- Data leaves your browser only when you act, and only to **services you configure
+  yourself**: your issue tracker, and optionally an AI endpoint you choose.
+- Your voice is recorded only while you record with the microphone on. It is part of the
+  screen recording, which stays in your browser unless you attach it to an issue or have set
+  up a remote AI endpoint to transcribe it.
 
 ## What Speqify stores, and where
 
-All of the following is stored locally on your device and never transmitted to us:
+All of the following stays on your device and is never transmitted to us:
 
-- **Settings** (selected tracker, AI configuration, capture defaults, editable ticket
-  templates) — in the browser's extension storage (`chrome.storage.local`).
-- **Tracker tokens and AI API keys** that you enter — in the browser's extension storage.
-  They are used only to authenticate the requests you trigger.
-- **Drafts**, including any screen recording you pause — in the browser's IndexedDB. These
-  stay on your device until you submit or delete the draft.
+- **Settings** (selected tracker, AI configuration, capture defaults, ticket templates), in
+  the browser's extension storage.
+- **Tracker tokens and AI API keys** that you enter, in the browser's extension storage.
+  Each one is sent only to the service it belongs to, to authenticate the requests you
+  trigger.
+- **Drafts**, including the screen recording of a capture you pause, in the browser's
+  IndexedDB, until you submit or delete the draft.
+- **On-device AI models**, if you download them, in the browser's cache.
 
 Uninstalling the extension removes this local data.
 
-## What Speqify accesses
+## What Speqify reads on the pages you visit
 
-- **The page you are on**, when you start a capture: the URL and title, an optional
-  screenshot or screen recording, console and network errors, and a reproduction-step
-  timeline (clicks, inputs, scrolls, navigation). This is assembled into the issue you are
-  creating and is shown to you before anything is sent.
-- **The microphone**, only if you enable dictation. Audio is transcribed (on-device by
-  default) and then discarded — Speqify does not store or upload raw audio.
+- **In the background, on every page.** Speqify keeps a small buffer in the page's own
+  memory of the page's console errors and warnings, uncaught JavaScript errors, and failed
+  network requests (method, address without its query string, and status code), at most the
+  last 100 of each. This is so that an issue you file includes what went wrong *before* you
+  opened Speqify. The buffer never leaves the page unless you start a capture, and it is gone
+  when the page closes.
+- **During a capture you start:** the page's address and title, a screenshot or screen
+  recording, the buffers above, and a timeline of reproduction steps (clicks, typing into
+  fields, the Enter, Escape and Tab keys, scrolling, navigation). Password, payment and one-time-code fields are
+  never recorded verbatim. All of it is shown to you for review before anything is sent.
+- **The microphone,** only while you record with it on. Your voice note is transcribed (on
+  your device by default) to draft the issue.
+
+**Blur personal data** (optional, off by default) blurs personal fields and paints over
+email addresses and phone numbers on the page while you capture, and hides the same values in
+the recorded steps. It is best-effort and does not cover everything; check a capture before
+you share it.
 
 ## The only data that leaves your browser
 
-Speqify sends data only to the third-party services **you** explicitly configure, and only
-when you act:
+Speqify sends data only to the third-party services **you** configure, and only when you
+act:
 
-1. **Your issue tracker** — Jira, GitHub, Linear, or GitLab (including self-hosted
-   instances at a domain you provide). When you click to create an issue, Speqify sends the
-   ticket content (and, where supported, the screenshot/recording) to that tracker's API
-   using the token you provided. Your use of that tracker is governed by **its** privacy
-   policy.
-2. **An AI endpoint you choose (optional).** By default, transcription and drafting run
-   **entirely on your device** (Whisper + a small Qwen model via WebGPU/WASM). If you
-   instead configure a remote OpenAI-compatible endpoint (e.g. OpenAI, OpenRouter, Ollama),
-   the text/audio needed for drafting or transcription is sent to **that** endpoint with
-   your key. Captured context is redacted (query strings stripped, common token shapes
-   scrubbed) before it is sent or embedded.
+1. **Your issue tracker**: Jira, GitHub, Linear or GitLab, including self-hosted instances
+   at a domain you provide. When you create an issue, Speqify sends the ticket (title,
+   description, labels and the captured page context you kept) to that tracker's API with
+   the token you provided. Where the tracker accepts uploads (Jira, Linear, GitLab), the
+   screenshot is attached, and so is the screen recording, including your voice, unless you
+   untick "Attach the recording to the issue". Your use of that tracker is governed by
+   **its** privacy policy.
+2. **An AI endpoint you choose (optional).** By default, transcription and drafting run on
+   your device: Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where
+   available. If you configure a remote OpenAI-compatible endpoint instead (for example
+   OpenAI, OpenRouter or your own Ollama), the recording's audio (for transcription) or the
+   transcript and captured page context (for drafting) is sent to **that** endpoint with
+   your key.
 
-On-device AI models are downloaded from a public model host (Hugging Face) only after you
-opt into a model tier in Settings.
+Before page context is sent or included in an issue, query strings are removed from
+addresses and common token formats are scrubbed.
 
-Speqify is not a party to any of these transfers beyond initiating the request you asked
-for in your browser; it receives no copy of the data.
+**Model downloads.** On-device AI models are downloaded from a public model host (Hugging
+Face) only after you choose to download them in Settings. That host sees an ordinary download
+request, as with any website.
+
+"Copy as prompt for a coding agent" only places text on your clipboard.
+
+Speqify is not a party to any of these transfers beyond making the request you asked for in
+your browser; it receives no copy of the data.
 
 ## Permissions
 
-- **Host access (`<all_urls>`)** lets the capture script run on any page you choose to file
-  an issue from, and lets Speqify call your tracker/AI APIs directly (browsers otherwise
-  block these cross-origin calls via CORS). It is **not** used to monitor your browsing — no
-  browsing history or page data is collected or transmitted to us.
-- **Side panel / tabs / scripting / storage** are used to show the Speqify UI, read the
-  current tab for context, inject the on-demand capture script, and persist your settings
+- **Access to all websites** lets Speqify's page scripts run on any page you may want to
+  file an issue from (see "What Speqify reads" above), and lets Speqify call your tracker and
+  AI APIs directly, including self-hosted ones at any address (browsers otherwise block these
+  cross-origin calls). It is **not** used to monitor your browsing: no browsing history or
+  page data is collected or sent to us.
+- **Side panel, active tab, tabs, scripting and storage** are used to show the Speqify
+  panel, read the current tab's address and title, capture it, add Speqify's page scripts to
+  tabs that were already open when it was installed or updated, and keep your settings
   locally.
 
 ## Children
@@ -80,8 +104,8 @@ Speqify is a developer tool and is not directed to children under 13.
 
 ## Changes
 
-If this policy changes, the "Last updated" date above will change. Material changes will be
-noted in the extension's changelog.
+If this policy changes, the "Last updated" date above changes. Material changes are noted in
+the extension's changelog.
 
 ## Contact
 

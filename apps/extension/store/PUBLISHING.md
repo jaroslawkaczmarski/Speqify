@@ -1,17 +1,17 @@
 # Publishing & updating Speqify
 
 Step-by-step guide to **building** the extension and **publishing / updating** it on each
-store. Per-store listing copy and permission justifications live in
-[`edge-addons-listing.md`](./edge-addons-listing.md) (the Edge kit also applies almost
-verbatim to Chrome).
+store. The listing text, permission justifications, data disclosures and reviewer notes for
+every store are in [`listing.md`](./listing.md).
 
 > **Browser support today**
 > - **Chrome, Edge, Brave, Arc** → the **`chrome`** build (`chrome-mv3`). Brave & Arc install
 >   from the Chrome Web Store; Edge has its own store.
-> - **Firefox** → the **`firefox`** build (`firefox-mv3`), submitted to AMO.
+> - **Firefox 140+** → the **`firefox`** build (`firefox-mv3`), submitted to AMO. It declares
+>   its data collection in the manifest, which AMO requires for new add-ons (see `listing.md`).
 > - **Opera** → the **`opera`** build (`opera-mv3`) — Chromium that emits `sidebar_action`
 >   instead of `side_panel` (Opera has no `chrome.sidePanel`). Manifest verified; confirm the
->   panel opens in a real Opera before publishing (see §6).
+>   panel opens in a real Opera before publishing (see §6). Alt+S doesn't open it there yet.
 > - **Safari** → requires macOS + Xcode (blocked on a Linux host). Out of scope here.
 >
 > **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
@@ -32,10 +32,10 @@ verbatim to Chrome).
 You also need, hosted publicly (all stores ask for it because the extension uses the
 microphone and sends data to third-party trackers):
 
-- **Privacy policy URL** → deploy the landing, then use `https://<landing-domain>/privacy.html`
-  (source: `apps/landing/public/privacy.html`, also `PRIVACY.md`).
+- **Privacy policy URL** → `https://speqify.app/privacy` (source:
+  `apps/landing/public/privacy.html`, also `PRIVACY.md`; keep both in step).
 - **Store logo** `apps/extension/store/logo-300.png` (300×300).
-- **Screenshots** `apps/extension/store/screenshots/*.png` (1280×800).
+- **Screenshots** `apps/extension/store/screenshots/*.png` (1280×800, real UI).
 
 ---
 
@@ -104,10 +104,10 @@ podman compose -f compose.yaml run --rm shell bash -lc '
 1. <https://chrome.google.com/webstore/devconsole> → **Add new item**.
 2. Upload `speqifyextension-<ver>-chrome.zip`.
 3. **Store listing:** name, summary, detailed description, **category** (Developer Tools),
-   **screenshots** (1280×800 or 640×400), language. Reuse the copy from
-   `edge-addons-listing.md`.
+   **screenshots** (1280×800 or 640×400), language. Copy from `listing.md`.
 4. **Privacy practices:** single-purpose description, justify each permission and
-   `<all_urls>` (text in `edge-addons-listing.md`), declare data use, **Privacy policy URL**.
+   `<all_urls>`, declare data use, **Privacy policy URL**, test instructions (all in
+   `listing.md`).
 5. **Submit for review** (usually hours–days).
 
 ### Update
@@ -119,16 +119,15 @@ podman compose -f compose.yaml run --rm shell bash -lc '
 
 ## 4. Microsoft Edge Add-ons
 
-The **same `chrome.zip`** is used. Full field-by-field walkthrough is in
-[`edge-addons-listing.md`](./edge-addons-listing.md).
+The **same `chrome.zip`** is used. Text for every field is in [`listing.md`](./listing.md).
 
 ### First publish
 1. <https://partner.microsoft.com/dashboard/microsoftedge> → **Create new extension**.
 2. Upload `speqifyextension-<ver>-chrome.zip`.
-3. **Availability → Properties → Privacy → Store listings** — fill in per the kit
-   (category, permission justifications, remote-code = **No**, data usage, **Privacy policy
-   URL**, description ≥250 chars, **logo 300×300**, screenshots 1280×800).
-4. **Notes for certification** (test steps + `<all_urls>` justification — in the kit).
+3. **Availability → Properties → Privacy → Store listings** — fill in from `listing.md`
+   (category, permission justifications, remote-code = **No**, personal data, **Privacy
+   policy URL**, description ≥250 chars, **logo 300×300**, screenshots 1280×800).
+4. **Notes for certification** (reviewer notes in `listing.md`).
 5. **Publish.** Certification can take **up to 7 business days**.
 
 ### Update
@@ -149,8 +148,15 @@ The **same `chrome.zip`** is used. Full field-by-field walkthrough is in
    the caveat below.
 5. The add-on **id** is fixed by `browser_specific_settings.gecko.id`
    (`speqify@8cells.dev`) — **permanent**, do not change it later.
-6. Listing details (summary, description, category, screenshots) + submit. Review can take
-   days.
+6. Listing details (summary, description, category, screenshots, privacy policy, notes to
+   reviewer) from `listing.md` + submit. Review can take days.
+7. Firefox shows the data categories declared in the manifest at install; the listing must
+   match them (see "Data disclosures" in `listing.md`).
+8. Desktop only: Firefox for Android has no side panel or sidebar, so tick only **Firefox**
+   (not Firefox for Android) as compatible. The linter's
+   `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning comes from the Android side and
+   doesn't block the submission; its other warnings come from the bundled ONNX Runtime and
+   React code.
 
 > **Source upload (pnpm monorepo) — handled.** `wxt.config.ts` sets `zip.sourcesRoot` to the
 > monorepo root, so `sources.zip` bundles the whole repo (incl. `packages/core`,
@@ -193,8 +199,8 @@ permission and adds `sidebar_action: { default_panel: "sidepanel.html" }`.
 1. Build `zip:opera` (§2).
 2. <https://addons.opera.com/developer/> → **Add new extension** → upload
    `speqifyextension-<ver>-opera.zip`.
-3. Listing fields mirror the Edge kit (description, screenshots, **Privacy policy URL**,
-   category). Opera reviews submissions.
+3. Listing fields from `listing.md` (description, screenshots, **Privacy policy URL**,
+   category, reviewer notes). Opera reviews submissions.
 
 ### Update
 1. Bump version (§1), rebuild `zip:opera` (§2).
@@ -217,5 +223,7 @@ notes for the full plan.
 - [ ] `typecheck` + `lint` green; build smoke-tested unpacked
 - [ ] Privacy policy URL live and current
 - [ ] Assets ready: logo 300×300, screenshots 1280×800
-- [ ] Permission / `<all_urls>` justifications still accurate
+- [ ] Permission / `<all_urls>` justifications and data disclosures in `listing.md` still
+      accurate (and the Firefox manifest's `data_collection_permissions` still matches)
+- [ ] Browser tests passed: `E2E_WHISPER=1 podman compose run --rm e2e` (repository README)
 - [ ] Correct zip per store (`chrome.zip` for Chrome/Edge, `firefox.zip` for AMO)

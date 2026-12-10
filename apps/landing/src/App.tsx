@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Icons, SpeqifyWordmark, Trackers } from "@speqify/ui";
 
 /** Reactive media query. Inline styles can't use CSS @media, so structural
- *  breakpoints (grid columns, stacking, nav collapse, hero shot) are driven
+ *  breakpoints (grid columns, stacking, nav collapse) are driven
  *  from JS; fluid sizing (font sizes, paddings) uses CSS clamp() in-place. */
 function useMediaQuery(query: string): boolean {
   // Start from a fixed default so the prerendered HTML and the first client
@@ -150,7 +150,7 @@ function Hero() {
           }}
         >
           <Icons.Lock size={14} />
-          Open source · No account required · 100% local
+          Open source · No account required · On-device AI
         </div>
         <h1 style={{ fontSize: "clamp(38px, 8.5vw, 77px)", lineHeight: 1.04, fontWeight: 650, letterSpacing: "-0.025em", margin: "24px auto 19px", maxWidth: 1008 }}>
           Talk to your tracker.
@@ -158,8 +158,9 @@ function Hero() {
           <span style={{ color: "var(--sp-indigo-600)" }}>Speqify writes the ticket.</span>
         </h1>
         <p style={{ fontSize: "clamp(16px, 2.4vw, 22px)", color: "var(--sp-text-2)", maxWidth: 744, margin: "0 auto", lineHeight: 1.5 }}>
-          A cross-browser sidebar that captures any element on a page, records your voice, and turns it into a
-          structured issue in Jira, GitHub, Linear, or GitLab. No sign-up, no servers — just your own API keys.
+          A cross-browser side panel that records the page while you talk it through, then turns it into a
+          structured issue in Jira, GitHub, Linear, or GitLab — with the console errors, failed requests, and steps
+          you took attached. No sign-up, no servers.
         </p>
         <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", gap: 12, justifyContent: "center", marginTop: 34 }}>
           <a href={INSTALL_HREF} className="sp-btn sp-btn-primary sp-btn-lg" style={{ ...noUnderline, justifyContent: "center" }}>
@@ -170,7 +171,7 @@ function Hero() {
           </a>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 22, marginTop: 22, fontSize: 14, color: "var(--sp-text-3)", flexWrap: "wrap" }}>
-          {["Chrome · Edge · Brave · Arc · Opera · Firefox", "Free & open source (MIT)", "No telemetry by default"].map((t) => (
+          {["Chrome · Edge · Brave · Arc · Opera · Firefox", "Free & open source (MIT)", "No telemetry"].map((t) => (
             <span key={t} style={{ display: "flex", alignItems: "center", gap: 7 }}>
               <Icons.Check size={14} stroke={2.4} style={{ color: "var(--sp-success)" }} /> {t}
             </span>
@@ -178,146 +179,31 @@ function Hero() {
         </div>
       </div>
 
-      {/* hero product shot — desktop-scale 2-pane mockup; hidden on phones */}
+      {/* real screenshot of the extension (store kit: apps/extension/store/screenshots) */}
       <div
         style={{
-          display: isMobile ? "none" : "block",
           position: "relative",
-          marginTop: 67,
+          marginTop: isMobile ? 40 : 67,
           width: "100%",
-          maxWidth: 1368,
+          maxWidth: 1280,
           marginLeft: "auto",
           marginRight: "auto",
-          borderRadius: 24,
+          borderRadius: isMobile ? 12 : 24,
           background: "#fff",
           boxShadow: "0 32px 80px rgba(28,25,23,0.16), 0 4px 16px rgba(28,25,23,0.08)",
           border: "1px solid var(--sp-border-2)",
           overflow: "hidden",
         }}
       >
-        <HeroShot />
+        <img
+          src="/screenshots/review.webp"
+          width={1280}
+          height={800}
+          alt="Speqify's side panel next to a web page, showing an issue it drafted from a narrated recording, ready to create in Jira."
+          style={{ display: "block", width: "100%", height: "auto" }}
+        />
       </div>
     </section>
-  );
-}
-
-/** Faithful static product shot: browser chrome + app + Speqify sidebar (review state). */
-function HeroShot() {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", height: 720 }}>
-      {/* window chrome */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 17px", background: "#F5F5F4", borderBottom: "1px solid var(--sp-border)" }}>
-        <div style={{ display: "flex", gap: 7 }}>
-          {["#F87171", "#FCD34D", "#86EFAC"].map((c) => (
-            <div key={c} style={{ width: 14, height: 14, borderRadius: 1199, background: c }} />
-          ))}
-        </div>
-        <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid var(--sp-border)", borderRadius: 10, padding: "6px 14px", fontSize: 14, color: "var(--sp-text-2)", minWidth: 384, fontFamily: "var(--sp-mono)" }}>
-            <Icons.Lock size={13} style={{ color: "var(--sp-text-3)" }} />
-            console.acme.cloud/networking/lb-prod-eu-west-1
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 7, background: "var(--sp-indigo-50)", border: "1px solid var(--sp-indigo-100)" }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: "var(--sp-indigo-700)" }}>Speqify</span>
-        </div>
-      </div>
-      <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
-        {/* mock app */}
-        <div style={{ flex: 1, padding: 29, background: "linear-gradient(180deg,#FAFAF9,#F5F5F4)", minWidth: 0 }}>
-          <div style={{ fontSize: 22, fontWeight: 650, letterSpacing: "-0.01em" }}>lb-prod-eu-west-1</div>
-          <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 2 }}>Response time · last 24h</div>
-          <div className="sp-card" style={{ marginTop: 19, padding: 19, height: 240 }}>
-            <svg viewBox="0 0 400 150" width="100%" height="100%" preserveAspectRatio="none">
-              <path d="M0 110 L60 100 L120 105 L180 60 L240 40 L300 95 L360 50 L400 90" stroke="#4F46E5" strokeWidth="2" fill="none" />
-              <path d="M0 110 L60 100 L120 105 L180 60 L240 40 L300 95 L360 50 L400 90 L400 150 L0 150 Z" fill="#A5B4FC" opacity="0.18" />
-              <circle cx="240" cy="40" r="4" fill="#DC2626" />
-            </svg>
-          </div>
-          <div style={{ display: "flex", gap: 14, marginTop: 19 }}>
-            {["p95 · 1.4s", "5xx · 2.1%", "RPS · 8.4k"].map((s) => (
-              <div key={s} className="sp-card" style={{ flex: 1, padding: 14, fontSize: 15, color: "var(--sp-text-2)" }}>
-                {s}
-              </div>
-            ))}
-          </div>
-        </div>
-        {/* sidebar */}
-        <div style={{ width: 432, flexShrink: 0, background: "var(--sp-bg)", borderLeft: "1px solid var(--sp-border)" }}>
-          <ReviewPreview />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ReviewPreview() {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "14px 17px", borderBottom: "1px solid var(--sp-border)", background: "var(--sp-surface)" }}>
-        <SpeqifyWordmark height={22} />
-        <div style={{ flex: 1 }} />
-        <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>Review</div>
-      </div>
-      <div style={{ flex: 1, overflow: "hidden", padding: "17px 19px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, background: "var(--sp-surface-2)", borderRadius: 12, border: "1px solid var(--sp-border)", marginBottom: 17 }}>
-          <div style={{ width: 67, height: 48, borderRadius: 7, background: "#fff", border: "1px solid var(--sp-border)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="44" height="28" viewBox="0 0 100 60">
-              <path d="M0 40 L20 35 L40 38 L60 18 L80 14 L100 36" stroke="#4F46E5" strokeWidth="1.5" fill="none" />
-              <circle cx="60" cy="18" r="2.5" fill="#DC2626" />
-            </svg>
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>Recording · 0:47</div>
-            <div style={{ fontSize: 13, color: "var(--sp-text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>console.acme.cloud/…/lb-prod-eu-west-1</div>
-          </div>
-          <span className="sp-chip sp-chip-success" style={{ height: 24, fontSize: 13 }}>
-            <Icons.Check size={11} stroke={2.4} /> Attached
-          </span>
-        </div>
-
-        <FieldLabel>Issue type</FieldLabel>
-        <div style={{ display: "flex", gap: 5, background: "var(--sp-surface-2)", borderRadius: 10, padding: 4, border: "1px solid var(--sp-border)", marginBottom: 17 }}>
-          <span style={{ flex: 1, padding: "6px 12px", borderRadius: 6, fontSize: 14, fontWeight: 600, textAlign: "center", background: "#FEE2E2", color: "#DC2626" }}>Bug</span>
-          <span style={{ flex: 1, padding: "6px 12px", borderRadius: 6, fontSize: 14, fontWeight: 600, textAlign: "center", color: "var(--sp-text-3)" }}>Task</span>
-          <span style={{ flex: 1, padding: "6px 12px", borderRadius: 6, fontSize: 14, fontWeight: 600, textAlign: "center", color: "var(--sp-text-3)" }}>Feature</span>
-        </div>
-
-        <FieldLabel>Title</FieldLabel>
-        <div className="sp-input" style={{ fontWeight: 600, fontSize: 17, marginBottom: 17 }}>
-          p95 latency spikes to 1.4s on lb-prod-eu-west-1 after v2.18.2
-        </div>
-
-        <FieldLabel>Description</FieldLabel>
-        <div className="sp-textarea" style={{ fontSize: 16, lineHeight: 1.5, color: "var(--sp-text-2)" }}>
-          After the v2.18.2 deploy the EU-west load balancer returns sub-second response-time spikes (~1.4s) around
-          15:00, well above the 200ms SLA. Correlates with elevated 5xx on targets t-9 and t-11.
-        </div>
-      </div>
-      <div style={{ borderTop: "1px solid var(--sp-border)", padding: "14px 19px", background: "var(--sp-surface)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 10, background: "var(--sp-surface-2)", border: "1px solid var(--sp-border)" }}>
-          <Trackers.Jira size={22} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 15, fontWeight: 600 }}>Jira</div>
-            <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>ACME · Bugs</div>
-          </div>
-          <span className="sp-chip sp-chip-success" style={{ height: 24, fontSize: 13 }}>
-            <Icons.Check size={12} stroke={2.4} /> From settings
-          </span>
-        </div>
-        <button className="sp-btn sp-btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 12 }}>
-          <Icons.Send size={16} /> Create issue
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function FieldLabel({ children }: { children: string }) {
-  return (
-    <div style={{ fontSize: 13, fontWeight: 600, color: "var(--sp-text-3)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 7 }}>
-      {children}
-    </div>
   );
 }
 
@@ -408,9 +294,12 @@ function CrossBrowserSection() {
 }
 
 const FEATURES = [
-  { icon: <Icons.Crosshair size={24} />, title: "Pixel-perfect capture", body: "Click any element on any web page. Speqify attaches a cropped screenshot with the URL, viewport, and DOM path — no manual snipping." },
+  { icon: <Icons.Crosshair size={24} />, title: "Tab, area, or element", body: "Record the whole tab, a region you drag, or a single element, or take a screenshot. Speqify attaches it with the URL, viewport, and DOM path — no manual snipping." },
   { icon: <Icons.Mic size={24} />, title: "Voice notes, transcribed", body: "Talk through it like you would in standup. Speqify transcribes it on-device with Whisper — or with your own endpoint — in dozens of languages." },
   { icon: <Icons.Sparkles size={24} />, title: "AI-drafted structure", body: "Title, description, type, and labels — all auto-filled. Always editable before send." },
+  { icon: <Icons.Bug size={24} />, title: "Page context attached", body: "Console errors, failed requests, and the steps you took — clicks, typing, page changes — go into the issue, so whoever picks it up can reproduce it." },
+  { icon: <Icons.EyeOff size={24} />, title: "Blur personal data", body: "Turn it on and form fields, emails, and phone numbers are blurred on the page while you capture, and hidden in the recorded steps. Best-effort, so check before you send." },
+  { icon: <Icons.Terminal size={24} />, title: "Hand it to a coding agent", body: "Copy the issue and its page context as a ready-made prompt, then paste it into the coding agent you already use." },
   { icon: <Icons.Layers size={24} />, title: "One tool, every tracker", body: "Route the issue to Jira, GitHub, Linear, or GitLab. One sidebar, every backlog." },
   { icon: <Icons.Globe size={24} />, title: "Auto-translate", body: "Record in Polish, French, or German. Speqify ships the final ticket in your working language so nothing gets lost." },
   { icon: <Icons.Bolt size={24} />, title: "One-keystroke flow", body: "⌥ S to capture, talk, stop. Speqify ships the issue while you're moving to the next problem." },
@@ -446,36 +335,33 @@ function Demo() {
   const isTablet = useMediaQuery(TABLET);
   return (
     <section style={{ padding: "clamp(64px, 9vw, 96px) clamp(20px, 5vw, 67px)", background: "#1C1917", color: "#FAFAF9" }}>
-      <div style={{ maxWidth: 1368, margin: "0 auto", display: "grid", gridTemplateColumns: isTablet ? "1fr" : "0.9fr 1.1fr", gap: isTablet ? 40 : 67, alignItems: "center" }}>
+      <div style={{ maxWidth: 1368, margin: "0 auto", display: "grid", gridTemplateColumns: isTablet ? "1fr" : "0.8fr 1.2fr", gap: isTablet ? 40 : 67, alignItems: "center" }}>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: "#A5B4FC", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 14 }}>See it in motion</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: "#A5B4FC", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 14 }}>While you record</div>
           <h2 style={{ fontSize: "clamp(30px, 5vw, 48px)", fontWeight: 650, letterSpacing: "-0.02em", lineHeight: 1.1, margin: "0 0 19px" }}>
-            60 seconds of voice
+            Show the bug.
             <br />
-            becomes a 4-field ticket.
+            Say what's wrong.
           </h2>
           <p style={{ fontSize: 19, lineHeight: 1.55, color: "rgba(250,250,249,0.7)", margin: 0 }}>
-            Watch how Speqify turns a rambling voice note about a latency spike into a structured Jira bug — with the
-            chart screenshot, repro steps, and acceptance criteria attached.
+            Record the tab and talk it through. With “Blur personal data” on, customer details on the page stay blurred
+            in the recording. When you stop, Speqify transcribes your voice and drafts the issue, with the console
+            errors, failed requests, and steps you took attached.
           </p>
           <div style={{ display: "flex", gap: 12, marginTop: 29 }}>
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="sp-btn sp-btn-lg" style={{ background: "#fff", color: "#1C1917", textDecoration: "none" }}>
-              View source on GitHub
+            <a href={INSTALL_HREF} className="sp-btn sp-btn-lg" style={{ background: "#fff", color: "#1C1917", textDecoration: "none" }}>
+              Install — it's free
             </a>
           </div>
         </div>
-        <div style={{ position: "relative", aspectRatio: "16 / 10", background: "linear-gradient(135deg, #312E81, #4F46E5)", borderRadius: 19, overflow: "hidden", boxShadow: "0 30px 80px rgba(0,0,0,0.4)" }}>
-          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <div style={{ width: 91, height: 91, borderRadius: 1199, background: "rgba(255,255,255,0.95)", color: "var(--sp-indigo-700)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 20px 50px rgba(0,0,0,0.3)" }}>
-              <Icons.Play size={38} />
-            </div>
-          </div>
-          <div style={{ position: "absolute", top: 29, left: 29, right: 29, display: "flex", alignItems: "center", gap: 2, opacity: 0.4 }}>
-            {Array.from({ length: 60 }).map((_, i) => (
-              <div key={i} style={{ width: 2, height: `${10 + Math.abs(Math.sin(i * 0.4)) * 30}px`, background: "#fff", borderRadius: 1 }} />
-            ))}
-          </div>
-        </div>
+        <img
+          src="/screenshots/recording.webp"
+          width={1280}
+          height={800}
+          loading="lazy"
+          alt="Speqify recording a web page with the voice-over on; the customer's name, email, and phone number are blurred."
+          style={{ display: "block", width: "100%", height: "auto", borderRadius: 19, boxShadow: "0 30px 80px rgba(0,0,0,0.4)" }}
+        />
       </div>
     </section>
   );
@@ -518,10 +404,10 @@ function Integrations() {
 }
 
 const STEPS = [
-  { n: "01", t: "Pick an element", d: "Click anywhere on the page. Speqify grabs a cropped screenshot and the URL." },
+  { n: "01", t: "Pick what to capture", d: "The whole tab, a region you drag, or one element — as a recording or a screenshot." },
   { n: "02", t: "Talk it out", d: "Hit record and explain it in your own words. Speqify transcribes it on-device when you stop." },
   { n: "03", t: "Review the draft", d: "AI-suggested title, description, labels, and type. Tweak anything you want." },
-  { n: "04", t: "Ship the ticket", d: "One click to create the issue in Jira, GitHub, Linear, or GitLab." },
+  { n: "04", t: "Ship the ticket", d: "One click to create the issue in Jira, GitHub, Linear, or GitLab — or copy it as a prompt for a coding agent." },
 ];
 
 function HowItWorks() {
@@ -530,7 +416,7 @@ function HowItWorks() {
     <section style={{ padding: "clamp(64px, 9vw, 96px) clamp(20px, 5vw, 67px)", background: "var(--sp-surface-2)" }}>
       <div style={{ textAlign: "center", maxWidth: 864, margin: "0 auto 48px" }}>
         <div style={{ fontSize: 14, fontWeight: 600, color: "var(--sp-indigo-600)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12 }}>How it works</div>
-        <h2 style={{ fontSize: "clamp(28px, 4.5vw, 43px)", fontWeight: 650, letterSpacing: "-0.02em", margin: 0 }}>Four steps. About forty seconds.</h2>
+        <h2 style={{ fontSize: "clamp(28px, 4.5vw, 43px)", fontWeight: 650, letterSpacing: "-0.02em", margin: 0 }}>Four steps, one side panel.</h2>
       </div>
       <div style={{ maxWidth: 1368, margin: "0 auto", display: "grid", gridTemplateColumns: isTablet ? "repeat(2, 1fr)" : "repeat(4, 1fr)", gap: 19 }}>
         {STEPS.map((s) => (
@@ -557,7 +443,7 @@ const INSTALL_TARGETS = [
     note: null,
   },
   {
-    browsers: "Firefox 128+",
+    browsers: "Firefox 140+",
     asset: "speqify-firefox.zip",
     steps: [
       "Open about:debugging#/runtime/this-firefox.",
@@ -640,7 +526,7 @@ const OSS_CARDS = [
   {
     icon: <Icons.Lock size={24} />,
     title: "Your keys, your data",
-    body: "Tracker tokens and AI keys live only in your browser. No Speqify account, no server, no telemetry by default.",
+    body: "Tracker tokens and AI keys live only in your browser. No Speqify account, no server, no telemetry.",
   },
   {
     icon: <Icons.Cog size={24} />,
@@ -688,10 +574,11 @@ function OpenSource() {
 }
 
 const FAQ = [
-  { q: "Do you keep my audio?", a: "No — by default the raw audio never leaves your machine. With local models, transcription happens entirely on-device; the audio is discarded after transcription." },
-  { q: "Which browsers do you support?", a: "Chromium browsers (Chrome, Edge, Brave, Arc, Opera) today, plus a Firefox build. Safari is planned." },
+  { q: "Where does my recording go?", a: "Never to us: Speqify has no server. With the on-device models, your voice is transcribed on your computer; if you set up your own AI endpoint, the audio goes there instead. When you create an issue in Jira, Linear, or GitLab, the screen recording, voice included, is attached to it unless you untick “Attach the recording to the issue”." },
+  { q: "Can I record pages with customer data?", a: "Turn on “Blur personal data” first. While you capture, Speqify blurs form fields, email addresses, and phone numbers on the page, plus anything matching selectors you add, and hides them in the recorded steps. It's best-effort: iframes, canvas, and images aren't covered, so check the capture before you send it." },
+  { q: "Which browsers do you support?", a: "Chromium browsers (Chrome, Edge, Brave, Arc, Opera) today, plus a Firefox build (Firefox 140 or later). Safari is planned." },
   { q: "Can I use Speqify on internal apps?", a: "Yes. Speqify works on any page you can open, including localhost, staging environments, and intranet apps behind SSO." },
-  { q: "Where do my tracker keys live?", a: "Only in your browser's local storage. There is no Speqify account and no server — nothing leaves except the ticket you create." },
+  { q: "Where do my tracker keys live?", a: "Only in your browser's local storage. There is no Speqify account and no server; your tracker token is only ever sent to your tracker, with the issues you create." },
   { q: "Do I need an account?", a: "No. Speqify works straight out of the install. You paste your own tracker API key and everything stays in your browser." },
   { q: "Is it free? What does it cost?", a: "It's free — there are no paid tiers and no accounts. Speqify is open source under the MIT license, so it's $0 forever. Run the models locally at no cost, or bring your own API key for a cloud endpoint." },
   { q: "Is Speqify open source?", a: "Yes. The extension, the shared core, and the UI are all on GitHub under the MIT license. Read the code, audit it, fork it, self-host it, or open a pull request." },
@@ -758,6 +645,7 @@ function Footer() {
           { label: "Install", href: INSTALL_HREF },
           { label: "Open source", href: "#open-source" },
           { label: "FAQ", href: "#faq" },
+          { label: "Compare", href: "/vs-jam-bugshot" },
           { label: "Privacy", href: "/privacy" },
           { label: "GitHub", href: GITHUB_URL },
         ].map((l) => (
