@@ -39,7 +39,7 @@ export interface RemoteEndpoint {
   model: string;
 }
 
-export type LocalTier = "light" | "medium";
+export type LocalTier = "light" | "medium" | "large";
 
 export interface AiConfig {
   /** Voice — speech → text (transcription). */

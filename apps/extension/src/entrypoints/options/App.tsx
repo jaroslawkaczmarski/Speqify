@@ -4,6 +4,7 @@ import { Icons, SpeqifyWordmark, Trackers, type TrackerLogoName } from "@speqify
 import type { TicketType, TrackerConfig, TrackerKind } from "@speqify/core";
 import { useSettings, type AiConfig, type AiMode, type LocalTier, type RemoteEndpoint } from "@/store";
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
+import { TIER_MODELS } from "@/ai/local";
 import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
 import { SHORTCUTS } from "@/lib/shortcuts";
 import { parseMaskSelectors } from "@/lib/mask";
@@ -368,6 +369,7 @@ const LOCAL_TIERS: {
 }[] = [
   { id: "light", name: "Fast", whisper: "Whisper tiny", qwen: "Qwen3 0.6B", speechSize: "~0.1 GB", llmSize: "~0.5 GB", memory: "~1 GB RAM", desc: "Runs on most laptops." },
   { id: "medium", name: "Accurate", whisper: "Whisper base", qwen: "Qwen3 1.7B", speechSize: "~0.2 GB", llmSize: "~1.3 GB", memory: "~2.5 GB RAM · WebGPU recommended", desc: "Sharper drafts & multilingual." },
+  { id: "large", name: "Best speech", whisper: "Whisper small", qwen: "Qwen3 1.7B", speechSize: "~0.3 GB", llmSize: "~1.3 GB", memory: "~3 GB RAM · WebGPU recommended", desc: "Clearest transcripts, especially outside English. Slower without WebGPU." },
 ];
 
 // Remote presets per role. Voice needs an /audio/transcriptions-capable endpoint
@@ -406,7 +408,7 @@ function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
 
       <div style={{ fontSize: 16, fontWeight: 600, marginTop: 34, marginBottom: 10 }}>Behaviour</div>
       <div style={{ background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 19px" }}>
-        <Row title="Detected language" desc="Whisper auto-detects most languages. Lock it down if you record in one language consistently.">
+        <Row title="Detected language" desc="Auto-detect checks the spoken language before transcribing on this device, which adds a short step. Pick your language to skip it.">
           <select className="sp-input" style={{ width: 192, height: 38, padding: "0 12px" }} value={ai.detectedLang} onChange={(e) => setAi({ detectedLang: e.target.value })}>
             <option value="auto">Auto-detect</option>
             <option value="en">English</option>
@@ -615,14 +617,22 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: (p: Partial<AiConfig
   return (
     <div style={{ marginBottom: 14 }}>
       <Label>Model size · shared by both local models</Label>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
         {LOCAL_TIERS.map((t) => {
           const sel = ai.localTier === t.id;
           return (
             <button
               key={t.id}
-              // Changing size invalidates any already-downloaded models for the old tier.
-              onClick={() => setAi({ localTier: t.id, speechDownloaded: false, llmDownloaded: false })}
+              // Changing size invalidates the downloaded models the new tier doesn't share.
+              onClick={() => {
+                const from = TIER_MODELS[ai.localTier];
+                const to = TIER_MODELS[t.id];
+                setAi({
+                  localTier: t.id,
+                  speechDownloaded: ai.speechDownloaded && from.stt === to.stt,
+                  llmDownloaded: ai.llmDownloaded && from.llm === to.llm,
+                });
+              }}
               style={{ textAlign: "left", cursor: "pointer", padding: 14, borderRadius: 10, background: sel ? "var(--sp-indigo-50)" : "var(--sp-surface)", border: "1px solid", borderColor: sel ? "var(--sp-indigo-300)" : "var(--sp-border)" }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
