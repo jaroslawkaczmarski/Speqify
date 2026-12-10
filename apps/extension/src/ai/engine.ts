@@ -28,7 +28,8 @@ export interface EngineLoadOpts {
 let gpuUsable: Promise<boolean> | null = null;
 function webGpuUsable(): Promise<boolean> {
   gpuUsable ??= (async () => {
-    const gpu = (globalThis.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } } | undefined)?.gpu;
+    type WithGpu = Navigator & { gpu?: { requestAdapter(): Promise<unknown> } };
+    const gpu = (globalThis.navigator as WithGpu | undefined)?.gpu;
     if (!gpu) return false;
     try {
       return (await gpu.requestAdapter()) != null;
@@ -86,7 +87,17 @@ interface WhisperParts {
  * translation. So run Whisper's own language-ID step: the most likely language token after
  * <|startoftranscript|>.
  */
-async function detectLanguage(pcm: Float32Array): Promise<string> {
+async function detectLanguage(pcm: Float32Array): Promise<string | undefined> {
+  try {
+    return await whisperLanguage(pcm);
+  } catch (err) {
+    // Relies on pipeline internals; if they change, transcribe as before rather than fail.
+    console.warn("[speqify] Whisper language detection failed; assuming English.", err);
+    return undefined;
+  }
+}
+
+async function whisperLanguage(pcm: Float32Array): Promise<string> {
   const { processor, model } = asr as unknown as WhisperParts;
   const { input_features } = await processor(pcm.subarray(0, 30 * 16000));
   const config = model.generation_config;

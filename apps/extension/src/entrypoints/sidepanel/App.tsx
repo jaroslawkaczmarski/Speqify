@@ -10,7 +10,7 @@ import {
   type Ticket,
 } from "@speqify/core";
 import { trackerDisplay, useSettings } from "@/store";
-import { captureScreenshot, endCapture, getContext, onLiveClick, pickArea, pickElement, startCapture, startMask, type MaskSession } from "@/capture-client";
+import { captureScreenshot, endCapture, getContext, MaskUnavailable, onLiveClick, pickArea, pickElement, startCapture, startMask, type MaskSession } from "@/capture-client";
 import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
 import { probeNano } from "@/ai/chrome-ai";
@@ -130,18 +130,15 @@ export function App() {
     return () => clearInterval(id);
   }, [state]);
 
-  /** Blur personal data on the page when the user asked for it. False (with the error shown)
-   *  when the page can't be masked: never capture it unmasked behind the user's back. */
-  const startMasking = async (): Promise<boolean> => {
-    if (!capture.mask) return true;
-    try {
-      maskRef.current = await startMask(parseMaskSelectors(capture.maskSelectors));
-      return true;
-    } catch {
-      setError("Speqify can't blur personal data on this page. Turn off \u201cBlur personal data\u201d to capture it anyway.");
-      return false;
-    }
+  /** Blur personal data on the page when the user asked for it. Throws MaskUnavailable when
+   *  the page can't be masked: never capture it unmasked behind the user's back. */
+  const startMasking = async (): Promise<void> => {
+    if (capture.mask) maskRef.current = await startMask(parseMaskSelectors(capture.maskSelectors));
   };
+  const maskError = (e: unknown) =>
+    e instanceof MaskUnavailable
+      ? "Speqify can't blur personal data on this page. Turn off \u201cBlur personal data\u201d to capture it anyway."
+      : null;
 
   const stopMasking = () => {
     maskRef.current?.stop();
@@ -230,7 +227,10 @@ export function App() {
     recordedAudioRef.current = false;
     try {
       await startCapture(false); // refresh console/network buffers; no steps for a still
-      if (!(await startMasking())) {
+      try {
+        await startMasking();
+      } catch (e) {
+        setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
         void endCapture();
         return;
       }
@@ -291,13 +291,6 @@ export function App() {
   /** Acquire the screen + start recording. Must run inside a fresh user gesture. */
   const beginRecording = async (crop: CropRegion | null) => {
     setError(null);
-    // Mask before the share prompt so the first recorded frame is already masked. This is a
-    // short round trip, well inside the user-gesture window getDisplayMedia needs.
-    if (!(await startMasking())) {
-      setArmedCrop(null);
-      setState("idle");
-      return;
-    }
     try {
       const rec = await startRecording({
         mic: capture.mic,
@@ -309,6 +302,9 @@ export function App() {
         onEnded: () => {
           if (recorderRef.current) void onStop();
         },
+        // Mask after the share prompt (so getDisplayMedia keeps the click's activation) but
+        // before the first recorded frame.
+        beforeRecord: startMasking,
       });
       recorderRef.current = rec;
       setArmedCrop(null);
@@ -323,7 +319,8 @@ export function App() {
     } catch (e) {
       stopMasking();
       void endCapture();
-      if (!(e instanceof CaptureCancelled)) setError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof CaptureCancelled)) setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
+      setArmedCrop(null);
       setState("idle");
     }
   };

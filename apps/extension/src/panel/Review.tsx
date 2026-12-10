@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icons, Trackers } from "@speqify/ui";
 import { composeAgentPrompt, describeStep, SCREENSHOT_EMBED, type CaptureContext, type Ticket, type TicketType, type TrackerKind } from "@speqify/core";
 
@@ -21,6 +21,9 @@ export function applyInclude(context: CaptureContext | undefined, include: Inclu
 function CopyAgentPrompt({ draft, context, include }: { draft: Ticket; context?: CaptureContext; include: IncludeFlags }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
   const copy = async () => {
     let next: "copied" | "failed" = "copied";
     try {

@@ -67,9 +67,10 @@ export default defineContentScript({
       if (!trackSteps) return;
       const el = e.target as Element | null;
       if (!el) return;
-      const raw = (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
-      // While masking, recorded text follows the same rule as the pixels.
-      const text = masker.active ? maskText(raw) : raw;
+      // While masking, recorded text follows the same rule as the pixels. Mask before cutting
+      // the text short, or a cut-off email or number no longer matches and leaks.
+      const raw = (el.textContent ?? "").trim().replace(/\s+/g, " ");
+      const text = (masker.active ? (masker.isSensitiveField(el) ? "•••" : maskText(raw)) : raw).slice(0, 40);
       push(stepBuf, { kind: "click", at: Date.now(), target: cssPath(el), text: text || undefined });
     };
 
@@ -85,13 +86,14 @@ export default defineContentScript({
         el.type === "password" ||
         /(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)/.test(ac) ||
         /pass|secret|token|otp|cvv|cvc|card|ssn|pin/.test(hint);
-      const raw = String(el.value ?? "").slice(0, 60);
-      const value =
+      const raw = String(el.value ?? "");
+      const value = (
         isSecret || (masker.active && masker.isSensitiveField(el))
           ? "•••"
           : masker.active
             ? maskText(raw)
-            : raw;
+            : raw
+      ).slice(0, 60);
       push(stepBuf, { kind: "input", at: Date.now(), target: cssPath(el), value: value || undefined });
     };
 
@@ -104,7 +106,7 @@ export default defineContentScript({
 
     const onNav = () => {
       if (!capturing || !trackSteps) return;
-      push(stepBuf, { kind: "nav", at: Date.now(), url: location.href });
+      push(stepBuf, { kind: "nav", at: Date.now(), url: masker.active ? maskText(location.href) : location.href });
     };
 
     // Scroll fires in bursts; throttle to a periodic marker so the timeline shows
@@ -132,8 +134,8 @@ export default defineContentScript({
       maskPort = port;
       port.onMessage.addListener((msg: MaskPortRequest) => {
         if (msg.type !== "apply") return;
-        masker.apply(msg.selectors);
-        void afterPaint().then(() => port.postMessage({ type: "applied" } satisfies MaskPortReply));
+        const reply: MaskPortReply = masker.apply(msg.selectors) ? { type: "applied" } : { type: "failed" };
+        void afterPaint().then(() => port.postMessage(reply));
       });
       port.onDisconnect.addListener(() => {
         if (maskPort !== port) return;

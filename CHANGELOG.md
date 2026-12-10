@@ -22,6 +22,7 @@ All notable changes to Speqify are documented here. The format is based on
 - Local models run on the CPU when the browser exposes WebGPU but has no usable adapter,
   instead of failing.
 - Code fences around page text in issue bodies can no longer be closed early by that text.
+- Tokens in the URLs of recorded navigation steps are now redacted, like the page URL.
 - Settings > About shows the real version.
 
 ## [0.2.0] — 2026-12-10

@@ -172,25 +172,26 @@ export async function startMask(selectors: string[]): Promise<MaskSession> {
   let stopped = false;
   let port: ReturnType<typeof browser.tabs.connect> | null = null;
 
+  /** "applied"; "failed" (the page blocked the styles); "absent" (no content script answered
+   *  the connection); or "timeout" (one is there but didn't answer in time). */
+  type Outcome = "applied" | "failed" | "absent" | "timeout";
   const connect = () =>
-    new Promise<boolean>((resolve) => {
+    new Promise<Outcome>((resolve) => {
       let settled = false;
       const p = browser.tabs.connect(tabId, { name: MASK_PORT, frameId: 0 });
-      const finish = (ok: boolean) => {
+      const finish = (outcome: Outcome) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        if (ok) port = p;
+        if (outcome === "applied" && !stopped) port = p;
         else p.disconnect();
-        resolve(ok);
+        resolve(outcome);
       };
-      const timeout = setTimeout(() => finish(false), 2000);
-      p.onMessage.addListener((m: MaskPortReply) => {
-        if (m?.type === "applied") finish(!stopped);
-      });
+      const timeout = setTimeout(() => finish("timeout"), 2000);
+      p.onMessage.addListener((m: MaskPortReply) => finish(m?.type === "applied" ? "applied" : "failed"));
       p.onDisconnect.addListener(() => {
         void browser.runtime.lastError; // "no receiving end" while a page is loading
-        if (!settled) return finish(false);
+        if (!settled) return finish("absent");
         if (port !== p) return;
         port = null;
         if (!stopped) void reconnect(); // the page navigated: mask the new document too
@@ -201,15 +202,19 @@ export async function startMask(selectors: string[]): Promise<MaskSession> {
   const reconnect = async () => {
     const until = Date.now() + 15_000;
     while (!stopped && Date.now() < until) {
-      if (await connect()) return;
+      if ((await connect()) === "applied") return;
       await new Promise((r) => setTimeout(r, 50));
     }
   };
 
-  if (!(await connect())) {
+  let outcome = await connect();
+  // Same rule as sendToTab: inject only when nothing is listening (a tab that predates the
+  // extension), never on a slow reply, or the page would run two copies of the scripts.
+  if (outcome === "absent") {
     await injectContentScripts(tabId);
-    if (!(await connect())) throw new MaskUnavailable();
+    outcome = await connect();
   }
+  if (outcome !== "applied") throw new MaskUnavailable();
   return {
     stop() {
       stopped = true;

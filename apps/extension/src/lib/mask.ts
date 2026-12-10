@@ -70,7 +70,8 @@ export function maskText(text: string): string {
   return out + text.slice(at);
 }
 
-/** The user's extra selectors to blur, one per line; invalid lines are dropped. */
+/** The user's extra selectors to blur, one per line (a line may be a comma list); invalid lines
+ *  are dropped. */
 export function parseMaskSelectors(raw: string): string[] {
   return raw
     .split("\n")
@@ -80,7 +81,8 @@ export function parseMaskSelectors(raw: string): string[] {
 
 function isValidSelector(s: string): boolean {
   try {
-    return CSS.supports(`selector(${s})`);
+    document.createDocumentFragment().querySelector(s); // throws on invalid syntax
+    return true;
   } catch {
     return false;
   }
@@ -114,21 +116,36 @@ const supportsHighlights = (): boolean =>
 
 export interface Masker {
   readonly active: boolean;
-  apply(selectors: string[]): void;
+  /** Mask the page. False when the page blocks the mask styles (e.g. a strict CSP): then
+   *  nothing is masked and the capture must not go ahead as if it were. */
+  apply(selectors: string[]): boolean;
   clear(): void;
   /** True for a field whose value must not be recorded while masking is on. */
   isSensitiveField(el: Element): boolean;
 }
 
+/** Whether the field blur is actually in effect, checked on an off-screen probe field. */
+function maskTakesEffect(): boolean {
+  const probe = document.createElement("input");
+  probe.type = "email";
+  probe.style.cssText = "position:fixed;left:-9999px;top:0;";
+  document.documentElement.append(probe);
+  const ok = getComputedStyle(probe).filter !== "none";
+  probe.remove();
+  return ok;
+}
+
 export function createMasker(): Masker {
+  let applied = false;
   let style: HTMLStyleElement | null = null;
+  let sheet: CSSStyleSheet | null = null;
   let observer: MutationObserver | null = null;
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
   let selectors: string[] = [];
 
   const rescan = () => {
     scanTimer = null;
-    if (!style || !supportsHighlights() || !document.body) return;
+    if (!applied || !supportsHighlights() || !document.body) return;
     CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...piiRanges(document.body)));
   };
   // Throttle (not debounce): pages that mutate constantly would otherwise never rescan.
@@ -136,36 +153,63 @@ export function createMasker(): Masker {
     scanTimer ??= setTimeout(rescan, 250);
   };
 
+  const clear = () => {
+    applied = false;
+    observer?.disconnect();
+    observer = null;
+    if (scanTimer) clearTimeout(scanTimer);
+    scanTimer = null;
+    style?.remove();
+    style = null;
+    if (sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    sheet = null;
+    selectors = [];
+    if (supportsHighlights()) CSS.highlights.delete(HIGHLIGHT_NAME);
+  };
+
   return {
     get active() {
-      return style !== null;
+      return applied;
     },
     apply(userSelectors) {
       selectors = userSelectors.filter(isValidSelector);
-      style ??= document.createElement("style");
-      style.id = STYLE_ID;
-      style.textContent = [
+      const css = [
         `${SENSITIVE_FIELDS} { filter: blur(6px) !important; }`,
         ...selectors.map((s) => `${s} { filter: blur(8px) !important; }`),
         `::highlight(${HIGHLIGHT_NAME}) { color: transparent; background-color: #a8a29e; }`,
       ].join("\n");
+      style ??= document.createElement("style");
+      style.id = STYLE_ID;
+      style.textContent = css;
       if (!style.isConnected) (document.head ?? document.documentElement).append(style);
+      // A page CSP can block a <style> added to it; a constructed stylesheet isn't subject to
+      // style-src. Use it as the fallback, and report failure if neither takes effect.
+      if (!maskTakesEffect()) {
+        try {
+          if (sheet) sheet.replaceSync(css);
+          else {
+            const created = new CSSStyleSheet();
+            created.replaceSync(css);
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, created];
+            sheet = created; // only once it's adopted, so clear() never touches the list needlessly
+          }
+        } catch {
+          /* not supported here */
+        }
+        if (!maskTakesEffect()) {
+          clear();
+          return false;
+        }
+      }
+      applied = true;
       rescan();
       if (!observer) {
         observer = new MutationObserver(scheduleRescan);
         observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
       }
+      return true;
     },
-    clear() {
-      observer?.disconnect();
-      observer = null;
-      if (scanTimer) clearTimeout(scanTimer);
-      scanTimer = null;
-      style?.remove();
-      style = null;
-      selectors = [];
-      if (supportsHighlights()) CSS.highlights.delete(HIGHLIGHT_NAME);
-    },
+    clear,
     isSensitiveField(el) {
       if (el.matches(SENSITIVE_FIELDS)) return true;
       return selectors.some((s) => {
