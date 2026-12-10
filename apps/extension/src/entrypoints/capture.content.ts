@@ -32,7 +32,9 @@ export default defineContentScript({
 
     /** The panel's capture session while this document is part of one (see SESSION_PORT). */
     let session: ReturnType<typeof browser.runtime.connect> | null = null;
-    const docId = crypto.randomUUID();
+    // Identifies this document to the panel. Not crypto.randomUUID(): plain-http pages
+    // (intranets, staging servers) aren't secure contexts and don't have it.
+    const docId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
     let trackSteps = false;
     const masker = createMasker();
     const send = (msg: SessionMessage) => {
@@ -51,15 +53,25 @@ export default defineContentScript({
       if (buf.length > MAX) buf.shift();
     };
 
+    // The page's world can post anything here, so only well-formed entries of the three kinds
+    // get through; the panel sorts them by time.
     window.addEventListener("message", (e: MessageEvent) => {
       if (e.source !== window) return;
       const data = e.data as CaptureMessage | undefined;
       if (!data || data.source !== CAPTURE_SOURCE) return;
-      if (data.kind === "console") push(consoleBuf, data.entry);
-      else if (data.kind === "network") push(networkBuf, data.entry);
-      else if (data.kind === "error") push(errorBuf, data.entry);
+      const entry = data.entry as { at?: unknown } | null | undefined;
+      if (typeof entry !== "object" || entry === null || typeof entry.at !== "number") return;
       // During a session, also stream it: this document's buffers die with it on navigation.
-      if (session) send({ type: data.kind, entry: data.entry } as SessionMessage);
+      if (data.kind === "console") {
+        push(consoleBuf, data.entry);
+        if (session) send({ type: "console", entry: data.entry });
+      } else if (data.kind === "network") {
+        push(networkBuf, data.entry);
+        if (session) send({ type: "network", entry: data.entry });
+      } else if (data.kind === "error") {
+        push(errorBuf, data.entry);
+        if (session) send({ type: "error", entry: data.entry });
+      }
     });
 
     const pageInfo = (): PageInfo => ({
@@ -146,7 +158,19 @@ export default defineContentScript({
         session = port; // replaces a session this document had before the back/forward cache
         trackSteps = msg.trackSteps;
         void afterPaint().then(() => {
-          if (session === port) send({ type: "started", doc: docId });
+          if (session !== port) return;
+          // Everything this document logged so far (also before the panel reached it, such as
+          // errors while it loaded) goes with "started"; later entries stream after it.
+          const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+          send({
+            type: "started",
+            doc: docId,
+            page: pageInfo(),
+            reloaded: nav?.type === "reload",
+            console: [...consoleBuf],
+            network: [...networkBuf],
+            errors: [...errorBuf],
+          });
         });
       });
       port.onDisconnect.addListener(() => {

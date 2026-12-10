@@ -11,8 +11,11 @@ All notable changes to Speqify are documented here. The format is based on
   navigates during a recording, including going back to a page from the browser's cache.
   The recording follows the tab to each new page, and the blur follows it too, with no time
   limit (it used to give up after 15 seconds).
+- Errors a page logs while it loads are kept even when it opened during the recording.
 - Navigation steps now include reloads, in-page URL changes in single-page apps, and pages
   Speqify can't run on.
+- If a page opened during a recording with blur on can't be blurred, the recording stops,
+  also when that happens while the microphone prompt is still open.
 - Tokens typed or clicked during a capture (for example a pasted GitHub token) are scrubbed
   from the steps in the issue and the AI prompt, like they already were from console messages.
 

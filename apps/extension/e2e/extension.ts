@@ -15,7 +15,9 @@ declare const chrome: {
 
 /** The built Chromium extension; `pnpm ext:build` makes it. */
 export const EXTENSION_DIR = fileURLToPath(new URL("../.output/chrome-mv3/", import.meta.url));
-export const SITE = "http://127.0.0.1:8766";
+/** The fixture server under a made-up host name: plain http on a host that isn't localhost
+ *  makes the pages non-secure contexts, like an intranet or staging server. */
+export const SITE = "http://fixture.speqify.test:8766";
 /** The fixture pages' title, which the fake share picker selects. */
 export const FIXTURE_TITLE = "Speqify fixture";
 
@@ -70,6 +72,7 @@ export const test = base.extend<Fixtures>({
         // In the container, tab capture can't start a video source; Chromium's fake capture
         // device stands in. So recorded frames aren't the page: check pixels on screenshots.
         "--use-fake-device-for-media-stream",
+        "--host-resolver-rules=MAP fixture.speqify.test 127.0.0.1",
         ...browserArgs,
       ],
     });

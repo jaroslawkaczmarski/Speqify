@@ -116,10 +116,15 @@ pixels, not on recorded frames.
   `inject.content.ts` (hooks `console`/`fetch`/`XHR`/errors, relays via `window.postMessage`).
 - **Capture sessions** (`SESSION_PORT` in `src/messaging.ts`, `startSession` in
   `src/capture-client.ts`) live in the panel, not the page: the panel holds a port to the
-  captured tab, follows it to each new document after a full navigation (back/forward cache
-  included), collects the steps each page streams, and records navigation steps from tab
-  updates. Ending the session or closing the panel disconnects the port, which stops recording
-  and unmasks the page.
+  captured tab and follows it to each new document after a full navigation (back/forward cache
+  included). A page joining the session sends its buffered console/network/errors and page
+  info, then streams new entries and steps; the panel keys them by a per-document id, so a page
+  restored from the cache isn't counted twice, and `context()` never reads the page directly.
+  URL changes come from `tabs.onUpdated` (`changeInfo.url` only: a bare "loading" status also
+  fires for iframes); reloads come from the reloaded page (Navigation Timing). Ending the
+  session or closing the panel disconnects the port, which stops recording and unmasks the page.
+  The e2e fixtures are served from a plain-http, non-localhost host on purpose: content-script
+  code must work outside secure contexts (no `crypto.randomUUID`).
 - **AI layer (`src/ai/`)** is the real model client (core has none): `local.ts` (Transformers.js
   Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `chrome-ai.ts`
   (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for

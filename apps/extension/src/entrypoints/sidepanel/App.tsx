@@ -110,6 +110,8 @@ export function App() {
   const voiceNoteRef = useRef<VoiceNoteHandle | null>(null);
   const recordedAudioRef = useRef(false);
   const sessionRef = useRef<CaptureSession | null>(null);
+  /** A page opened during the recording couldn't be blurred: the recording must stop. */
+  const maskFailedRef = useRef(false);
 
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
@@ -295,6 +297,7 @@ export function App() {
   /** Acquire the screen + start recording. Must run inside a fresh user gesture. */
   const beginRecording = async (crop: CropRegion | null) => {
     setError(null);
+    maskFailedRef.current = false;
     try {
       const rec = await startRecording({
         mic: capture.mic,
@@ -311,6 +314,7 @@ export function App() {
         beforeRecord: () =>
           startCaptureSession(capture.repro, () => {
             // A page opened during the recording can't be masked: stop rather than record it.
+            maskFailedRef.current = true;
             setError(
               "Speqify couldn't blur personal data on the page that just opened, so it stopped the recording. Its last moments may show that page; check the recording before you attach it.",
             );
@@ -324,6 +328,8 @@ export function App() {
       setMicAvailable(rec.micAvailable);
       recordedAudioRef.current = rec.micAvailable;
       setState("recording");
+      // The mask can fail while the recorder is still being set up (the microphone prompt).
+      if (maskFailedRef.current) void onStop();
       // No still for recordings — the video is the evidence (and a screenshot would
       // just duplicate the first frame).
     } catch (e) {

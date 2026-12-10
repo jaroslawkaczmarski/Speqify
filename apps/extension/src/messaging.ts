@@ -63,12 +63,14 @@ export interface LiveClickMessage {
 
 /**
  * A capture session runs over a port from the side panel to the captured tab's content script.
- * The session lives in the panel, not in the page: a page only records while it is connected,
- * and streams what it records (steps, console, failed requests, errors) over the port. Leaving
- * the page disconnects the port; the panel then connects to the next document, so masking and
- * recording carry on across full navigations. Navigation steps come from the panel (tab
- * updates), so they are recorded even for pages that never connect. Ending the capture or
- * closing the panel disconnects it for good, which stops recording and unmasks the page.
+ * The session lives in the panel, not in the page: a page only records while it is connected.
+ * When it joins, it sends what it has buffered (console, failed requests, errors); after that it
+ * streams new entries and the steps it records. Leaving the page disconnects the port; the panel
+ * then connects to the next document, so masking and recording carry on across full
+ * navigations. URL changes come from the panel's tab updates (so pages that never connect are
+ * in the timeline too); a reload, which changes no URL, is reported by the reloaded page.
+ * Ending the capture or closing the panel disconnects it for good, which stops recording and
+ * unmasks the page.
  */
 export const SESSION_PORT = "speqify-session";
 
@@ -82,8 +84,18 @@ export type SessionRequest = {
 
 export type SessionMessage =
   /** Recording (and, if asked, masking) is in effect and painted. `doc` identifies the
-   *  document, so one restored from the back/forward cache is recognised when it reconnects. */
-  | { type: "started"; doc: string }
+   *  document, so one restored from the back/forward cache is recognised when it reconnects.
+   *  Carries the page's info and everything it has buffered so far. */
+  | {
+      type: "started";
+      doc: string;
+      page: PageInfo;
+      /** The document was loaded by a reload. */
+      reloaded: boolean;
+      console: ConsoleEntry[];
+      network: NetworkEntry[];
+      errors: JsErrorEntry[];
+    }
   /** The page blocked the mask styles (e.g. a strict CSP), so it isn't masked or recorded. */
   | { type: "mask-failed" }
   | { type: "step"; step: ReproStep }

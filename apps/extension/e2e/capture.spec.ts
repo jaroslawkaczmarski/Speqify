@@ -5,6 +5,7 @@ import {
   highlightPixels,
   openPageAndPanel,
   saveSettings,
+  SITE,
   startRecording,
   stopRecording,
   test,
@@ -98,7 +99,7 @@ test.describe("reproduction steps", () => {
     expect(await capturedSteps(panel)).toEqual([
       'Click #go ("Go")',
       'Click #next ("next page")',
-      "Navigate to http://127.0.0.1:8766/page2.html", // the query is left out of steps
+      `Navigate to ${SITE}/page2.html`, // the query is left out of steps
       'Click #second ("Second button")',
     ]);
     // Errors and failed requests from the first page are kept too.
@@ -131,14 +132,53 @@ test.describe("reproduction steps", () => {
     expect(await capturedSteps(panel)).toEqual([
       'Click #go ("Go")',
       'Click #next ("next page")',
-      "Navigate to http://127.0.0.1:8766/page2.html",
-      "Navigate to http://127.0.0.1:8766/index.html",
+      `Navigate to ${SITE}/page2.html`,
+      `Navigate to ${SITE}/index.html`,
       'Click #long ("Contact us at support-team@example-compa")',
     ]);
     // The restored page still holds its earlier entries; they are counted once.
     const shown = await panel.locator("body").innerText();
     expect(shown.split("Go failed on purpose").length - 1).toBe(1);
     await expect(panel.getByText(/Failed requests\s*\(1\)/)).toBeVisible();
+  });
+
+  test("keep what a page logged while it loaded, after leaving it", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
+    await saveSettings(serviceWorker, { capture: baseCapture });
+    const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
+    await startRecording(panel);
+    await page.click("#next"); // the second page logs an error as it loads
+    await page.waitForURL("**/page2.html");
+    await page.waitForTimeout(500); // the panel reaches the page after it has loaded
+    await page.goto(`${SITE}/csp.html`);
+    await page.waitForTimeout(500);
+    await stopRecording(panel);
+    expect(await capturedSteps(panel)).toEqual([
+      'Click #next ("next page")',
+      `Navigate to ${SITE}/page2.html`,
+      `Navigate to ${SITE}/csp.html`,
+    ]);
+    expect(await panel.locator("body").innerText()).toContain("Error on the second page");
+  });
+
+  test("show a reload, but not a frame loading inside the page", async ({ context, serviceWorker, extensionId }) => {
+    await saveSettings(serviceWorker, { capture: baseCapture });
+    const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
+    await startRecording(panel);
+    await page.click("#frame");
+    await page.waitForTimeout(1200);
+    await page.reload();
+    await page.waitForTimeout(500);
+    await page.click("#go");
+    await stopRecording(panel);
+    expect(await capturedSteps(panel)).toEqual([
+      'Click #frame ("Add a frame")',
+      `Navigate to ${SITE}/index.html`,
+      'Click #go ("Go")',
+    ]);
   });
 });
 

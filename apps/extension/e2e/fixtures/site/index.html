@@ -19,11 +19,18 @@
     <input id="plain" type="text" value="visible plain text" /><br /><br />
     <button id="go">Go</button>
     <button id="long">Contact us at support-team@example-company.com today</button>
+    <button id="frame">Add a frame</button>
     <p><a href="page2.html" id="next">next page</a></p>
     <script>
       document.getElementById("go").addEventListener("click", () => {
         console.error("Go failed on purpose");
         fetch("/api/fail", { method: "POST" });
+      });
+      // Loads a frame, which puts the tab in a loading state without navigating it.
+      document.getElementById("frame").addEventListener("click", () => {
+        const f = document.createElement("iframe");
+        f.src = "page2.html?delay=300";
+        document.body.append(f);
       });
     </script>
   </body>

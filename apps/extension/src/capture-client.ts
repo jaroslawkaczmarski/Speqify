@@ -143,11 +143,9 @@ const keepLast = <T>(list: T[]) => list.slice(-MAX);
 const merge = <T extends { at: number }>(lists: T[][]) => keepLast(lists.flat().sort((a, b) => a.at - b.at));
 
 type Buffers = { console: ConsoleEntry[]; network: NetworkEntry[]; errors: JsErrorEntry[] };
-const emptyBuffers = (): Buffers => ({ console: [], network: [], errors: [] });
 
 export interface CaptureSession {
-  /** Everything the session recorded, across every page it covered, merged with the
-   *  current page's address, title and buffers. */
+  /** Everything the session recorded, across every page it covered, with the current page. */
   context(): Promise<CaptureContext>;
   /** End the session: the page stops recording and is unmasked. */
   stop(): void;
@@ -158,7 +156,8 @@ export interface SessionOptions {
   trackSteps: boolean;
   /** Blur personal data with these extra selectors; null = don't mask. */
   mask: string[] | null;
-  /** A page opened during the session couldn't be masked (it is neither masked nor recorded). */
+  /** A page opened during the session couldn't be masked (it is neither masked nor recorded,
+   *  and the session stops following the tab). */
   onMaskFailed?: () => void;
 }
 
@@ -178,47 +177,66 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   }
   const tabId = tab.id;
   let stopped = false;
+  let tabClosed = false;
   const steps: ReproStep[] = [];
-  // What each document streamed while connected, by document id. A document left for the
-  // back/forward cache can come back and reconnect; its own buffers then hold these entries.
-  const streamed = new Map<string, Buffers>();
-  // The connected document.
+  // Each document's entries by document id: what it had buffered when it joined, then what it
+  // streamed. A document restored from the back/forward cache rejoins with the same id and
+  // its snapshot replaces its old entries, so nothing is counted twice.
+  const entries = new Map<string, Buffers>();
+  let lastPage: PageInfo | null = null;
   type Live = { port: ReturnType<typeof browser.tabs.connect>; doc: string };
   let live: Live | null = null;
+  let joined = false; // a document has joined before (so a new one comes from a navigation)
+
+  const record = (step: ReproStep) => {
+    if (opts.trackSteps) steps.push(step);
+  };
+  const shownUrl = (url: string) => (opts.mask ? maskText(url) : url);
 
   /** "started"; "mask-failed" (the page blocked the mask); "absent" (no content script
    *  answered the connection); or "timeout" (one is there but didn't answer in time). */
   type Outcome = "started" | "mask-failed" | "absent" | "timeout";
   const connect = () =>
     new Promise<Outcome>((resolve) => {
+      let port: ReturnType<typeof browser.tabs.connect>;
+      try {
+        port = browser.tabs.connect(tabId, { name: SESSION_PORT, frameId: 0 });
+      } catch {
+        return resolve("absent"); // the tab is gone
+      }
       let settled = false;
-      const port = browser.tabs.connect(tabId, { name: SESSION_PORT, frameId: 0 });
-      let doc: Live | null = null;
+      let doc: string | null = null;
       const finish = (outcome: Outcome) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        if (outcome === "started" && doc && !stopped) live = doc;
+        if (outcome === "started" && doc && !stopped) live = { port, doc };
         else port.disconnect();
         resolve(outcome);
       };
       const timeout = setTimeout(() => finish("timeout"), 2000);
       port.onMessage.addListener((m: SessionMessage) => {
         switch (m.type) {
-          case "started":
-            doc = { port, doc: m.doc };
-            if (!streamed.has(m.doc)) streamed.set(m.doc, emptyBuffers());
+          case "started": {
+            const known = entries.has(m.doc);
+            doc = m.doc;
+            entries.set(m.doc, { console: [...m.console], network: [...m.network], errors: [...m.errors] });
+            lastPage = m.page;
+            // A reload changes no URL, so the tab reports no navigation: the new page says so.
+            if (joined && !known && m.reloaded) recordNav(m.page.url, m.doc);
+            joined = true;
             return finish("started");
+          }
           case "mask-failed":
             return finish("mask-failed");
           case "step":
-            steps.push(m.step);
+            if (typeof m.step?.at === "number") record(m.step);
             return;
           case "console":
           case "network":
           case "error": {
-            const own = doc && streamed.get(doc.doc);
-            if (!own) return;
+            const own = doc ? entries.get(doc) : undefined;
+            if (!own || typeof m.entry?.at !== "number") return;
             const list = m.type === "console" ? own.console : m.type === "network" ? own.network : own.errors;
             (list as unknown[]).push(m.entry);
             if (list.length > MAX) list.shift();
@@ -230,7 +248,7 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
         void browser.runtime.lastError; // "no receiving end" while a page is loading
         if (!settled) return finish("absent");
         if (!live || live.port !== port) return;
-        // The document went away (navigation, back/forward cache); what it streamed stays.
+        // The document went away (navigation, back/forward cache); what it sent stays.
         live = null;
         if (!stopped) void follow();
       });
@@ -239,56 +257,76 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
 
   // Move on to the tab's next document for as long as the session runs. New documents get the
   // content scripts from the manifest, so never inject here (a slow page would get two copies).
+  // Retry soon after the tab changes, and slowly while it sits on a page without them.
+  let wake: (() => void) | null = null;
+  const pause = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      const done = (woken: boolean) => {
+        clearTimeout(timer);
+        wake = null;
+        resolve(woken);
+      };
+      const timer = setTimeout(() => done(false), ms);
+      wake = () => done(true);
+    });
   let following = false;
   const follow = async () => {
     if (following) return;
     following = true;
     try {
-      while (!stopped && !live) {
+      let delay = 100;
+      while (!stopped && !tabClosed && !live) {
         const outcome = await connect();
         if (outcome === "mask-failed") {
           opts.onMaskFailed?.();
           return;
         }
-        if (outcome !== "started") await new Promise((r) => setTimeout(r, 100));
+        if (outcome === "started") return;
+        delay = (await pause(delay)) ? 100 : Math.min(delay * 2, 1000);
       }
     } finally {
       following = false;
     }
   };
 
-  // Navigation steps: from the tab itself, so pages that never connect (a browser page, one left
-  // within moments) are still in the timeline. Chrome reports a navigation when it commits: a new
-  // URL (also for history.pushState), or "loading" with the same URL for a reload.
-  let lastNav: { step: ReproStep | null; url: string } = { step: null, url: "" };
-  const onTabUpdated = (
-    id: number,
-    change: { url?: string; status?: string },
-    current: { url?: string; pendingUrl?: string },
-  ) => {
-    if (id !== tabId || stopped || !opts.trackSteps) return;
-    // A navigation that hasn't committed yet reports its URL when it does.
-    if (!change.url && current.pendingUrl && current.pendingUrl !== current.url) return;
-    const url = change.url ?? (change.status === "loading" ? current.url : undefined);
-    if (!url) return;
-    const step: ReproStep = { kind: "nav", at: Date.now(), url: opts.mask ? maskText(url) : url };
-    // An app rewriting its query or hash in quick succession (history.replaceState while you
-    // type or scroll) makes one step, the latest. Going to another page is always a new step.
-    const last = steps[steps.length - 1];
-    const samePage = (a: string, b: string) => {
-      try {
-        const [x, y] = [new URL(a), new URL(b)];
-        return x.origin === y.origin && x.pathname === y.pathname;
-      } catch {
-        return false;
+  // Navigation steps for URL changes: from the tab itself, so pages that never connect (a
+  // browser page, one left within moments) are in the timeline too. Chrome reports the new URL
+  // when the navigation commits, also for history.pushState and replaceState.
+  let lastNav: { step: ReproStep; url: string; doc: string | undefined } | null = null;
+  const recordNav = (url: string, doc: string | undefined) => {
+    if (!opts.trackSteps) return;
+    const step: ReproStep = { kind: "nav", at: Date.now(), url: shownUrl(url) };
+    const prev = lastNav;
+    const latest = steps[steps.length - 1];
+    lastNav = { step, url, doc };
+    if (prev && latest === prev.step && step.at - prev.step.at < 1000) {
+      // The same address reported twice (by the tab and by a reloaded page): keep one.
+      if (prev.url === url) return;
+      // An app rewriting its URL while you type or scroll (same document, no page change in
+      // between): keep the latest.
+      if (doc && prev.doc === doc) {
+        steps[steps.length - 1] = step;
+        return;
       }
-    };
-    if (lastNav.step && last === lastNav.step && step.at - lastNav.step.at < 1000 && samePage(url, lastNav.url)) {
-      steps[steps.length - 1] = step;
-    } else steps.push(step);
-    lastNav = { step, url };
+    }
+    record(step);
+  };
+  const onTabUpdated = (id: number, change: { url?: string }) => {
+    if (id !== tabId || stopped) return;
+    wake?.(); // a new document may be up: try it now
+    if (change.url) recordNav(change.url, live?.doc);
+  };
+  const onTabRemoved = (id: number) => {
+    if (id !== tabId) return;
+    tabClosed = true;
+    wake?.();
   };
   browser.tabs.onUpdated.addListener(onTabUpdated);
+  browser.tabs.onRemoved.addListener(onTabRemoved);
+  const unlisten = () => {
+    browser.tabs.onUpdated.removeListener(onTabUpdated);
+    browser.tabs.onRemoved.removeListener(onTabRemoved);
+  };
 
   let outcome = await connect();
   // Same rule as sendToTab: inject only when nothing is listening (a tab that predates the
@@ -300,7 +338,7 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   if (outcome !== "started") {
     if (opts.mask) {
       stopped = true;
-      browser.tabs.onUpdated.removeListener(onTabUpdated);
+      unlisten();
       throw new MaskUnavailable();
     }
     void follow(); // e.g. a browser page: record from the next page the tab opens
@@ -308,25 +346,24 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
 
   return {
     async context() {
-      const connected = live?.doc;
-      const current = connected ? await readPage(tabId) : null;
-      const page = current?.page ?? tabPageInfo(await browser.tabs.get(tabId).catch(() => undefined));
-      // The connected page's own buffers hold what it streamed (and what came before the
-      // session), so take those and only the other pages' streamed entries.
-      const pages = [...streamed].filter(([doc]) => !(current && doc === connected)).map(([, b]) => b);
-      if (current) pages.push(current);
+      // Everything comes from what the pages sent over the session; the tab gives the current
+      // address and title (a page that never joined has only those).
+      const current = await browser.tabs.get(tabId).catch(() => undefined);
+      const base = lastPage ?? tabPageInfo(current);
+      const all = [...entries.values()];
       return {
-        page,
-        console: merge(pages.map((b) => b.console)),
-        network: merge(pages.map((b) => b.network)),
-        errors: merge(pages.map((b) => b.errors)),
-        // Steps arrive from the page and from tab updates; order them by time.
+        page: { ...base, url: current?.url ?? base.url, title: current?.title ?? base.title },
+        console: merge(all.map((b) => b.console)),
+        network: merge(all.map((b) => b.network)),
+        errors: merge(all.map((b) => b.errors)),
+        // Steps arrive from the pages and from tab updates; order them by time.
         steps: merge([steps]),
       };
     },
     stop() {
       stopped = true;
-      browser.tabs.onUpdated.removeListener(onTabUpdated);
+      unlisten();
+      wake?.();
       live?.port.disconnect();
       live = null;
     },
