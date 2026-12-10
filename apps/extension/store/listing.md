@@ -62,11 +62,11 @@ practical limit.
 
 ## Screenshots
 
-Real UI from the 0.3.0 build, 1280×800, in `screenshots/`: a made-up admin page
-(`admin.acme.example`) with the side panel beside it, and an issue drafted on-device by the
-Fast tier from a narrated recording. Headless Chrome can't capture a tab, so the live preview
-in `02` shows a still of the same page. Chrome takes up to 5; 1280×800 is accepted by every
-store:
+Real UI, 1280×800, in `screenshots/`: a made-up admin page (`admin.acme.example`) with the
+side panel beside it, and an issue drafted on-device by the Fast tier from a narrated
+recording. `02` comes from a real tab capture with the 0.4.0 build (its live preview is the
+recording itself); the others from the 0.3.0 build, whose panel looks the same. Chrome takes up
+to 5; 1280×800 is accepted by every store:
 
 | File | Shows |
 |---|---|
