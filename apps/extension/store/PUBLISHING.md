@@ -13,6 +13,10 @@ verbatim to Chrome).
 >   instead of `side_panel` (Opera has no `chrome.sidePanel`). Manifest verified; confirm the
 >   panel opens in a real Opera before publishing (see §6).
 > - **Safari** → requires macOS + Xcode (blocked on a Linux host). Out of scope here.
+>
+> **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
+> attaches `speqify-chrome.zip`, `speqify-firefox.zip`, `speqify-opera.zip` and
+> `speqify-sources.zip` to a GitHub Release. The landing's Install section links to them.
 
 ---
 

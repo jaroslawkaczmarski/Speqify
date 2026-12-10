@@ -85,7 +85,11 @@ Turbo task graph (`turbo.json`): `build`/`zip`/`typecheck`/`test` all `dependsOn
 
 ## Checks
 
-CI does not run tests, lint or typecheck (there is no GitHub CI). `.githooks/pre-push` runs the
+CI does not run tests, lint or typecheck. The only GitHub workflow is
+`.github/workflows/release.yml`: pushing a `v<version>` tag (must equal
+`apps/extension/package.json`'s version) builds the Chrome/Firefox/Opera zips and publishes them
+to a GitHub Release under stable names (`speqify-chrome.zip`, …), which the landing's Install
+section links via `releases/latest/download/`. `.githooks/pre-push` runs the
 checks for the changed packages once, in containers, on `git push` (oxlint + typecheck + Vitest
 via `podman compose run --rm check`; enable once per clone: `git config core.hooksPath .githooks`;
 run by hand: `.githooks/pre-push`). Do not run checks after every change or add a test for every

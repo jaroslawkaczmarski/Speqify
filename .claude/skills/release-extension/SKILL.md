@@ -47,7 +47,11 @@ published one, or the store rejects the upload.
    (Chrome Web Store, Edge), `speqifyextension-<ver>-firefox.zip` +
    `speqifyextension-<ver>-sources.zip` (AMO), `speqifyextension-<ver>-opera.zip`. Each is
    non-trivial in size; spot-check that the manifest version matches the bump.
-5. **Report** the old → new version with the reason for the bump level, and the zip paths. (Build
+5. **Publish the GitHub Release** once the bump is on `main`: push the tag `v<version>`
+   (`git tag v<version> && git push origin v<version>`). `.github/workflows/release.yml`
+   rebuilds the zips and attaches them to the release under stable names, which the landing's
+   Install section downloads from. Watch the run (`gh run watch`) and check the assets.
+6. **Report** the old → new version with the reason for the bump level, and the zip paths. (Build
    artifacts — `.output/`, `*.zip` — are gitignored; commit only the version bump and changelog.)
    Uploading to the stores is a manual/authenticated step outside this skill; report built,
-   uploaded, submitted and published separately.
+   released on GitHub, uploaded, submitted and published separately.

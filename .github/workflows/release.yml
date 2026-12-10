@@ -1,0 +1,125 @@
+# Publishes installable extension packages to a GitHub Release when a version tag is pushed.
+#   git tag v<version> && git push origin v<version>
+# The tag must match apps/extension/package.json. This workflow runs no lint, typecheck or
+# tests: .githooks/pre-push does that before the tagged commit is pushed.
+#
+# Asset names are stable (no version), so the landing page can link to
+# https://github.com/<repo>/releases/latest/download/<name>.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Installs third-party packages, so it gets a read-only token and never sees a write one.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches the extension version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./apps/extension/package.json').version")
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match apps/extension/package.json version $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          # No dependency cache in a release build: every run installs from the lockfile.
+          package-manager-cache: false
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and zip (Chrome/Edge, Firefox + sources, Opera)
+        run: |
+          pnpm ext:zip
+          pnpm ext:zip:firefox
+          pnpm ext:zip:opera
+
+      - name: Collect release assets
+        run: |
+          out=apps/extension/.output
+          mkdir -p release
+          cp "$out/speqifyextension-$VERSION-chrome.zip" release/speqify-chrome.zip
+          cp "$out/speqifyextension-$VERSION-firefox.zip" release/speqify-firefox.zip
+          cp "$out/speqifyextension-$VERSION-opera.zip" release/speqify-opera.zip
+          cp "$out/speqifyextension-$VERSION-sources.zip" release/speqify-sources.zip
+          for z in release/speqify-chrome.zip release/speqify-firefox.zip release/speqify-opera.zip; do
+            unzip -p "$z" manifest.json | node -e '
+              const m = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              if (m.version !== process.env.VERSION) {
+                console.error(`${process.argv[1]}: manifest version ${m.version} != ${process.env.VERSION}`);
+                process.exit(1);
+              }' "$z"
+          done
+          # Release notes: this version's CHANGELOG section plus install instructions.
+          {
+            awk -v v="$VERSION" '
+              index($0, "## [" v "]") == 1 { on = 1; next }
+              on && /^## \[/ { exit }
+              on { print }' CHANGELOG.md
+            echo
+            echo "## Install"
+            echo
+            echo "Step-by-step instructions: https://speqify.app/#install"
+            echo
+            echo "- **Chrome, Edge, Brave, Arc:** \`speqify-chrome.zip\`"
+            echo "- **Firefox:** \`speqify-firefox.zip\` (temporary add-on until a signed build is on addons.mozilla.org)"
+            echo "- **Opera:** \`speqify-opera.zip\`"
+            echo "- \`speqify-sources.zip\` is the reproducible source bundle for store review."
+          } > release/NOTES.md
+          ls -l release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    # Only downloads the built files and creates the release; runs no repository code.
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" \
+            --repo "$REPO" \
+            --verify-tag \
+            --title "Speqify $TAG" \
+            --notes-file release/NOTES.md \
+            release/speqify-chrome.zip \
+            release/speqify-firefox.zip \
+            release/speqify-opera.zip \
+            release/speqify-sources.zip

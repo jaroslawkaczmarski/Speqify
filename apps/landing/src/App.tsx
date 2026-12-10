@@ -30,6 +30,10 @@ const navLinkS: CSSProperties = {
 };
 
 const GITHUB_URL = "https://github.com/jaroslawkaczmarski/Speqify";
+const RELEASES_URL = `${GITHUB_URL}/releases/latest`;
+/** Stable asset names published by .github/workflows/release.yml. */
+const downloadUrl = (asset: string) => `${GITHUB_URL}/releases/latest/download/${asset}`;
+const INSTALL_HREF = "#install";
 const noUnderline: CSSProperties = { textDecoration: "none" };
 
 const NAV_LINKS = [
@@ -57,6 +61,7 @@ export function App() {
         <Demo />
         <Integrations />
         <HowItWorks />
+        <Install />
         <OpenSource />
         <Faq />
         <Cta />
@@ -104,7 +109,7 @@ function Nav() {
           <div style={{ width: 1, height: 22, background: "var(--sp-border)" }} />
         </>
       )}
-      <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="sp-btn sp-btn-primary sp-btn-sm" style={noUnderline}>
+      <a href={INSTALL_HREF} className="sp-btn sp-btn-primary sp-btn-sm" style={noUnderline}>
         Install — free <Icons.ChevronR size={14} />
       </a>
     </nav>
@@ -157,7 +162,7 @@ function Hero() {
           structured issue in Jira, GitHub, Linear, or GitLab. No sign-up, no servers — just your own API keys.
         </p>
         <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", gap: 12, justifyContent: "center", marginTop: 34 }}>
-          <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="sp-btn sp-btn-primary sp-btn-lg" style={{ ...noUnderline, justifyContent: "center" }}>
+          <a href={INSTALL_HREF} className="sp-btn sp-btn-primary sp-btn-lg" style={{ ...noUnderline, justifyContent: "center" }}>
             Install — it's free <Icons.Arrow size={17} />
           </a>
           <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="sp-btn sp-btn-secondary sp-btn-lg" style={{ ...noUnderline, justifyContent: "center" }}>
@@ -404,8 +409,8 @@ function CrossBrowserSection() {
 
 const FEATURES = [
   { icon: <Icons.Crosshair size={24} />, title: "Pixel-perfect capture", body: "Click any element on any web page. Speqify attaches a cropped screenshot with the URL, viewport, and DOM path — no manual snipping." },
-  { icon: <Icons.Mic size={24} />, title: "Voice notes, transcribed", body: "Talk through it like you would in standup. Speqify transcribes locally in 30+ languages with custom vocabulary for your domain terms." },
-  { icon: <Icons.Sparkles size={24} />, title: "AI-drafted structure", body: "Title, description, type, priority, and labels — all auto-filled. Always editable before send." },
+  { icon: <Icons.Mic size={24} />, title: "Voice notes, transcribed", body: "Talk through it like you would in standup. Speqify transcribes it on-device with Whisper — or with your own endpoint — in dozens of languages." },
+  { icon: <Icons.Sparkles size={24} />, title: "AI-drafted structure", body: "Title, description, type, and labels — all auto-filled. Always editable before send." },
   { icon: <Icons.Layers size={24} />, title: "One tool, every tracker", body: "Route the issue to Jira, GitHub, Linear, or GitLab. One sidebar, every backlog." },
   { icon: <Icons.Globe size={24} />, title: "Auto-translate", body: "Record in Polish, French, or German. Speqify ships the final ticket in your working language so nothing gets lost." },
   { icon: <Icons.Bolt size={24} />, title: "One-keystroke flow", body: "⌥ S to capture, talk, stop. Speqify ships the issue while you're moving to the next problem." },
@@ -477,7 +482,7 @@ function Demo() {
 }
 
 const INTEGRATIONS = [
-  { name: "Jira", logo: "Jira", detail: "Cloud & Data Center" },
+  { name: "Jira", logo: "Jira", detail: "Jira Cloud" },
   { name: "GitHub Issues", logo: "GitHub", detail: "Public & private repos" },
   { name: "Linear", logo: "Linear", detail: "Workspace API" },
   { name: "GitLab Issues", logo: "GitLab", detail: "gitlab.com & self-hosted" },
@@ -514,7 +519,7 @@ function Integrations() {
 
 const STEPS = [
   { n: "01", t: "Pick an element", d: "Click anywhere on the page. Speqify grabs a cropped screenshot and the URL." },
-  { n: "02", t: "Talk it out", d: "Hit record and explain it in your own words. We transcribe in real time, on-device." },
+  { n: "02", t: "Talk it out", d: "Hit record and explain it in your own words. Speqify transcribes it on-device when you stop." },
   { n: "03", t: "Review the draft", d: "AI-suggested title, description, labels, and type. Tweak anything you want." },
   { n: "04", t: "Ship the ticket", d: "One click to create the issue in Jira, GitHub, Linear, or GitLab." },
 ];
@@ -536,6 +541,85 @@ function HowItWorks() {
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+const INSTALL_TARGETS = [
+  {
+    browsers: "Chrome · Edge · Brave · Arc",
+    asset: "speqify-chrome.zip",
+    steps: [
+      "Unzip the download into a folder you'll keep.",
+      "Open chrome://extensions (edge://extensions in Edge) and turn on Developer mode.",
+      "Click Load unpacked and choose that folder.",
+    ],
+    note: null,
+  },
+  {
+    browsers: "Firefox 128+",
+    asset: "speqify-firefox.zip",
+    steps: [
+      "Open about:debugging#/runtime/this-firefox.",
+      "Click Load Temporary Add-on… and choose the downloaded zip.",
+    ],
+    note: "Firefox removes temporary add-ons when it restarts. A permanent install comes with the addons.mozilla.org listing.",
+  },
+  {
+    browsers: "Opera",
+    asset: "speqify-opera.zip",
+    steps: [
+      "Unzip the download into a folder you'll keep.",
+      "Open opera://extensions and turn on Developer mode.",
+      "Click Load unpacked and choose that folder.",
+    ],
+    note: "Opera support is experimental. Please report anything that misbehaves.",
+  },
+];
+
+function Install() {
+  const isTablet = useMediaQuery(TABLET);
+  const isMobile = useMediaQuery(MOBILE);
+  return (
+    <section id="install" style={{ padding: "clamp(64px, 9vw, 96px) clamp(20px, 5vw, 67px)" }}>
+      <div style={{ textAlign: "center", maxWidth: 864, margin: "0 auto 48px" }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--sp-indigo-600)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12 }}>
+          Install
+        </div>
+        <h2 style={{ fontSize: "clamp(28px, 4.5vw, 43px)", fontWeight: 650, letterSpacing: "-0.02em", margin: 0 }}>Up and running in a minute</h2>
+        <p style={{ fontSize: 18, color: "var(--sp-text-3)", marginTop: 14, lineHeight: 1.5 }}>
+          Speqify isn't in the browser stores yet. Download the package for your browser from the latest release and
+          load it yourself — nothing to build, no account.
+        </p>
+      </div>
+      <div style={{ maxWidth: 1176, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : isTablet ? "repeat(2, 1fr)" : "repeat(3, 1fr)", gap: 14 }}>
+        {INSTALL_TARGETS.map((t) => (
+          <div key={t.asset} className="sp-card" style={{ padding: 26, display: "flex", flexDirection: "column" }}>
+            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 14 }}>{t.browsers}</div>
+            <ol style={{ margin: 0, paddingLeft: 20, fontSize: 15, color: "var(--sp-text-2)", lineHeight: 1.55, display: "grid", gap: 6 }}>
+              {t.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {t.note && <div style={{ fontSize: 14, color: "var(--sp-text-3)", lineHeight: 1.5, marginTop: 12 }}>{t.note}</div>}
+            <div style={{ flex: 1, minHeight: 19 }} />
+            <a href={downloadUrl(t.asset)} className="sp-btn sp-btn-primary" style={{ ...noUnderline, justifyContent: "center" }}>
+              <Icons.Download size={16} /> Download {t.asset}
+            </a>
+          </div>
+        ))}
+      </div>
+      <p style={{ maxWidth: 864, margin: "29px auto 0", textAlign: "center", fontSize: 16, color: "var(--sp-text-3)", lineHeight: 1.55 }}>
+        Then press <strong>Alt+S</strong> (<strong>⌥S</strong> on a Mac) on any page to open Speqify. To update, download the
+        new release, replace the folder, and click Reload on the extensions page.{" "}
+        <a href={RELEASES_URL} target="_blank" rel="noreferrer" style={{ color: "var(--sp-indigo-600)" }}>
+          All releases
+        </a>{" "}
+        ·{" "}
+        <a href={`${GITHUB_URL}#readme`} target="_blank" rel="noreferrer" style={{ color: "var(--sp-indigo-600)" }}>
+          Build from source
+        </a>
+      </p>
     </section>
   );
 }
@@ -645,7 +729,7 @@ function Cta() {
             Install Speqify and your next captured bug ships before your coffee gets cold.
           </p>
           <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: isMobile ? "stretch" : "center", gap: 12, justifyContent: "center" }}>
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="sp-btn sp-btn-lg" style={{ background: "#fff", color: "var(--sp-indigo-700)", textDecoration: "none", justifyContent: "center" }}>
+            <a href={INSTALL_HREF} className="sp-btn sp-btn-lg" style={{ background: "#fff", color: "var(--sp-indigo-700)", textDecoration: "none", justifyContent: "center" }}>
               Install — it's free <Icons.Arrow size={17} />
             </a>
             <a href={`${GITHUB_URL}#readme`} target="_blank" rel="noreferrer" className="sp-btn sp-btn-lg" style={{ background: "rgba(255,255,255,0.12)", color: "#fff", border: "1px solid rgba(255,255,255,0.25)", textDecoration: "none", justifyContent: "center" }}>
@@ -669,6 +753,7 @@ function Footer() {
         {[
           { label: "Product", href: "#features" },
           { label: "Integrations", href: "#integrations" },
+          { label: "Install", href: INSTALL_HREF },
           { label: "Open source", href: "#open-source" },
           { label: "FAQ", href: "#faq" },
           { label: "Privacy", href: "/privacy" },
