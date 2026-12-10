@@ -27,8 +27,9 @@ All notable changes to Speqify are documented here. The format is based on
   on Linux): the draft used to fail there and the issue fell back to the raw transcript.
 
 ### Changed
-- Firefox: the add-on declares the data it sends to your tracker and AI endpoint, as
-  addons.mozilla.org requires for new add-ons, and needs Firefox 140 or later (was 128).
+- Firefox: the add-on declares the data it sends to your tracker and AI endpoint, including
+  the tokens you enter for them, as addons.mozilla.org requires for new add-ons, and needs
+  Firefox 140 or later (was 128).
 
 ### Added
 - Browser tests (`podman compose run --rm e2e`), run before each release.
