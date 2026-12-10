@@ -38,7 +38,9 @@ published one, or the store rejects the upload.
    passed an explicit level or version. Keep it valid semver and add a `CHANGELOG.md` entry.
 2. **Verify it's green first** in the container (podman when installed and working, otherwise
    docker): `podman compose run --rm install`, then `podman compose run --rm check` (oxlint +
-   typecheck + Vitest, the same run as `.githooks/pre-push`). Don't package a failing build.
+   typecheck + Vitest, the same run as `.githooks/pre-push`), then the browser tests:
+   `podman compose run --rm e2e` (add `E2E_WHISPER=1` when transcription changed). Don't
+   package a failing build.
 3. **Build + zip** in the container:
    `podman compose run --rm shell bash -lc "corepack pnpm ext:zip && corepack pnpm ext:zip:firefox && corepack pnpm ext:zip:opera"`
    (each runs `assets` → `wxt build` → `wxt zip`). For a debug build without zipping,

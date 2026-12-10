@@ -5,11 +5,22 @@
  * URL query strings (which frequently carry session tokens).
  */
 
-/** Strip the query string + fragment from a URL — they often carry tokens. */
+/**
+ * Strip the query string + fragment from a URL — they often carry tokens. Addresses that
+ * aren't web pages keep only what identifies the kind of page: a local file's path and the
+ * content of a data: or blob: URL are left out.
+ */
 export function redactUrl(url: string): string {
+  if (typeof url !== "string") return "";
   try {
     const u = new URL(url);
-    return u.origin + u.pathname;
+    if (u.protocol === "http:" || u.protocol === "https:") return u.origin + u.pathname;
+    if (u.protocol === "file:") return "a local file";
+    if (u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "javascript:") {
+      return `a ${u.protocol} URL`;
+    }
+    // Browser and extension pages (chrome://settings/, about:blank): scheme, host and path.
+    return `${u.protocol}${u.host ? `//${u.host}` : ""}${u.pathname}`;
   } catch {
     return url.replace(/[?#].*$/, "");
   }

@@ -27,17 +27,14 @@ export interface AreaRect {
 export type ContentRequest =
   | { type: "SPEQIFY_GET_CONTEXT" }
   | { type: "SPEQIFY_PICK_ELEMENT" }
-  | { type: "SPEQIFY_PICK_AREA" }
-  /** Begin a capture: clears the step buffer and starts streaming live clicks. */
-  | { type: "SPEQIFY_START_CAPTURE"; trackSteps: boolean }
-  | { type: "SPEQIFY_END_CAPTURE" };
+  | { type: "SPEQIFY_PICK_AREA" };
 
+/** The page's own buffers (console, failed requests, errors); steps come from the session. */
 export interface ContextResponse {
   page: PageInfo;
   console: ConsoleEntry[];
   network: NetworkEntry[];
   errors: JsErrorEntry[];
-  steps: ReproStep[];
 }
 
 export interface PickResponse {
@@ -65,15 +62,46 @@ export interface LiveClickMessage {
 }
 
 /**
- * Masking runs over a port from the side panel to the captured tab's content script, so it
- * lasts exactly as long as the port: ending the capture, closing the panel or leaving the
- * page disconnects it and the page is unmasked. The panel reconnects after a navigation.
+ * A capture session runs over a port from the side panel to the captured tab's content script.
+ * The session lives in the panel, not in the page: a page only records while it is connected.
+ * When it joins, it sends what it has buffered (console, failed requests, errors); after that it
+ * streams new entries and the steps it records. Leaving the page disconnects the port; the panel
+ * then connects to the next document, so masking and recording carry on across full
+ * navigations. URL changes come from the panel's tab updates (so pages that never connect are
+ * in the timeline too); a reload, which changes no URL, is reported by the reloaded page.
+ * Ending the capture or closing the panel disconnects it for good, which stops recording and
+ * unmasks the page.
  */
-export const MASK_PORT = "speqify-mask";
+export const SESSION_PORT = "speqify-session";
 
-export type MaskPortRequest = { type: "apply"; selectors: string[] };
-/** "failed": the page blocked the mask styles (e.g. a strict CSP), so it isn't masked. */
-export type MaskPortReply = { type: "applied" } | { type: "failed" };
+export type SessionRequest = {
+  type: "start";
+  /** Record reproduction steps (recordings), or only the page buffers (screenshots). */
+  trackSteps: boolean;
+  /** Blur personal data with these extra selectors; null = don't mask. */
+  mask: string[] | null;
+};
+
+export type SessionMessage =
+  /** Recording (and, if asked, masking) is in effect and painted. `doc` identifies the
+   *  document, so one restored from the back/forward cache is recognised when it reconnects.
+   *  Carries the page's info and everything it has buffered so far. */
+  | {
+      type: "started";
+      doc: string;
+      page: PageInfo;
+      /** The document was loaded by a reload. */
+      reloaded: boolean;
+      console: ConsoleEntry[];
+      network: NetworkEntry[];
+      errors: JsErrorEntry[];
+    }
+  /** The page blocked the mask styles (e.g. a strict CSP), so it isn't masked or recorded. */
+  | { type: "mask-failed" }
+  | { type: "step"; step: ReproStep }
+  | { type: "console"; entry: ConsoleEntry }
+  | { type: "network"; entry: NetworkEntry }
+  | { type: "error"; entry: JsErrorEntry };
 
 /** Messages sent from the side panel to the background service worker. */
 export type BackgroundRequest = { type: "SPEQIFY_SCREENSHOT"; windowId: number };

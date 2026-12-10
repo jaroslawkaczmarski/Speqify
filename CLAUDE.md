@@ -47,6 +47,7 @@ podman compose run --rm ext-build    # pnpm ext:build → apps/extension/.output
 podman compose up landing-dev        # landing (vite) → http://localhost:5173
 podman compose run --rm check        # oxlint + typecheck + test (CHECK_FILTER=<turbo --filter args>)
 podman compose run --rm audit        # pnpm audit
+podman compose run --rm e2e          # build + Playwright browser tests (E2E_WHISPER=1 adds Whisper)
 podman compose run --rm shell        # shell; run other scripts as `corepack pnpm <script>`
 ```
 
@@ -94,8 +95,13 @@ checks for the changed packages once, in containers, on `git push` (oxlint + typ
 via `podman compose run --rm check`; enable once per clone: `git config core.hooksPath .githooks`;
 run by hand: `.githooks/pre-push`). Do not run checks after every change or add a test for every
 small addition; run them when shipping (`/ship`), or one focused test when diagnosing a bug.
-Before a release, also run by hand: `podman compose run --rm audit`, and smoke-test the built
-extension in the host browser (capture/AI/tracker flows).
+Before a release, also run by hand: `podman compose run --rm audit`, the browser tests
+(`podman compose run --rm e2e`, plus `E2E_WHISPER=1` when transcription changed), and a
+smoke test of the built extension in the host browser (real share dialog, microphone, WebGPU,
+tracker). The browser tests live in `apps/extension/e2e/` (Playwright, in the
+`mcr.microsoft.com/playwright` image whose tag must equal `@playwright/test`'s version). In the
+container, tab capture records Chromium's fake video source, so check masking on screenshot
+pixels, not on recorded frames.
 
 ## Extension specifics
 
@@ -104,10 +110,21 @@ extension in the host browser (capture/AI/tracker flows).
   is what lets it call tracker APIs directly, bypassing CORS — that's the whole reason it's an
   extension and not a web app). CSP includes `'wasm-unsafe-eval'` so ONNX Runtime can run on-device.
 - Entry points (`src/entrypoints/`): `background.ts` (service worker), `sidepanel/` (main React UI),
-  `options/` (settings, opens as a tab), `capture.content.ts` (buffers console/network/errors +
-  observed reproduction steps, the element picker and the drag-to-select area picker, streams live
-  click coords during a capture) and `inject.content.ts` (hooks `console`/`fetch`/`XHR`/errors,
-  relays via `window.postMessage`).
+  `options/` (settings, opens as a tab), `capture.content.ts` (buffers console/network/errors,
+  the element picker and the drag-to-select area picker, and, while a capture session is
+  connected, records reproduction steps, applies the blur and streams both to the panel) and
+  `inject.content.ts` (hooks `console`/`fetch`/`XHR`/errors, relays via `window.postMessage`).
+- **Capture sessions** (`SESSION_PORT` in `src/messaging.ts`, `startSession` in
+  `src/capture-client.ts`) live in the panel, not the page: the panel holds a port to the
+  captured tab and follows it to each new document after a full navigation (back/forward cache
+  included). A page joining the session sends its buffered console/network/errors and page
+  info, then streams new entries and steps; the panel keys them by a per-document id, so a page
+  restored from the cache isn't counted twice, and `context()` never reads the page directly.
+  URL changes come from `tabs.onUpdated` (`changeInfo.url` only: a bare "loading" status also
+  fires for iframes); reloads come from the reloaded page (Navigation Timing). Ending the
+  session or closing the panel disconnects the port, which stops recording and unmasks the page.
+  The e2e fixtures are served from a plain-http, non-localhost host on purpose: content-script
+  code must work outside secure contexts (no `crypto.randomUUID`).
 - **AI layer (`src/ai/`)** is the real model client (core has none): `local.ts` (Transformers.js
   Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `chrome-ai.ts`
   (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for

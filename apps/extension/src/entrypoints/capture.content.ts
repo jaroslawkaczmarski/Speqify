@@ -1,13 +1,14 @@
 import { defineContentScript, browser } from "#imports";
 import {
   CAPTURE_SOURCE,
-  MASK_PORT,
+  SESSION_PORT,
   type AreaRect,
   type CaptureMessage,
   type ContentRequest,
+  type ContextResponse,
   type LiveClickMessage,
-  type MaskPortReply,
-  type MaskPortRequest,
+  type SessionMessage,
+  type SessionRequest,
 } from "@/messaging";
 import { afterPaint, createMasker, maskText } from "@/lib/mask";
 import type {
@@ -28,25 +29,56 @@ export default defineContentScript({
     const consoleBuf: ConsoleEntry[] = [];
     const networkBuf: NetworkEntry[] = [];
     const errorBuf: JsErrorEntry[] = [];
-    let stepBuf: ReproStep[] = [];
 
-    /** True between START_CAPTURE and END_CAPTURE. */
-    let capturing = false;
+    /** The panel's capture session while this document is part of one (see SESSION_PORT). */
+    let session: ReturnType<typeof browser.runtime.connect> | null = null;
+    // Identifies this document to the panel. Not crypto.randomUUID(): plain-http pages
+    // (intranets, staging servers) aren't secure contexts and don't have it.
+    const docId = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
     let trackSteps = false;
     const masker = createMasker();
+    const send = (msg: SessionMessage) => {
+      try {
+        session?.postMessage(msg);
+      } catch {
+        /* the port closed under us; the panel reconnects */
+      }
+    };
+    const recordStep = (step: ReproStep) => {
+      if (session && trackSteps) send({ type: "step", step });
+    };
 
     const push = <T>(buf: T[], entry: T) => {
       buf.push(entry);
       if (buf.length > MAX) buf.shift();
     };
 
+    // The page's world can post anything here, so only well-formed entries of the three kinds
+    // get through (the panel sorts them by time and writes them into the issue).
+    const wellFormed = (m: CaptureMessage): boolean => {
+      const e = m.entry as unknown as Record<string, unknown> | null;
+      if (typeof e !== "object" || e === null || !Number.isFinite(e.at)) return false;
+      if (m.kind === "console") return typeof e.message === "string" && typeof e.level === "string";
+      if (m.kind === "network") {
+        return typeof e.url === "string" && typeof e.method === "string" && typeof e.status === "number";
+      }
+      return typeof e.message === "string" && (e.stack === undefined || typeof e.stack === "string");
+    };
     window.addEventListener("message", (e: MessageEvent) => {
       if (e.source !== window) return;
       const data = e.data as CaptureMessage | undefined;
-      if (!data || data.source !== CAPTURE_SOURCE) return;
-      if (data.kind === "console") push(consoleBuf, data.entry);
-      else if (data.kind === "network") push(networkBuf, data.entry);
-      else if (data.kind === "error") push(errorBuf, data.entry);
+      if (!data || data.source !== CAPTURE_SOURCE || !wellFormed(data)) return;
+      // During a session, also stream it: this document's buffers die with it on navigation.
+      if (data.kind === "console") {
+        push(consoleBuf, data.entry);
+        if (session) send({ type: "console", entry: data.entry });
+      } else if (data.kind === "network") {
+        push(networkBuf, data.entry);
+        if (session) send({ type: "network", entry: data.entry });
+      } else if (data.kind === "error") {
+        push(errorBuf, data.entry);
+        if (session) send({ type: "error", entry: data.entry });
+      }
     });
 
     const pageInfo = (): PageInfo => ({
@@ -60,7 +92,7 @@ export default defineContentScript({
     const viewport = () => ({ w: window.innerWidth, h: window.innerHeight });
 
     const onClick = (e: MouseEvent) => {
-      if (!capturing) return;
+      if (!session) return;
       // Live ring for the canvas recorder (cheap; panel decides whether to draw).
       const live: LiveClickMessage = { type: "SPEQIFY_LIVE_CLICK", x: e.clientX, y: e.clientY, viewport: viewport() };
       void browser.runtime.sendMessage(live).catch(() => {});
@@ -71,11 +103,11 @@ export default defineContentScript({
       // the text short, or a cut-off email or number no longer matches and leaks.
       const raw = (el.textContent ?? "").trim().replace(/\s+/g, " ");
       const text = (masker.active ? (masker.isSensitiveField(el) ? "•••" : maskText(raw)) : raw).slice(0, 40);
-      push(stepBuf, { kind: "click", at: Date.now(), target: cssPath(el), text: text || undefined });
+      recordStep({ kind: "click", at: Date.now(), target: cssPath(el), text: text || undefined });
     };
 
     const onChange = (e: Event) => {
-      if (!capturing || !trackSteps) return;
+      if (!session || !trackSteps) return;
       const el = e.target as (HTMLInputElement | HTMLTextAreaElement) & { type?: string };
       if (!el || !("value" in el)) return;
       // Never record likely-sensitive fields verbatim. type="password" can be flipped
@@ -94,78 +126,77 @@ export default defineContentScript({
             ? maskText(raw)
             : raw
       ).slice(0, 60);
-      push(stepBuf, { kind: "input", at: Date.now(), target: cssPath(el), value: value || undefined });
+      recordStep({ kind: "input", at: Date.now(), target: cssPath(el), value: value || undefined });
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!capturing || !trackSteps) return;
       if (e.key === "Enter" || e.key === "Escape" || e.key === "Tab") {
-        push(stepBuf, { kind: "key", at: Date.now(), key: e.key });
+        recordStep({ kind: "key", at: Date.now(), key: e.key });
       }
-    };
-
-    const onNav = () => {
-      if (!capturing || !trackSteps) return;
-      push(stepBuf, { kind: "nav", at: Date.now(), url: masker.active ? maskText(location.href) : location.href });
     };
 
     // Scroll fires in bursts; throttle to a periodic marker so the timeline shows
     // roughly where the user scrolled without flooding the buffer.
     let lastScrollAt = 0;
     const onScroll = () => {
-      if (!capturing || !trackSteps) return;
+      if (!session || !trackSteps) return;
       const now = Date.now();
       if (now - lastScrollAt < 450) return;
       lastScrollAt = now;
-      push(stepBuf, { kind: "scroll", at: now, y: Math.round(window.scrollY) });
+      recordStep({ kind: "scroll", at: now, y: Math.round(window.scrollY) });
     };
 
     document.addEventListener("click", onClick, true);
     document.addEventListener("change", onChange, true);
     document.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("popstate", onNav);
-    window.addEventListener("hashchange", onNav);
     window.addEventListener("scroll", onScroll, { passive: true });
 
-    // Masking lives as long as the panel's port: see MASK_PORT.
-    let maskPort: ReturnType<typeof browser.tabs.connect> | null = null;
+    // The capture session lives as long as the panel's port: see SESSION_PORT.
     browser.runtime.onConnect.addListener((port) => {
-      if (port.name !== MASK_PORT) return;
-      maskPort = port;
-      port.onMessage.addListener((msg: MaskPortRequest) => {
-        if (msg.type !== "apply") return;
-        const reply: MaskPortReply = masker.apply(msg.selectors) ? { type: "applied" } : { type: "failed" };
-        void afterPaint().then(() => port.postMessage(reply));
+      if (port.name !== SESSION_PORT) return;
+      port.onMessage.addListener((msg: SessionRequest) => {
+        if (msg.type !== "start") return;
+        // Mask first, so nothing is recorded or painted unmasked once the session runs.
+        if (msg.mask && !masker.apply(msg.mask)) {
+          port.postMessage({ type: "mask-failed" } satisfies SessionMessage);
+          return;
+        }
+        if (!msg.mask) masker.clear();
+        session = port; // replaces a session this document had before the back/forward cache
+        trackSteps = msg.trackSteps;
+        void afterPaint().then(() => {
+          if (session !== port) return;
+          // Everything this document logged so far (also before the panel reached it, such as
+          // errors while it loaded) goes with "started"; later entries stream after it.
+          const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+          send({
+            type: "started",
+            doc: docId,
+            page: pageInfo(),
+            reloaded: nav?.type === "reload",
+            console: [...consoleBuf],
+            network: [...networkBuf],
+            errors: [...errorBuf],
+          });
+        });
       });
       port.onDisconnect.addListener(() => {
-        if (maskPort !== port) return;
-        maskPort = null;
+        if (session !== port) return;
+        session = null;
+        trackSteps = false;
         masker.clear();
       });
     });
 
     browser.runtime.onMessage.addListener(
       (msg: ContentRequest, _sender, sendResponse: (r: unknown) => void) => {
-        if (msg.type === "SPEQIFY_START_CAPTURE") {
-          stepBuf = [];
-          trackSteps = msg.trackSteps;
-          capturing = true;
-          sendResponse({ ok: true });
-          return false;
-        }
-        if (msg.type === "SPEQIFY_END_CAPTURE") {
-          capturing = false;
-          sendResponse({ ok: true });
-          return false;
-        }
         if (msg.type === "SPEQIFY_GET_CONTEXT") {
           sendResponse({
             page: pageInfo(),
             console: [...consoleBuf],
             network: [...networkBuf],
             errors: [...errorBuf],
-            steps: [...stepBuf],
-          });
+          } satisfies ContextResponse);
           return false;
         }
         if (msg.type === "SPEQIFY_PICK_ELEMENT") {

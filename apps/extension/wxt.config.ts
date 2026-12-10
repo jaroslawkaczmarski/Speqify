@@ -68,11 +68,24 @@ export default defineConfig({
       content_security_policy: {
         extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
       },
-      // Firefox MV3 needs a stable add-on id; 128 is the floor for MV3 + content-script world:"MAIN".
+      // Firefox MV3 needs a stable add-on id. AMO requires new add-ons to declare the data
+      // they transmit (here: to the user's own tracker and AI endpoint, when they file an
+      // issue); Firefox 140+ shows it at install, so 140 is the floor (store/listing.md).
       ...(firefox
         ? {
             browser_specific_settings: {
-              gecko: { id: "speqify@8cells.dev", strict_min_version: "128.0" },
+              gecko: {
+                id: "speqify@8cells.dev",
+                strict_min_version: "140.0",
+                data_collection_permissions: {
+                  required: [
+                    "authenticationInfo",
+                    "browsingActivity",
+                    "websiteActivity",
+                    "websiteContent",
+                  ],
+                },
+              },
             },
           }
         : {}),
