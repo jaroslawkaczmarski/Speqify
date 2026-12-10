@@ -13,6 +13,8 @@ All notable changes to Speqify are documented here. The format is based on
   limit (it used to give up after 15 seconds).
 - Navigation steps now include reloads, in-page URL changes in single-page apps, and pages
   Speqify can't run on.
+- Tokens typed or clicked during a capture (for example a pasted GitHub token) are scrubbed
+  from the steps in the issue and the AI prompt, like they already were from console messages.
 
 ### Changed
 - Firefox: the add-on declares the data it sends to your tracker and AI endpoint, as
