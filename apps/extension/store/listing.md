@@ -1,0 +1,167 @@
+# Store listing kit
+
+Ready-to-paste text for the Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons (AMO)
+and Opera Add-ons. The steps for building and uploading are in [`PUBLISHING.md`](./PUBLISHING.md).
+Check every statement here against the build you upload: a listing that promises more than the
+extension does is a common reason for rejection.
+
+## Shared facts
+
+| Field | Value |
+|---|---|
+| Name | `Speqify` |
+| Summary (manifest `description`, 132 characters max) | Talk to your tracker — capture any element, record your voice, and ship a structured issue to Jira, GitHub, Linear, or GitLab. |
+| Category | Developer Tools (Chrome, Edge) · Other / Developer tools (AMO) · Developer Tools (Opera) |
+| Website | https://speqify.app |
+| Privacy policy | https://speqify.app/privacy (source: `apps/landing/public/privacy.html`, `PRIVACY.md`) |
+| Support | https://github.com/jaroslawkaczmarski/Speqify/issues |
+| Licence | MIT, source at https://github.com/jaroslawkaczmarski/Speqify |
+| Price | Free, no in-app purchases, no ads |
+
+## Description (en)
+
+Use it for every store. Chrome allows 16,000 characters, Edge 10,000, AMO and Opera have no
+practical limit.
+
+> Speqify turns what you see and say into a well-structured issue and files it in your tracker
+> without leaving the page.
+>
+> Open the side panel, take a screenshot or record the screen while you explain the problem
+> out loud. Speqify transcribes your voice, drafts the title, description, type and labels, and
+> attaches what the page was doing. You review and edit everything, then create the issue in
+> GitHub Issues, Jira Cloud, Linear or GitLab (including self-hosted GitLab) with one click.
+>
+> What you get
+> • Capture a screenshot, a recording of a tab, window or screen, a dragged area, or a picked
+>   element.
+> • Talk instead of typing: your voice note is transcribed and turned into a structured draft.
+> • Page context comes with it: the page address, console errors and warnings, uncaught
+>   errors, failed network requests, and the steps you took (clicks, typing, scrolling,
+>   navigation).
+> • Ticket templates per issue type, automatic labels, and an option to write the ticket in
+>   another language than the one you spoke.
+> • Copy the ticket as a prompt for a coding agent such as Claude Code, Cursor or Codex.
+> • Optional: blur personal fields, email addresses and phone numbers on the page while you
+>   capture (best-effort).
+>
+> Private by design
+> • No Speqify account, no Speqify server, no analytics or telemetry.
+> • Your tracker tokens and AI keys stay in your browser.
+> • AI runs on your device by default: Whisper for speech, and Chrome's built-in Gemini Nano
+>   or a small Qwen model for drafting. Models download only when you choose them in Settings.
+> • Prefer a cloud model? Point Speqify at any OpenAI-compatible endpoint (OpenAI, OpenRouter,
+>   Ollama and others) with your own key.
+>
+> Good to know
+> • GitHub's API doesn't accept file uploads, so for GitHub the screenshot and recording stay
+>   in your browser; Jira, Linear and GitLab receive them as attachments.
+> • On-device speech recognition is fastest with WebGPU; without it, transcription runs on the
+>   CPU and takes longer.
+>
+> Free and open source under the MIT licence.
+
+## Screenshots
+
+Real UI from the shipped build, 1280×800, in `screenshots/`. Chrome takes up to 5; 1280×800 is
+accepted by every store:
+
+| File | Shows |
+|---|---|
+| `01-capture-1280x800.png` | The side panel next to a web app, ready to capture |
+| `02-recording-1280x800.png` | Recording with "Blur personal data" on |
+| `03-review-1280x800.png` | The drafted issue, ready to create |
+| `04-context-1280x800.png` | Captured page context and "Copy as prompt for a coding agent" |
+| `05-settings-1280x800.png` | On-device AI settings |
+
+Other assets: `logo-300.png` (Edge logo, 300×300), `promo-small-440x280.png` (Chrome small
+promo tile), `promo-marquee-1400x560.png` (Chrome marquee, optional). The extension's own
+128×128 icon is generated into the build (`icon/128.png`).
+
+## Permissions and why they are needed
+
+Paste one line per field (Chrome "Privacy practices", Edge "Privacy").
+
+| Permission | Justification |
+|---|---|
+| `sidePanel` | Speqify's whole interface is a side panel that opens next to the page you are filing an issue about. (Not in the Firefox and Opera builds, which use `sidebar_action`.) |
+| `activeTab` | Lets Speqify capture and read the current tab after the user clicks its toolbar button, also when the user has limited Speqify's site access to "on click". |
+| `tabs` | Reads the URL and title of the active tab for the issue and targets the capture, the element picker and the screenshot at that tab. |
+| `scripting` | Adds Speqify's page scripts to tabs that were already open when the extension was installed or updated; manifest content scripts only reach pages loaded afterwards. |
+| `storage` | Keeps the user's settings, tracker connection and templates in local extension storage. |
+| Host access `<all_urls>` | (1) Two content scripts run on every page: one keeps the page's last console errors, uncaught errors and failed network requests in the page's own memory so an issue includes what happened before the panel was opened; the other runs the element and area pickers, records reproduction steps and applies the optional blur during a capture. Nothing leaves the page unless the user starts a capture and files or copies the issue. (2) Speqify calls the user's tracker (Jira, GitHub, Linear, GitLab, including self-hosted instances at any address) and the user's optional AI endpoint directly from the browser; host access exempts these requests from CORS. (3) On-device models are downloaded from Hugging Face when the user asks for them. |
+
+The microphone is not a manifest permission: the browser asks when the user starts a
+recording with the microphone on.
+
+**Remote code: No.** All executable code, including ONNX Runtime Web and Transformers.js for
+on-device AI, ships in the package and runs from the extension's own origin. Models downloaded
+from Hugging Face are data (weights), not code. Tracker and AI endpoint calls are REST requests.
+
+**Single purpose (Chrome):** Speqify turns a capture of the current web page (screenshot or
+recording, voice note and page context) into an issue in the user's own issue tracker.
+
+## Data disclosures
+
+Speqify has no server, so nothing reaches the developer. The stores still count data that the
+extension sends to third parties on the user's behalf, so declare what goes to the tracker and
+the optional AI endpoint.
+
+**Chrome Web Store** (Privacy practices → data usage). Recommended ticks:
+
+- **Website content**: screenshots, recordings, page title, console messages, sent to the
+  user's tracker when they create an issue.
+- **Web history**: the address of the captured page.
+- **User activity**: the recorded reproduction steps (clicks, typing, scrolling).
+- **Authentication information**: the tracker and AI tokens the user enters; stored locally
+  and sent only to the service they belong to.
+
+Then certify all three statements: data isn't sold, isn't used for purposes unrelated to the
+single purpose, and isn't used for creditworthiness or lending.
+
+**Firefox (AMO).** New add-ons must declare data collection in the manifest
+(`browser_specific_settings.gecko.data_collection_permissions`, required since
+3 November 2025). The Firefox build declares
+`"required": ["browsingActivity", "websiteActivity", "websiteContent"]` and needs Firefox 140 or
+later, where Firefox shows this consent at install. Open question for the owner: whether to add
+`authenticationInfo` for the tracker token, which Firefox would then also list at install.
+The listing must say what is transmitted and to whom; the description above and the privacy
+policy do.
+
+**Edge.** Answer "Yes" to whether the extension accesses, collects or transmits personal
+information, give the privacy policy URL, answer "No" to remote code, and paste the permission
+justifications above.
+
+**Opera.** Give the privacy policy URL; use the description and reviewer notes above.
+
+## Notes for reviewers
+
+Paste into Chrome "Test instructions", Edge "Notes for certification", AMO "Notes to reviewer"
+and Opera's reviewer notes.
+
+> No account is needed to install or use Speqify, and there are no Speqify test credentials
+> because there is no Speqify backend.
+>
+> 1. Open any web page and click the Speqify toolbar button (or press Alt+S) to open the side
+>    panel. In Firefox and Opera it opens in the browser's sidebar.
+> 2. Choose "Screenshot" and take one, or start a recording; the browser asks which surface to
+>    share and, if the microphone is on, for microphone access.
+> 3. After you stop, Speqify shows an editable draft with the captured page context.
+> 4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a
+>    tracker in Settings → Integrations, for example a GitHub personal access token with access
+>    to a test repository.
+>
+> On-device AI is opt-in: Settings → Voice & AI → download a model; nothing downloads before
+> that. Without a model, the draft is filled from the page context and stays editable.
+> Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the
+> page's main world that records the page's own console errors and failed requests into a
+> buffer in page memory. Neither sends anything until the user files or copies an issue.
+
+**AMO only:** upload `speqifyextension-<version>-sources.zip` with the Firefox package. Build
+from the repository root with Node 22 and pnpm 9.15: `pnpm install --frozen-lockfile`, then
+`pnpm --filter @speqify/extension zip:firefox`. The output is in
+`apps/extension/.output/firefox-mv3/`.
+
+## Search terms (Edge: up to 7)
+
+`bug report`, `issue tracker`, `Jira`, `GitHub issues`, `Linear`, `screen recorder`,
+`voice to ticket`
