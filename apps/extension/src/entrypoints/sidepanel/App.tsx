@@ -19,7 +19,7 @@ import { Shell, type PanelView } from "@/panel/Shell";
 import { Onboarding } from "@/panel/Onboarding";
 import { SourcePicker } from "@/panel/SourcePicker";
 import { Recording } from "@/panel/Recording";
-import { Review } from "@/panel/Review";
+import { applyInclude, Review } from "@/panel/Review";
 import { Drafts } from "@/panel/Drafts";
 import { ArmedConfirm } from "@/panel/ArmedConfirm";
 import { Sending, Success, Transcribing, VoiceNote, type TranscribePhase } from "@/panel/FlowStates";
@@ -343,15 +343,7 @@ export function App() {
     setError(null);
     try {
       // Honor the Review include toggles — drop unchecked groups from the issue body.
-      const ctx = context
-        ? {
-            ...context,
-            errors: include.errors ? context.errors : [],
-            console: include.errors ? context.console : [],
-            network: include.network ? context.network : [],
-            steps: include.steps ? context.steps : [],
-          }
-        : undefined;
+      const ctx = applyInclude(context, include);
       // Attach the recording only when kept (checkbox) and the tracker can host it.
       const video = includeVideo && VIDEO_UPLOAD[tracker.kind] ? videoBlobRef.current : null;
       const res = await submitTicket(tracker, { ticket: draft, context: ctx, video });

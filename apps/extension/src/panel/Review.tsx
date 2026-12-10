@@ -1,8 +1,50 @@
 import { useRef, useState } from "react";
 import { Icons, Trackers } from "@speqify/ui";
-import { describeStep, SCREENSHOT_EMBED, type CaptureContext, type Ticket, type TicketType, type TrackerKind } from "@speqify/core";
+import { composeAgentPrompt, describeStep, SCREENSHOT_EMBED, type CaptureContext, type Ticket, type TicketType, type TrackerKind } from "@speqify/core";
 
 export type IncludeFlags = { errors: boolean; network: boolean; steps: boolean };
+
+/** The captured context with the groups the user unchecked in Review removed. Everything
+ *  that leaves the panel (the issue, the agent prompt) goes through this. */
+export function applyInclude(context: CaptureContext | undefined, include: IncludeFlags): CaptureContext | undefined {
+  if (!context) return undefined;
+  return {
+    ...context,
+    errors: include.errors ? context.errors : [],
+    console: include.errors ? context.console : [],
+    network: include.network ? context.network : [],
+    steps: include.steps ? context.steps : [],
+  };
+}
+
+/** Copies the ticket as a prompt for a coding agent; works with no tracker connected. */
+function CopyAgentPrompt({ draft, context, include }: { draft: Ticket; context?: CaptureContext; include: IncludeFlags }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copy = async () => {
+    let next: "copied" | "failed" = "copied";
+    try {
+      await navigator.clipboard.writeText(composeAgentPrompt(draft, applyInclude(context, include)));
+    } catch {
+      next = "failed";
+    }
+    setStatus(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setStatus("idle"), 2500);
+  };
+  return (
+    <button
+      onClick={() => void copy()}
+      disabled={!draft.title.trim()}
+      className="sp-btn sp-btn-secondary sp-btn-sm"
+      title="Copy the ticket as a Markdown task for Claude Code, Cursor, Codex or another coding agent"
+      style={{ width: "100%", justifyContent: "center", marginTop: 10, color: status === "failed" ? "var(--sp-danger)" : undefined }}
+    >
+      {status === "copied" ? <Icons.Check size={14} stroke={2.4} /> : <Icons.Copy size={14} />}
+      {status === "copied" ? "Copied — paste it into your agent" : status === "failed" ? "Couldn't copy — try again" : "Copy as prompt for a coding agent"}
+    </button>
+  );
+}
 
 const TYPE_OPTS: { id: TicketType; label: string; color: string; bg: string }[] = [
   { id: "bug", label: "Bug", color: "#DC2626", bg: "#FEE2E2" },
@@ -322,6 +364,7 @@ export function Review({
         <button onClick={onSend} disabled={!destination || !draft.title.trim()} className="sp-btn sp-btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 12 }}>
           <Icons.Send size={16} /> Create issue
         </button>
+        <CopyAgentPrompt draft={draft} context={context} include={include} />
         <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
           <button onClick={onBack} className="sp-btn sp-btn-ghost sp-btn-sm" style={{ flex: 1, justifyContent: "center" }}>
             <Icons.Trash size={14} /> Discard

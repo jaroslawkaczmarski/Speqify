@@ -5,7 +5,7 @@ import { submitLinear } from "./linear.js";
 import { TrackerError, type SubmitInput, type SubmitResult, type TrackerConfig } from "./types.js";
 
 export * from "./types.js";
-export { composeMarkdown } from "./format.js";
+export { composeAgentPrompt, composeMarkdown } from "./format.js";
 export { composeAdf } from "./adf.js";
 export { SCREENSHOT_EMBED, VIDEO_UPLOAD, extFromMime } from "./media.js";
 
