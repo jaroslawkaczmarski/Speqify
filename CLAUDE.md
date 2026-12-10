@@ -47,6 +47,7 @@ podman compose run --rm ext-build    # pnpm ext:build → apps/extension/.output
 podman compose up landing-dev        # landing (vite) → http://localhost:5173
 podman compose run --rm check        # oxlint + typecheck + test (CHECK_FILTER=<turbo --filter args>)
 podman compose run --rm audit        # pnpm audit
+podman compose run --rm e2e          # build + Playwright browser tests (E2E_WHISPER=1 adds Whisper)
 podman compose run --rm shell        # shell; run other scripts as `corepack pnpm <script>`
 ```
 
@@ -94,8 +95,13 @@ checks for the changed packages once, in containers, on `git push` (oxlint + typ
 via `podman compose run --rm check`; enable once per clone: `git config core.hooksPath .githooks`;
 run by hand: `.githooks/pre-push`). Do not run checks after every change or add a test for every
 small addition; run them when shipping (`/ship`), or one focused test when diagnosing a bug.
-Before a release, also run by hand: `podman compose run --rm audit`, and smoke-test the built
-extension in the host browser (capture/AI/tracker flows).
+Before a release, also run by hand: `podman compose run --rm audit`, the browser tests
+(`podman compose run --rm e2e`, plus `E2E_WHISPER=1` when transcription changed), and a
+smoke test of the built extension in the host browser (real share dialog, microphone, WebGPU,
+tracker). The browser tests live in `apps/extension/e2e/` (Playwright, in the
+`mcr.microsoft.com/playwright` image whose tag must equal `@playwright/test`'s version). In the
+container, tab capture records Chromium's fake video source, so check masking on screenshot
+pixels, not on recorded frames.
 
 ## Extension specifics
 

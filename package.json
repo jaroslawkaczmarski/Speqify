@@ -1,10 +1,13 @@
 {
   "name": "speqify",
   "version": "0.3.0",
-  "description": "Turn a note — typed or spoken — into a structured issue and ship it to GitHub, Jira, Linear, or GitLab, from a browser extension.",
+  "description": "Turn a note \u2014 typed or spoken \u2014 into a structured issue and ship it to GitHub, Jira, Linear, or GitLab, from a browser extension.",
   "license": "MIT",
-  "author": "Jarosław Kaczmarski",
-  "repository": { "type": "git", "url": "git+https://github.com/jaroslawkaczmarski/Speqify.git" },
+  "author": "Jaros\u0142aw Kaczmarski",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaroslawkaczmarski/Speqify.git"
+  },
   "homepage": "https://github.com/jaroslawkaczmarski/Speqify#readme",
   "bugs": "https://github.com/jaroslawkaczmarski/Speqify/issues",
   "private": true,
@@ -28,6 +31,7 @@
     "ext:zip": "pnpm --filter @speqify/extension zip",
     "ext:zip:firefox": "pnpm --filter @speqify/extension zip:firefox",
     "ext:zip:opera": "pnpm --filter @speqify/extension zip:opera",
+    "ext:e2e": "pnpm --filter @speqify/extension e2e",
     "landing:dev": "pnpm --filter @speqify/landing dev"
   },
   "devDependencies": {

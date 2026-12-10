@@ -5,6 +5,7 @@
 #   podman compose up landing-dev        # landing (vite) → http://localhost:5173
 #   podman compose run --rm build        # turbo build (everything)
 #   podman compose run --rm check        # oxlint + typecheck + test (what .githooks/pre-push runs)
+#   podman compose run --rm e2e          # build + browser tests (by hand, before a release)
 #   podman compose run --rm audit
 #   podman compose run --rm shell
 #
@@ -47,6 +48,21 @@ services:
   check:
     <<: *node
     command: ["bash", "-lc", "mkdir -p /tmp/corepack-bin && corepack enable --install-directory /tmp/corepack-bin && export PATH=/tmp/corepack-bin:$PATH && pnpm lint && pnpm turbo run typecheck test $${CHECK_FILTER:-}"]
+  # Browser tests (apps/extension/e2e), run by hand before a release, not on push. The image
+  # tag must equal the @playwright/test version in apps/extension/package.json.
+  # E2E_WHISPER=1 adds the on-device transcription test (downloads ~0.4 GB of models).
+  e2e:
+    <<: *node
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    shm_size: "1gb"
+    environment:
+      HOME: /tmp
+      COREPACK_HOME: /tmp/.corepack
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      CI: "1"
+      E2E_WHISPER: $${E2E_WHISPER:-}
+    # The image's Node has no corepack, so install the pnpm version pinned in package.json.
+    command: ["bash", "-lc", "npm install -g -s --prefix /tmp/pnpm pnpm@9.15.0 && export PATH=/tmp/pnpm/bin:$PATH && pnpm ext:build && pnpm ext:e2e"]
   audit:
     <<: *node
     command: ["bash", "-lc", "mkdir -p /tmp/corepack-bin && corepack enable --install-directory /tmp/corepack-bin && export PATH=/tmp/corepack-bin:$PATH && pnpm audit || true"]
