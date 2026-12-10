@@ -145,7 +145,8 @@ and Opera's reviewer notes.
 > because there is no Speqify backend.
 >
 > 1. Open any web page and click the Speqify toolbar button (or press Alt+S) to open the side
->    panel. In Firefox and Opera it opens in the browser's sidebar.
+>    panel. In Firefox it opens in the browser's sidebar. In Opera, open Speqify from the
+>    sidebar (Alt+S doesn't open it there yet).
 > 2. Choose "Screenshot" and take one, or start a recording; the browser asks which surface to
 >    share and, if the microphone is on, for microphone access.
 > 3. After you stop, Speqify shows an editable draft with the captured page context.
@@ -157,12 +158,14 @@ and Opera's reviewer notes.
 > that. Without a model, the draft is filled from the page context and stays editable.
 > Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the
 > page's main world that records the page's own console errors and failed requests into a
-> buffer in page memory. Neither sends anything until the user files or copies an issue.
+> buffer in page memory. Nothing leaves the browser until the user creates an issue, or
+> drafts one with a remote AI endpoint they set up.
 
 **AMO only:** upload `speqifyextension-<version>-sources.zip` with the Firefox package. Build
 from the repository root with Node 22 and pnpm 9.15: `pnpm install --frozen-lockfile`, then
-`pnpm --filter @speqify/extension zip:firefox`. The output is in
-`apps/extension/.output/firefox-mv3/`.
+`pnpm --filter @speqify/extension zip:firefox`. The package is
+`apps/extension/.output/speqifyextension-<version>-firefox.zip`, and the same build unpacked is
+in `apps/extension/.output/firefox-mv3/`.
 
 ## Search terms (Edge: up to 7)
 

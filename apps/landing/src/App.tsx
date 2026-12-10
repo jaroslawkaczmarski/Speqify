@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Icons, SpeqifyWordmark, Trackers } from "@speqify/ui";
 
 /** Reactive media query. Inline styles can't use CSS @media, so structural
- *  breakpoints (grid columns, stacking, nav collapse, hero shot) are driven
+ *  breakpoints (grid columns, stacking, nav collapse) are driven
  *  from JS; fluid sizing (font sizes, paddings) uses CSS clamp() in-place. */
 function useMediaQuery(query: string): boolean {
   // Start from a fixed default so the prerendered HTML and the first client

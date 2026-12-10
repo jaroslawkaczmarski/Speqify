@@ -17,7 +17,8 @@ data leaves your browser.
 - Data leaves your browser only when you act, and only to **services you configure
   yourself**: your issue tracker, and optionally an AI endpoint you choose.
 - Your voice is recorded only while you record with the microphone on. It is part of the
-  screen recording, which stays in your browser unless you attach it to an issue.
+  screen recording, which stays in your browser unless you attach it to an issue or have set
+  up a remote AI endpoint to transcribe it.
 
 ## What Speqify stores, and where
 

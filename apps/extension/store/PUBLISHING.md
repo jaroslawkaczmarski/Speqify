@@ -225,5 +225,5 @@ notes for the full plan.
 - [ ] Assets ready: logo 300×300, screenshots 1280×800
 - [ ] Permission / `<all_urls>` justifications and data disclosures in `listing.md` still
       accurate (and the Firefox manifest's `data_collection_permissions` still matches)
-- [ ] Browser test suite passed (see the repository README)
+- [ ] Browser tests passed: `E2E_WHISPER=1 podman compose run --rm e2e` (repository README)
 - [ ] Correct zip per store (`chrome.zip` for Chrome/Edge, `firefox.zip` for AMO)
