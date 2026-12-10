@@ -408,7 +408,7 @@ function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
 
       <div style={{ fontSize: 16, fontWeight: 600, marginTop: 34, marginBottom: 10 }}>Behaviour</div>
       <div style={{ background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 19px" }}>
-        <Row title="Detected language" desc="Auto-detect checks the spoken language before transcribing on this device, which adds a short step. Pick your language to skip it.">
+        <Row title="Detected language" desc="On this device, Auto-detect first checks which language you speak: a few seconds, longer with Best speech and no WebGPU. Pick your language to skip it.">
           <select className="sp-input" style={{ width: 192, height: 38, padding: "0 12px" }} value={ai.detectedLang} onChange={(e) => setAi({ detectedLang: e.target.value })}>
             <option value="auto">Auto-detect</option>
             <option value="en">English</option>
