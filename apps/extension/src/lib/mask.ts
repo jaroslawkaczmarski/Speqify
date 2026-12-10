@@ -79,10 +79,14 @@ export function parseMaskSelectors(raw: string): string[] {
     .filter((s) => s && isValidSelector(s));
 }
 
+/** Parse the selector as the rule the mask will add. querySelector isn't strict enough: it
+ *  closes an unclosed "[", "(" or quote, so "a [b" passes and then swallows every rule
+ *  after it in the stylesheet. */
 function isValidSelector(s: string): boolean {
   try {
-    document.createDocumentFragment().querySelector(s); // throws on invalid syntax
-    return true;
+    const sheet = new CSSStyleSheet();
+    sheet.insertRule(`${s} {}`);
+    return sheet.cssRules.length === 1 && sheet.cssRules[0] instanceof CSSStyleRule;
   } catch {
     return false;
   }
@@ -173,18 +177,23 @@ export function createMasker(): Masker {
     },
     apply(userSelectors) {
       selectors = userSelectors.filter(isValidSelector);
-      const css = [
+      // Built-in rules first, so a user selector can never affect them.
+      const rules = [
+        `::highlight(${HIGHLIGHT_NAME}) { color: transparent; background-color: #a8a29e; }`,
         `${SENSITIVE_FIELDS} { filter: blur(6px) !important; }`,
         ...selectors.map((s) => `${s} { filter: blur(8px) !important; }`),
-        `::highlight(${HIGHLIGHT_NAME}) { color: transparent; background-color: #a8a29e; }`,
-      ].join("\n");
+      ];
+      const css = rules.join("\n");
+      // Every rule parsed (the text highlight included) and the field blur in effect.
+      const works = (sheet: CSSStyleSheet | null | undefined) =>
+        sheet?.cssRules.length === rules.length && maskTakesEffect();
       style ??= document.createElement("style");
       style.id = STYLE_ID;
       style.textContent = css;
       if (!style.isConnected) (document.head ?? document.documentElement).append(style);
       // A page CSP can block a <style> added to it; a constructed stylesheet isn't subject to
       // style-src. Use it as the fallback, and report failure if neither takes effect.
-      if (!maskTakesEffect()) {
+      if (!works(style.sheet)) {
         try {
           if (sheet) sheet.replaceSync(css);
           else {
@@ -196,7 +205,7 @@ export function createMasker(): Masker {
         } catch {
           /* not supported here */
         }
-        if (!maskTakesEffect()) {
+        if (!works(sheet)) {
           clear();
           return false;
         }
