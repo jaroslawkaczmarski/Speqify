@@ -152,6 +152,11 @@ The **same `chrome.zip`** is used. Text for every field is in [`listing.md`](./l
    reviewer) from `listing.md` + submit. Review can take days.
 7. Firefox shows the data categories declared in the manifest at install; the listing must
    match them (see "Data disclosures" in `listing.md`).
+8. Desktop only: Firefox for Android has no side panel or sidebar, so tick only **Firefox**
+   (not Firefox for Android) as compatible. The linter's
+   `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` warning comes from the Android side and
+   doesn't block the submission; its other warnings come from the bundled ONNX Runtime and
+   React code.
 
 > **Source upload (pnpm monorepo) — handled.** `wxt.config.ts` sets `zip.sourcesRoot` to the
 > monorepo root, so `sources.zip` bundles the whole repo (incl. `packages/core`,
