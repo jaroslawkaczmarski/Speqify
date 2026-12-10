@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Speqify, Jam and BugShot compared</title>
+    <link rel="canonical" href="https://speqify.app/vs-jam-bugshot" />
+    <meta
+      name="description"
+      content="Three browser extensions that turn a bug into a tracker issue, compared: where recordings go, voice narration, AI, price, trackers and browsers. Checked on 2026-12-10."
+    />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Speqify" />
+    <meta property="og:title" content="Speqify, Jam and BugShot compared" />
+    <meta property="og:description" content="Where recordings go, voice narration, AI, price, trackers and browsers, side by side." />
+    <meta property="og:url" content="https://speqify.app/vs-jam-bugshot" />
+    <meta property="og:image" content="https://speqify.app/og.svg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Speqify, Jam and BugShot compared" />
+    <meta name="twitter:description" content="Where recordings go, voice narration, AI, price, trackers and browsers, side by side." />
+    <meta name="twitter:image" content="https://speqify.app/og.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      :root {
+        --indigo: #4f46e5;
+        --text: #1c1917;
+        --text-2: #44403c;
+        --text-3: #78716c;
+        --bg: #fafaf9;
+        --border: #e7e5e4;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.6;
+      }
+      main { max-width: 1040px; margin: 0 auto; padding: clamp(32px, 6vw, 72px) clamp(20px, 5vw, 32px); }
+      .prose { max-width: 760px; }
+      a { color: var(--indigo); }
+      .home { display: inline-block; margin-bottom: 24px; font-weight: 600; text-decoration: none; }
+      h1 { font-size: clamp(28px, 5vw, 40px); letter-spacing: -0.02em; margin: 0 0 4px; }
+      h2 { font-size: clamp(20px, 3vw, 24px); letter-spacing: -0.01em; margin: 44px 0 8px; }
+      .updated { color: var(--text-3); font-size: 14px; margin: 0 0 28px; }
+      p, li { color: var(--text-2); }
+      ul { padding-left: 22px; }
+      li { margin: 6px 0; }
+      .lead { font-size: 18px; color: var(--text); }
+      .tldr { background: #eef2ff; border: 1px solid #e0e7ff; border-radius: 14px; padding: 18px 22px; }
+      .tldr ul { margin: 0; }
+      .table-wrap { overflow-x: auto; margin: 16px 0 8px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+      table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 15px; }
+      th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+      thead th { background: #f5f5f4; font-size: 14px; }
+      tbody th { width: 17%; color: var(--text); font-weight: 600; }
+      td { color: var(--text-2); width: 27.6%; }
+      tr:last-child th, tr:last-child td { border-bottom: none; }
+      td.us { background: #f8f8ff; }
+      .note { color: var(--text-3); font-size: 14px; }
+      footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="home" href="/">← Speqify</a>
+      <h1>Speqify, Jam and BugShot compared</h1>
+      <p class="updated">Checked on 2026-12-10. What we say about Jam and BugShot comes from their own public pages on that date (<a href="#sources">sources</a>).</p>
+
+      <div class="prose">
+        <p class="lead">All three are browser extensions that turn a bug you see on a web page into an issue in your tracker. They differ in where your recordings go, whether you can talk the bug through, and what you pay.</p>
+
+        <div class="tldr">
+          <ul>
+            <li><strong>Speqify</strong>: record the page and talk the bug through; AI on your own computer writes the issue. Free and open source (MIT), no account, and no Speqify server for your data to go to.</li>
+            <li><strong>Jam</strong>: the most complete product, with share links, a team workspace, a Mac and an iOS app and the most integrations. Recordings are stored in Jam's cloud, and the free plan has limits.</li>
+            <li><strong>BugShot</strong>: free and open source (MIT) with no account, and like Speqify it sends data straight from your browser to your tracker. It has annotation tools and more trackers, but no voice, and it is built for Chrome.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2>Side by side</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th></th><th>Speqify</th><th>Jam</th><th>BugShot</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>Price</th>
+              <td class="us">Free. No paid plans.</td>
+              <td>Free plan: 30 Jams, recordings up to 5 minutes. Team: $14 per creator a month, billed yearly. Enterprise: custom.</td>
+              <td>Free, “with no paid tier planned”.</td>
+            </tr>
+            <tr>
+              <th>Source code</th>
+              <td class="us">Open source, MIT.</td>
+              <td>No public source code mentioned. Open-source teams can apply to use it for free.</td>
+              <td>Open source, MIT.</td>
+            </tr>
+            <tr>
+              <th>Account</th>
+              <td class="us">None.</td>
+              <td>Required to record (“enter your email, and set up your account”). People you send a Recording Link to don't need one.</td>
+              <td>None.</td>
+            </tr>
+            <tr>
+              <th>Where recordings go</th>
+              <td class="us">They stay in your browser until you create the issue, then go to your tracker (and to your own AI endpoint, if you set one up).</td>
+              <td>Stored by Jam in Google Cloud Platform, Central US region. “Jams don't expire from inactivity”; a custom retention schedule is an Enterprise feature.</td>
+              <td>Straight from your browser to your tracker, Slack or webhook. “We do not store user data on external servers.”</td>
+            </tr>
+            <tr>
+              <th>Usage analytics</th>
+              <td class="us">None.</td>
+              <td>Not covered on the pages we read.</td>
+              <td>Anonymous analytics (PostHog).</td>
+            </tr>
+            <tr>
+              <th>Voice</th>
+              <td class="us">Talk while you record. Transcribed on your computer (Whisper), or by an endpoint you choose.</td>
+              <td>Microphone in recordings; transcription and captions.</td>
+              <td>No. Recordings “capture video without microphone or system audio”.</td>
+            </tr>
+            <tr>
+              <th>AI that writes the issue</th>
+              <td class="us">On your computer by default (Whisper and a small Qwen3 model, or Chrome's built-in Gemini Nano where available), or any OpenAI-compatible endpoint you set up.</td>
+              <td>Jam AI, which “uses Google Gemini”. AI summaries: 30 a month on Free, 200 on Team.</td>
+              <td>Optional: your own key for a cloud model, a local endpoint such as Ollama, or Chrome's built-in AI.</td>
+            </tr>
+            <tr>
+              <th>Page context</th>
+              <td class="us">Console errors and warnings, uncaught errors, failed requests, and the steps you took (clicks, typing, navigation), across page loads.</td>
+              <td>Console logs, network requests, errors, device and browser info, clicks, navigation and typed input. Instant Replay of up to the last 2 minutes.</td>
+              <td>Console and network logs (WebSocket frames included) and a log of your actions. A replay of the last 30 seconds.</td>
+            </tr>
+            <tr>
+              <th>Capture</th>
+              <td class="us">Recording or screenshot of the tab, a region, one element, or a window or screen. No length limit set by Speqify.</td>
+              <td>Screenshots and screen recordings; recording length depends on the plan.</td>
+              <td>Screenshots (element, area, viewport, full page) with annotations; tab or screen recordings up to 2 minutes.</td>
+            </tr>
+            <tr>
+              <th>Personal data</th>
+              <td class="us">Optional blur of form fields, emails, phone numbers and selectors you add, on the page and in the recorded steps. Best-effort.</td>
+              <td>Automatic blurring of sensitive content in recordings; authorization headers and tokens hidden in network data.</td>
+              <td>Auth headers, cookies and fields such as token or password hidden in network data; emails and long digit runs hidden in the action log. Console logs aren't masked.</td>
+            </tr>
+            <tr>
+              <th>Trackers</th>
+              <td class="us">Jira, GitHub, Linear, GitLab (self-hosted too).</td>
+              <td>Jira, GitHub, Linear, GitLab, Azure DevOps, Asana, ClickUp, Notion and Slack, plus support desks and error trackers.</td>
+              <td>Jira, GitHub, Linear, GitLab, Asana, ClickUp and Notion, plus Slack and webhooks.</td>
+            </tr>
+            <tr>
+              <th>Browsers and apps</th>
+              <td class="us">Chrome, Edge, Brave, Arc, Firefox 140+, Opera (experimental).</td>
+              <td>Chrome extension, Mac app, iOS app. Other browsers aren't mentioned on the pages we read.</td>
+              <td>Chrome 116+; Edge, Brave and Arc “should work”. “There is no Firefox or Safari build.”</td>
+            </tr>
+            <tr>
+              <th>Sharing</th>
+              <td class="us">None: the issue goes to your tracker.</td>
+              <td>Share links, and Recording Links that let anyone record for you with no install or account.</td>
+              <td>None (“no shareable capture link”, “no team workspace”).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Speqify's column describes version 0.3.0 and the next release. Jam and BugShot change too: if something here is out of date, please <a href="https://github.com/jaroslawkaczmarski/Speqify/issues">open an issue</a>.</p>
+
+      <div class="prose">
+        <h2>Where Speqify falls short</h2>
+        <ul>
+          <li>No share links and no team workspace. An issue goes to your tracker and nowhere else.</li>
+          <li>Four trackers. Jam and BugShot also connect to Asana, ClickUp, Notion and Slack.</li>
+          <li>No annotation tools, and no replay of what happened before you pressed record.</li>
+          <li>It keeps failed requests only, not every request, and console errors and warnings, not every log line.</li>
+          <li>The on-device models are small. Their drafts are a starting point you'll edit; a larger model on an endpoint you set up writes better ones.</li>
+          <li>It isn't in the browser stores yet, so you install it from the release package.</li>
+        </ul>
+
+        <h2>Which one to choose</h2>
+        <ul>
+          <li><strong>Jam</strong> if your team wants share links, a shared workspace and the widest set of integrations, and storing recordings in Jam's cloud is fine for you.</li>
+          <li><strong>BugShot</strong> if you want a free tool with no account, annotations and more trackers, and you don't need to talk the bug through.</li>
+          <li><strong>Speqify</strong> if you'd rather explain a bug out loud than type it, want recordings to stay out of third-party clouds, and want the AI to run on your own computer.</li>
+        </ul>
+
+        <h2 id="sources">Sources</h2>
+        <p>All read on 2026-12-10.</p>
+        <ul>
+          <li>Jam: <a href="https://jam.dev/pricing">pricing</a>, <a href="https://jam.dev/docs/security">security</a>, <a href="https://jam.dev/docs/creating-a-jam">creating a Jam</a>, <a href="https://jam.dev/docs/integrations-overview">integrations</a>, <a href="https://jam.dev/docs">docs</a>, <a href="https://jam.dev">home page</a>.</li>
+          <li>BugShot: <a href="https://bug-shot.com/">home page</a>, <a href="https://bug-shot.com/en/docs/faq">FAQ</a>, <a href="https://bug-shot.com/en/privacy">privacy</a>, <a href="https://github.com/SinhyeokKang/bugshot-2">GitHub repository</a>, <a href="https://www.producthunt.com/products/bugshot-3">Product Hunt page</a>.</li>
+          <li>Speqify: <a href="https://github.com/jaroslawkaczmarski/Speqify">source code</a> and <a href="/privacy">privacy policy</a>.</li>
+        </ul>
+      </div>
+
+      <footer>Jam and BugShot are products of their own makers; Speqify isn't affiliated with either. <a href="/">Back to speqify.app</a></footer>
+    </main>
+  </body>
+</html>

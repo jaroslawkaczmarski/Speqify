@@ -645,6 +645,7 @@ function Footer() {
           { label: "Install", href: INSTALL_HREF },
           { label: "Open source", href: "#open-source" },
           { label: "FAQ", href: "#faq" },
+          { label: "Compare", href: "/vs-jam-bugshot" },
           { label: "Privacy", href: "/privacy" },
           { label: "GitHub", href: GITHUB_URL },
         ].map((l) => (
