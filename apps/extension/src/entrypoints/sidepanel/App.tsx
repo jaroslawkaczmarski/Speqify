@@ -10,7 +10,7 @@ import {
   type Ticket,
 } from "@speqify/core";
 import { trackerDisplay, useSettings } from "@/store";
-import { captureScreenshot, endCapture, getContext, MaskUnavailable, onLiveClick, pickArea, pickElement, startCapture, startMask, type MaskSession } from "@/capture-client";
+import { captureScreenshot, getContext, MaskUnavailable, onLiveClick, pickArea, pickElement, startSession, type CaptureSession } from "@/capture-client";
 import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
 import { probeNano } from "@/ai/chrome-ai";
@@ -109,7 +109,11 @@ export function App() {
   const pickedElementRef = useRef<ElementInfo | null>(null);
   const voiceNoteRef = useRef<VoiceNoteHandle | null>(null);
   const recordedAudioRef = useRef(false);
-  const maskRef = useRef<MaskSession | null>(null);
+  const sessionRef = useRef<CaptureSession | null>(null);
+  /** A page opened during the recording couldn't be blurred: the recording must stop. */
+  const maskFailedRef = useRef(false);
+  /** From the start of a recording until it is stopped (or fails to start). */
+  const recordingRef = useRef(false);
 
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
@@ -130,30 +134,38 @@ export function App() {
     return () => clearInterval(id);
   }, [state]);
 
-  /** Blur personal data on the page when the user asked for it. Throws MaskUnavailable when
-   *  the page can't be masked: never capture it unmasked behind the user's back. */
-  const startMasking = async (): Promise<void> => {
-    if (capture.mask) maskRef.current = await startMask(parseMaskSelectors(capture.maskSelectors));
+  /** Start recording what happens on the page (and blur personal data when the user asked
+   *  for it). Throws MaskUnavailable when the page can't be masked: never capture it unmasked
+   *  behind the user's back. */
+  const startCaptureSession = async (trackSteps: boolean, onMaskFailed?: () => void): Promise<void> => {
+    sessionRef.current = await startSession({
+      trackSteps,
+      mask: capture.mask ? parseMaskSelectors(capture.maskSelectors) : null,
+      onMaskFailed,
+    });
   };
   const maskError = (e: unknown) =>
     e instanceof MaskUnavailable
       ? "Speqify can't blur personal data on this page. Turn off \u201cBlur personal data\u201d to capture it anyway."
       : null;
 
-  const stopMasking = () => {
-    maskRef.current?.stop();
-    maskRef.current = null;
+  /** Everything the session recorded; outside a session, the page's own context. */
+  const sessionContext = (): Promise<CaptureContext> => sessionRef.current?.context() ?? getContext();
+
+  const stopSession = () => {
+    sessionRef.current?.stop();
+    sessionRef.current = null;
   };
 
   const stopMedia = () => {
-    stopMasking();
+    recordingRef.current = false;
+    stopSession();
     recorderRef.current?.cancel();
     recorderRef.current = null;
     voiceNoteRef.current?.cancel();
     voiceNoteRef.current = null;
     setAnalyser(null);
     setDisplayStream(null);
-    void endCapture();
   };
 
   const setRecording = (blob: Blob | null) => {
@@ -191,24 +203,24 @@ export function App() {
 
   const onStop = async () => {
     // Null the ref synchronously so a manual Stop racing the track-"ended" handler
-    // can't pass the guard twice and run the whole draft/endCapture flow twice.
+    // can't pass the guard twice and run the whole draft flow twice.
     const rec = recorderRef.current;
     recorderRef.current = null;
     if (!rec) return;
+    recordingRef.current = false;
     flowCancelled.current = false;
     const blob = await rec.stop();
-    stopMasking();
     setAnalyser(null);
     setDisplayStream(null);
     setRecording(blob);
-    // Pull context now (steps/console/network accumulated over the recording);
-    // merge any picked element + the start-of-recording screenshot (if any).
+    // Pull context now (steps/console/network accumulated over the recording, across every page
+    // it covered); merge any picked element + the start-of-recording screenshot (if any).
     const ctx: CaptureContext = {
-      ...(await getContext()),
+      ...(await sessionContext()),
       element: pickedElementRef.current ?? undefined,
       screenshot: shotRef.current ?? undefined,
     };
-    void endCapture();
+    stopSession();
     setContext(ctx);
     // No voiceover (mic off/denied) → skip transcription, straight to the form.
     if (!recordedAudioRef.current) {
@@ -226,24 +238,22 @@ export function App() {
     flowCancelled.current = false;
     recordedAudioRef.current = false;
     try {
-      await startCapture(false); // refresh console/network buffers; no steps for a still
       try {
-        await startMasking();
+        await startCaptureSession(false); // no steps for a still
       } catch (e) {
         setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
-        void endCapture();
         return;
       }
       const shot = await captureScreenshot();
-      stopMasking();
+      const pageContext = await sessionContext();
+      stopSession();
       const cropped = shot && crop ? await cropDataUrl(shot, crop) : shot;
       shotRef.current = cropped;
       const ctx: CaptureContext = {
-        ...(await getContext()),
+        ...pageContext,
         element: pickedElementRef.current ?? undefined,
         screenshot: cropped ?? undefined,
       };
-      void endCapture();
       setContext(ctx);
       if (capture.mic) {
         try {
@@ -260,7 +270,7 @@ export function App() {
       setDraft(stubDraft(ctx));
       setState("review");
     } catch (e) {
-      stopMasking();
+      stopSession();
       setError(e instanceof Error ? e.message : String(e));
       setDraft(stubDraft());
       setState("review");
@@ -291,6 +301,8 @@ export function App() {
   /** Acquire the screen + start recording. Must run inside a fresh user gesture. */
   const beginRecording = async (crop: CropRegion | null) => {
     setError(null);
+    maskFailedRef.current = false;
+    recordingRef.current = true;
     try {
       const rec = await startRecording({
         mic: capture.mic,
@@ -302,9 +314,19 @@ export function App() {
         onEnded: () => {
           if (recorderRef.current) void onStop();
         },
-        // Mask after the share prompt (so getDisplayMedia keeps the click's activation) but
-        // before the first recorded frame.
-        beforeRecord: startMasking,
+        // Start the session (and the mask) after the share prompt, so getDisplayMedia keeps the
+        // click's activation, but before the first recorded frame.
+        beforeRecord: () =>
+          startCaptureSession(capture.repro, () => {
+            // A page opened during the recording can't be masked: stop rather than record it.
+            // (After Stop, the session can still be following the tab: nothing to stop then.)
+            if (!recordingRef.current) return;
+            maskFailedRef.current = true;
+            setError(
+              "Speqify couldn't blur personal data on the page that just opened, so it stopped the recording. Its last moments may show that page; check the recording before you attach it.",
+            );
+            if (recorderRef.current) void onStop();
+          }),
       });
       recorderRef.current = rec;
       setArmedCrop(null);
@@ -313,12 +335,13 @@ export function App() {
       setMicAvailable(rec.micAvailable);
       recordedAudioRef.current = rec.micAvailable;
       setState("recording");
-      await startCapture(capture.repro); // await so capturing=true before frames roll (don't drop early clicks)
+      // The mask can fail while the recorder is still being set up (the microphone prompt).
+      if (maskFailedRef.current) void onStop();
       // No still for recordings — the video is the evidence (and a screenshot would
       // just duplicate the first frame).
     } catch (e) {
-      stopMasking();
-      void endCapture();
+      recordingRef.current = false;
+      stopSession();
       if (!(e instanceof CaptureCancelled)) setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
       setArmedCrop(null);
       setState("idle");

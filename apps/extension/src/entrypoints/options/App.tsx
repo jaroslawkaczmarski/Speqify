@@ -968,8 +968,9 @@ function MaskSettings() {
       )}
       <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 12, lineHeight: 1.5 }}>
         Best-effort, so check the capture before you send it. Not covered: content inside iframes, shadow DOM, canvas and
-        images, other windows in a whole-screen recording, and emails typed into plain text fields. After the page
-        navigates, the new page can show for a moment before it is blurred again.
+        images, other windows in a whole-screen recording, emails typed into plain text fields, and pages Speqify
+        can't run on, such as browser pages and the extension store. After the page navigates, the new page can show
+        for a moment before it is blurred again.
       </div>
     </div>
   );

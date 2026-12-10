@@ -72,9 +72,15 @@ podman compose run --rm install     # deps (frozen lockfile)
 podman compose run --rm ext-build   # extension → apps/extension/.output/chrome-mv3
 podman compose up landing-dev       # landing → http://localhost:5173
 podman compose run --rm audit       # pnpm audit
+podman compose run --rm e2e         # build + browser tests (Playwright image)
 ```
 
-**The browser runs on your HOST, not in the container.** Build the extension inside the
+**The browser tests** (`apps/extension/e2e/`) load the built extension in headless Chromium
+inside the Playwright container: capture, blur, reproduction steps across navigations, and
+"Copy as prompt". Run them before a release. `E2E_WHISPER=1 podman compose run --rm e2e` adds
+on-device Polish transcription, which downloads Whisper tiny on each run.
+
+**For everyday use the browser runs on your HOST, not in the container.** Build the extension inside the
 container, then load the unpacked output on the host (below). Hardening: `--cap-drop=ALL`,
 `--security-opt no-new-privileges`, non-root, deps in a named volume, no host secrets mounted.
 

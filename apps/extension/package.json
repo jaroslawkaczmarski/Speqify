@@ -1,6 +1,6 @@
 {
   "name": "@speqify/extension",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Speqify — talk (or type) to your tracker. MV3 browser extension.",
   "license": "MIT",
   "private": true,
@@ -16,7 +16,8 @@
     "zip:firefox": "pnpm assets && wxt zip -b firefox",
     "zip:opera": "pnpm assets && wxt zip -b opera",
     "postinstall": "wxt prepare",
-    "typecheck": "wxt prepare && tsc --noEmit"
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "@fontsource/geist-mono": "^5.2.8",
@@ -29,6 +30,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
     "@wxt-dev/module-react": "^1.2.2",

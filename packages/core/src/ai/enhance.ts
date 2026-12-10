@@ -36,8 +36,15 @@ export function selectContextHighlights(ctx: CaptureContext): ContextHighlights 
       .filter((n) => !n.ok)
       .slice(-CONTEXT_CAP)
       .map((n) => ({ status: n.status, method: n.method, url: redactUrl(n.url) })),
-    steps: (ctx.steps ?? []).slice(-CONTEXT_CAP),
+    steps: (ctx.steps ?? []).slice(-CONTEXT_CAP).map(scrubStep),
   };
+}
+
+/** Typed values and clicked text can hold a pasted token too. */
+function scrubStep(s: ReproStep): ReproStep {
+  if (s.kind === "click" && s.text) return { ...s, text: scrubSecrets(s.text) };
+  if (s.kind === "input" && s.value) return { ...s, value: scrubSecrets(s.value) };
+  return s;
 }
 
 /**
