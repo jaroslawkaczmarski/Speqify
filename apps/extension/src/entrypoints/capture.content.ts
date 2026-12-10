@@ -32,6 +32,7 @@ export default defineContentScript({
 
     /** The panel's capture session while this document is part of one (see SESSION_PORT). */
     let session: ReturnType<typeof browser.runtime.connect> | null = null;
+    const docId = crypto.randomUUID();
     let trackSteps = false;
     const masker = createMasker();
     const send = (msg: SessionMessage) => {
@@ -145,7 +146,7 @@ export default defineContentScript({
         session = port; // replaces a session this document had before the back/forward cache
         trackSteps = msg.trackSteps;
         void afterPaint().then(() => {
-          if (session === port) send({ type: "started" });
+          if (session === port) send({ type: "started", doc: docId });
         });
       });
       port.onDisconnect.addListener(() => {

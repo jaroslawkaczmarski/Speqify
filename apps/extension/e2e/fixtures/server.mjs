@@ -10,7 +10,11 @@ const port = Number(process.env.E2E_PORT ?? 8766);
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
 
 createServer(async (req, res) => {
-  const path = new URL(req.url ?? "/", "http://x").pathname;
+  const url = new URL(req.url ?? "/", "http://x");
+  const path = url.pathname;
+  // ?delay=<ms> holds the response back, like a slow server.
+  const delay = Number(url.searchParams.get("delay") ?? 0);
+  if (delay > 0) await new Promise((r) => setTimeout(r, Math.min(delay, 10_000)));
   if (path.startsWith("/api/")) {
     res.writeHead(500, { "content-type": "application/json" }).end('{"error":"internal"}');
     return;

@@ -88,15 +88,17 @@ test.describe("reproduction steps", () => {
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await startRecording(panel);
     await page.click("#go");
+    // A slow server: the old page stays up until the new one commits.
+    await page.evaluate(() => ((document.querySelector("#next") as HTMLAnchorElement).href = "page2.html?delay=1500"));
     await page.click("#next");
-    await page.waitForURL("**/page2.html");
+    await page.waitForURL("**/page2.html?delay=1500");
     await page.waitForTimeout(500);
     await page.click("#second");
     await stopRecording(panel);
     expect(await capturedSteps(panel)).toEqual([
       'Click #go ("Go")',
       'Click #next ("next page")',
-      "Navigate to http://127.0.0.1:8766/page2.html",
+      "Navigate to http://127.0.0.1:8766/page2.html", // the query is left out of steps
       'Click #second ("Second button")',
     ]);
     // Errors and failed requests from the first page are kept too.
@@ -116,6 +118,7 @@ test.describe("reproduction steps", () => {
     await page.evaluate(() => {
       addEventListener("pageshow", (e) => ((window as unknown as { restored: boolean }).restored = e.persisted));
     });
+    await page.click("#go");
     await page.click("#next");
     await page.waitForURL("**/page2.html");
     await page.goBack({ waitUntil: "commit" }); // a page restored from the cache fires no load
@@ -123,14 +126,19 @@ test.describe("reproduction steps", () => {
     // The page came back from the back/forward cache: its content script never restarted.
     expect(await page.evaluate(() => (window as unknown as { restored?: boolean }).restored)).toBe(true);
     await page.waitForTimeout(500);
-    await page.click("#go");
+    await page.click("#long");
     await stopRecording(panel);
     expect(await capturedSteps(panel)).toEqual([
+      'Click #go ("Go")',
       'Click #next ("next page")',
       "Navigate to http://127.0.0.1:8766/page2.html",
       "Navigate to http://127.0.0.1:8766/index.html",
-      'Click #go ("Go")',
+      'Click #long ("Contact us at support-team@example-compa")',
     ]);
+    // The restored page still holds its earlier entries; they are counted once.
+    const shown = await panel.locator("body").innerText();
+    expect(shown.split("Go failed on purpose").length - 1).toBe(1);
+    await expect(panel.getByText(/Failed requests\s*\(1\)/)).toBeVisible();
   });
 });
 

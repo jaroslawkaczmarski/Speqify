@@ -11,7 +11,8 @@ All notable changes to Speqify are documented here. The format is based on
   navigates during a recording, including going back to a page from the browser's cache.
   The recording follows the tab to each new page, and the blur follows it too, with no time
   limit (it used to give up after 15 seconds).
-- Navigation steps now include pages Speqify can't run on and reloads.
+- Navigation steps now include reloads, in-page URL changes in single-page apps, and pages
+  Speqify can't run on.
 
 ### Changed
 - Firefox: the add-on declares the data it sends to your tracker and AI endpoint, as

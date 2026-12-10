@@ -81,8 +81,9 @@ export type SessionRequest = {
 };
 
 export type SessionMessage =
-  /** Recording (and, if asked, masking) is in effect and painted. */
-  | { type: "started" }
+  /** Recording (and, if asked, masking) is in effect and painted. `doc` identifies the
+   *  document, so one restored from the back/forward cache is recognised when it reconnects. */
+  | { type: "started"; doc: string }
   /** The page blocked the mask styles (e.g. a strict CSP), so it isn't masked or recorded. */
   | { type: "mask-failed" }
   | { type: "step"; step: ReproStep }

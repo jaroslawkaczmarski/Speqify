@@ -139,6 +139,11 @@ export class MaskUnavailable extends Error {
 /** Same cap as the page's own buffers. */
 const MAX = 100;
 const keepLast = <T>(list: T[]) => list.slice(-MAX);
+/** Entries from several pages, in the order they happened. */
+const merge = <T extends { at: number }>(lists: T[][]) => keepLast(lists.flat().sort((a, b) => a.at - b.at));
+
+type Buffers = { console: ConsoleEntry[]; network: NetworkEntry[]; errors: JsErrorEntry[] };
+const emptyBuffers = (): Buffers => ({ console: [], network: [], errors: [] });
 
 export interface CaptureSession {
   /** Everything the session recorded, across every page it covered, merged with the
@@ -174,10 +179,11 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   const tabId = tab.id;
   let stopped = false;
   const steps: ReproStep[] = [];
-  // Buffers streamed by documents that are gone (navigated away from), oldest first.
-  const earlier = { console: [] as ConsoleEntry[], network: [] as NetworkEntry[], errors: [] as JsErrorEntry[] };
-  // The connected document: its port and what it streamed (its own buffers hold more).
-  type Live = { port: ReturnType<typeof browser.tabs.connect>; console: ConsoleEntry[]; network: NetworkEntry[]; errors: JsErrorEntry[] };
+  // What each document streamed while connected, by document id. A document left for the
+  // back/forward cache can come back and reconnect; its own buffers then hold these entries.
+  const streamed = new Map<string, Buffers>();
+  // The connected document.
+  type Live = { port: ReturnType<typeof browser.tabs.connect>; doc: string };
   let live: Live | null = null;
 
   /** "started"; "mask-failed" (the page blocked the mask); "absent" (no content script
@@ -187,12 +193,12 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
     new Promise<Outcome>((resolve) => {
       let settled = false;
       const port = browser.tabs.connect(tabId, { name: SESSION_PORT, frameId: 0 });
-      const doc: Live = { port, console: [], network: [], errors: [] };
+      let doc: Live | null = null;
       const finish = (outcome: Outcome) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        if (outcome === "started" && !stopped) live = doc;
+        if (outcome === "started" && doc && !stopped) live = doc;
         else port.disconnect();
         resolve(outcome);
       };
@@ -200,6 +206,8 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
       port.onMessage.addListener((m: SessionMessage) => {
         switch (m.type) {
           case "started":
+            doc = { port, doc: m.doc };
+            if (!streamed.has(m.doc)) streamed.set(m.doc, emptyBuffers());
             return finish("started");
           case "mask-failed":
             return finish("mask-failed");
@@ -209,7 +217,9 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
           case "console":
           case "network":
           case "error": {
-            const list = m.type === "console" ? doc.console : m.type === "network" ? doc.network : doc.errors;
+            const own = doc && streamed.get(doc.doc);
+            if (!own) return;
+            const list = m.type === "console" ? own.console : m.type === "network" ? own.network : own.errors;
             (list as unknown[]).push(m.entry);
             if (list.length > MAX) list.shift();
             return;
@@ -219,12 +229,9 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
       port.onDisconnect.addListener(() => {
         void browser.runtime.lastError; // "no receiving end" while a page is loading
         if (!settled) return finish("absent");
-        if (live !== doc) return;
-        // The document went away (navigation, back/forward cache): keep what it streamed.
+        if (!live || live.port !== port) return;
+        // The document went away (navigation, back/forward cache); what it streamed stays.
         live = null;
-        earlier.console.push(...doc.console);
-        earlier.network.push(...doc.network);
-        earlier.errors.push(...doc.errors);
         if (!stopped) void follow();
       });
       port.postMessage({ type: "start", trackSteps: opts.trackSteps, mask: opts.mask } satisfies SessionRequest);
@@ -251,15 +258,35 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   };
 
   // Navigation steps: from the tab itself, so pages that never connect (a browser page, one left
-  // within moments) are still in the timeline. A reload has no new URL but starts loading.
-  let lastNav = { url: "", at: 0 };
-  const onTabUpdated = (id: number, change: { url?: string; status?: string }, current: { url?: string }) => {
+  // within moments) are still in the timeline. Chrome reports a navigation when it commits: a new
+  // URL (also for history.pushState), or "loading" with the same URL for a reload.
+  let lastNav: { step: ReproStep | null; url: string } = { step: null, url: "" };
+  const onTabUpdated = (
+    id: number,
+    change: { url?: string; status?: string },
+    current: { url?: string; pendingUrl?: string },
+  ) => {
     if (id !== tabId || stopped || !opts.trackSteps) return;
+    // A navigation that hasn't committed yet reports its URL when it does.
+    if (!change.url && current.pendingUrl && current.pendingUrl !== current.url) return;
     const url = change.url ?? (change.status === "loading" ? current.url : undefined);
-    const at = Date.now();
-    if (!url || (url === lastNav.url && at - lastNav.at < 1000)) return;
-    lastNav = { url, at };
-    steps.push({ kind: "nav", at, url: opts.mask ? maskText(url) : url });
+    if (!url) return;
+    const step: ReproStep = { kind: "nav", at: Date.now(), url: opts.mask ? maskText(url) : url };
+    // An app rewriting its query or hash in quick succession (history.replaceState while you
+    // type or scroll) makes one step, the latest. Going to another page is always a new step.
+    const last = steps[steps.length - 1];
+    const samePage = (a: string, b: string) => {
+      try {
+        const [x, y] = [new URL(a), new URL(b)];
+        return x.origin === y.origin && x.pathname === y.pathname;
+      } catch {
+        return false;
+      }
+    };
+    if (lastNav.step && last === lastNav.step && step.at - lastNav.step.at < 1000 && samePage(url, lastNav.url)) {
+      steps[steps.length - 1] = step;
+    } else steps.push(step);
+    lastNav = { step, url };
   };
   browser.tabs.onUpdated.addListener(onTabUpdated);
 
@@ -281,17 +308,20 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
 
   return {
     async context() {
-      const current = live ? await readPage(tabId) : null;
+      const connected = live?.doc;
+      const current = connected ? await readPage(tabId) : null;
       const page = current?.page ?? tabPageInfo(await browser.tabs.get(tabId).catch(() => undefined));
-      // A connected page's own buffers include what it streamed, so only add earlier pages'.
-      const own = current ?? { console: live?.console ?? [], network: live?.network ?? [], errors: live?.errors ?? [] };
+      // The connected page's own buffers hold what it streamed (and what came before the
+      // session), so take those and only the other pages' streamed entries.
+      const pages = [...streamed].filter(([doc]) => !(current && doc === connected)).map(([, b]) => b);
+      if (current) pages.push(current);
       return {
         page,
-        console: keepLast([...earlier.console, ...own.console]),
-        network: keepLast([...earlier.network, ...own.network]),
-        errors: keepLast([...earlier.errors, ...own.errors]),
+        console: merge(pages.map((b) => b.console)),
+        network: merge(pages.map((b) => b.network)),
+        errors: merge(pages.map((b) => b.errors)),
         // Steps arrive from the page and from tab updates; order them by time.
-        steps: keepLast([...steps].sort((a, b) => a.at - b.at)),
+        steps: merge([steps]),
       };
     },
     stop() {
