@@ -1,13 +1,16 @@
 import { browser } from "#imports";
 import { emptyContext, type CaptureContext } from "@speqify/core";
-import type {
-  AreaResponse,
-  BackgroundRequest,
-  ContentRequest,
-  ContextResponse,
-  LiveClickMessage,
-  PickResponse,
-  ScreenshotResponse,
+import {
+  MASK_PORT,
+  type AreaResponse,
+  type BackgroundRequest,
+  type ContentRequest,
+  type ContextResponse,
+  type LiveClickMessage,
+  type MaskPortReply,
+  type MaskPortRequest,
+  type PickResponse,
+  type ScreenshotResponse,
 } from "./messaging";
 
 async function activeTab() {
@@ -141,4 +144,77 @@ export async function captureScreenshot(): Promise<string | null> {
     windowId: tab.windowId,
   } satisfies BackgroundRequest)) as ScreenshotResponse;
   return "dataUrl" in res ? res.dataUrl : null;
+}
+
+/** The page can't be masked (a browser page, or one Speqify has no access to). */
+export class MaskUnavailable extends Error {
+  constructor() {
+    super("Speqify can't blur personal data on this page.");
+    this.name = "MaskUnavailable";
+  }
+}
+
+export interface MaskSession {
+  /** Unmask the page. */
+  stop(): void;
+}
+
+/**
+ * Blur personal data on the active tab until `stop()` (or until this panel closes). Resolves
+ * once the tab has painted the mask, so a capture taken afterwards is masked; throws
+ * MaskUnavailable if the tab never confirms. After a navigation the new page is masked again
+ * as soon as its content script is up (its first frames can render before that).
+ */
+export async function startMask(selectors: string[]): Promise<MaskSession> {
+  const tab = await activeTab();
+  if (tab?.id == null) throw new MaskUnavailable();
+  const tabId = tab.id;
+  let stopped = false;
+  let port: ReturnType<typeof browser.tabs.connect> | null = null;
+
+  const connect = () =>
+    new Promise<boolean>((resolve) => {
+      let settled = false;
+      const p = browser.tabs.connect(tabId, { name: MASK_PORT, frameId: 0 });
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (ok) port = p;
+        else p.disconnect();
+        resolve(ok);
+      };
+      const timeout = setTimeout(() => finish(false), 2000);
+      p.onMessage.addListener((m: MaskPortReply) => {
+        if (m?.type === "applied") finish(!stopped);
+      });
+      p.onDisconnect.addListener(() => {
+        void browser.runtime.lastError; // "no receiving end" while a page is loading
+        if (!settled) return finish(false);
+        if (port !== p) return;
+        port = null;
+        if (!stopped) void reconnect(); // the page navigated: mask the new document too
+      });
+      p.postMessage({ type: "apply", selectors } satisfies MaskPortRequest);
+    });
+
+  const reconnect = async () => {
+    const until = Date.now() + 15_000;
+    while (!stopped && Date.now() < until) {
+      if (await connect()) return;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+
+  if (!(await connect())) {
+    await injectContentScripts(tabId);
+    if (!(await connect())) throw new MaskUnavailable();
+  }
+  return {
+    stop() {
+      stopped = true;
+      port?.disconnect();
+      port = null;
+    },
+  };
 }

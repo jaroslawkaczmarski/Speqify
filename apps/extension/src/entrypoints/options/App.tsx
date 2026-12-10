@@ -6,6 +6,7 @@ import { useSettings, type AiConfig, type AiMode, type LocalTier, type RemoteEnd
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
 import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
 import { SHORTCUTS } from "@/lib/shortcuts";
+import { parseMaskSelectors } from "@/lib/mask";
 import { Toggle } from "@/panel/controls";
 
 type Section = "integrations" | "voice" | "templates" | "shortcuts" | "privacy" | "about";
@@ -932,6 +933,38 @@ function TemplatesSection() {
   );
 }
 
+function MaskSettings() {
+  const { capture, setCapture } = useSettings();
+  const lines = capture.maskSelectors.split("\n").filter((l) => l.trim());
+  const invalid = lines.length - parseMaskSelectors(capture.maskSelectors).length;
+  return (
+    <div style={{ marginTop: 24, background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 19px 19px" }}>
+      <Row title="Blur personal data while capturing" desc="Blurs email, phone, password, name, address and card fields, and paints over emails and phone numbers in page text, on the captured tab. Recorded steps hide the same values. Off by default; also switchable in the capture panel.">
+        <Toggle on={capture.mask} onChange={(mask) => setCapture({ mask })} />
+      </Row>
+      <Label>Also blur these elements · one CSS selector per line</Label>
+      <textarea
+        className="sp-textarea"
+        rows={4}
+        value={capture.maskSelectors}
+        onChange={(e) => setCapture({ maskSelectors: e.target.value })}
+        placeholder={".customer-name\n[data-pii]\n#account-panel"}
+        style={{ fontFamily: "var(--sp-mono)", fontSize: 14, lineHeight: 1.6 }}
+      />
+      {invalid > 0 && (
+        <div style={{ fontSize: 13, color: "var(--sp-danger)", marginTop: 7 }}>
+          {invalid === 1 ? "1 line isn't" : `${invalid} lines aren't`} a valid CSS selector and will be ignored.
+        </div>
+      )}
+      <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 12, lineHeight: 1.5 }}>
+        Best-effort, so check the capture before you send it. Not covered: content inside iframes, shadow DOM, canvas and
+        images, other windows in a whole-screen recording, and emails typed into plain text fields. After the page
+        navigates, the new page can show for a moment before it is blurred again.
+      </div>
+    </div>
+  );
+}
+
 function SimpleSection({ id }: { id: Section }) {
   const copy: Record<string, { title: string; sub: string; body: ReactNode }> = {
     shortcuts: {
@@ -955,12 +988,15 @@ function SimpleSection({ id }: { id: Section }) {
       title: "Privacy & data",
       sub: "Speqify is local-first by design.",
       body: (
+        <>
+        <MaskSettings />
         <ul style={{ marginTop: 19, color: "var(--sp-text-2)", fontSize: 16, lineHeight: 1.7, paddingLeft: 22 }}>
           <li>No Speqify account and no Speqify server — there is nothing to sign in to.</li>
           <li>Tracker tokens and AI keys are stored only in your browser's local storage.</li>
           <li>With local models, audio is transcribed on-device and never uploaded.</li>
           <li>With on-device AI, nothing leaves your browser except the issue you create. With a remote AI endpoint, your recorded audio and page context are sent there to transcribe and draft.</li>
         </ul>
+        </>
       ),
     },
     about: {
@@ -969,7 +1005,7 @@ function SimpleSection({ id }: { id: Section }) {
       body: (
         <div style={{ marginTop: 19, color: "var(--sp-text-2)", fontSize: 16, lineHeight: 1.7 }}>
           A cross-browser sidebar that turns a voice note + page context into a structured issue in Jira, GitHub,
-          Linear, or GitLab. Version 0.0.0.
+          Linear, or GitLab. Version {browser.runtime.getManifest().version}.
         </div>
       ),
     },

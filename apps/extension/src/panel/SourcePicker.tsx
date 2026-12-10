@@ -321,6 +321,26 @@ export function SourcePicker({
               </select>
             </div>
           )}
+          <label style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
+            <Icons.Lock size={17} style={{ color: capture.mask ? "var(--sp-indigo-600)" : "var(--sp-text-3)" }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>Blur personal data</div>
+              <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                Best-effort: blurs emails, phone numbers and personal form fields on this page while capturing.{" "}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onSettings("privacy");
+                  }}
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--sp-indigo-600)", fontWeight: 600, textDecoration: "underline", font: "inherit" }}
+                >
+                  More
+                </button>
+              </div>
+            </div>
+            <Toggle on={capture.mask} onChange={(mask) => setCapture({ mask })} />
+          </label>
         </div>
 
         {isRec && (

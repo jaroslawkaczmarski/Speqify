@@ -10,7 +10,8 @@ import {
   type Ticket,
 } from "@speqify/core";
 import { trackerDisplay, useSettings } from "@/store";
-import { captureScreenshot, endCapture, getContext, onLiveClick, pickArea, pickElement, startCapture } from "@/capture-client";
+import { captureScreenshot, endCapture, getContext, onLiveClick, pickArea, pickElement, startCapture, startMask, type MaskSession } from "@/capture-client";
+import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
 import { probeNano } from "@/ai/chrome-ai";
 import { startRecording, recordVoiceNote, CaptureCancelled, type ActiveRecorder, type CropRegion, type VoiceNote as VoiceNoteHandle } from "@/panel/recorder";
@@ -108,6 +109,7 @@ export function App() {
   const pickedElementRef = useRef<ElementInfo | null>(null);
   const voiceNoteRef = useRef<VoiceNoteHandle | null>(null);
   const recordedAudioRef = useRef(false);
+  const maskRef = useRef<MaskSession | null>(null);
 
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
@@ -128,7 +130,26 @@ export function App() {
     return () => clearInterval(id);
   }, [state]);
 
+  /** Blur personal data on the page when the user asked for it. False (with the error shown)
+   *  when the page can't be masked: never capture it unmasked behind the user's back. */
+  const startMasking = async (): Promise<boolean> => {
+    if (!capture.mask) return true;
+    try {
+      maskRef.current = await startMask(parseMaskSelectors(capture.maskSelectors));
+      return true;
+    } catch {
+      setError("Speqify can't blur personal data on this page. Turn off \u201cBlur personal data\u201d to capture it anyway.");
+      return false;
+    }
+  };
+
+  const stopMasking = () => {
+    maskRef.current?.stop();
+    maskRef.current = null;
+  };
+
   const stopMedia = () => {
+    stopMasking();
     recorderRef.current?.cancel();
     recorderRef.current = null;
     voiceNoteRef.current?.cancel();
@@ -179,6 +200,7 @@ export function App() {
     if (!rec) return;
     flowCancelled.current = false;
     const blob = await rec.stop();
+    stopMasking();
     setAnalyser(null);
     setDisplayStream(null);
     setRecording(blob);
@@ -208,7 +230,12 @@ export function App() {
     recordedAudioRef.current = false;
     try {
       await startCapture(false); // refresh console/network buffers; no steps for a still
+      if (!(await startMasking())) {
+        void endCapture();
+        return;
+      }
       const shot = await captureScreenshot();
+      stopMasking();
       const cropped = shot && crop ? await cropDataUrl(shot, crop) : shot;
       shotRef.current = cropped;
       const ctx: CaptureContext = {
@@ -233,6 +260,7 @@ export function App() {
       setDraft(stubDraft(ctx));
       setState("review");
     } catch (e) {
+      stopMasking();
       setError(e instanceof Error ? e.message : String(e));
       setDraft(stubDraft());
       setState("review");
@@ -263,6 +291,13 @@ export function App() {
   /** Acquire the screen + start recording. Must run inside a fresh user gesture. */
   const beginRecording = async (crop: CropRegion | null) => {
     setError(null);
+    // Mask before the share prompt so the first recorded frame is already masked. This is a
+    // short round trip, well inside the user-gesture window getDisplayMedia needs.
+    if (!(await startMasking())) {
+      setArmedCrop(null);
+      setState("idle");
+      return;
+    }
     try {
       const rec = await startRecording({
         mic: capture.mic,
@@ -286,6 +321,7 @@ export function App() {
       // No still for recordings — the video is the evidence (and a screenshot would
       // just duplicate the first frame).
     } catch (e) {
+      stopMasking();
       void endCapture();
       if (!(e instanceof CaptureCancelled)) setError(e instanceof Error ? e.message : String(e));
       setState("idle");

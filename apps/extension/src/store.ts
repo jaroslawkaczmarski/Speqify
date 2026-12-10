@@ -68,6 +68,10 @@ export interface CaptureDefaults {
   cursor: boolean;
   repro: boolean;
   quality: "720" | "1080" | "1440";
+  /** Blur personal data on the page while capturing (best-effort; see lib/mask.ts). */
+  mask: boolean;
+  /** Extra CSS selectors to blur while masking, one per line. */
+  maskSelectors: string;
 }
 
 /** Per-type description skeletons the model fills from the spoken note. */
@@ -169,7 +173,7 @@ export const useSettings = create<SettingsState>()(
       onboarded: false,
       tracker: null,
       ai: defaultAiConfig(),
-      capture: { mode: "recording", source: "area", mic: true, cursor: true, repro: true, quality: "1080" },
+      capture: { mode: "recording", source: "area", mic: true, cursor: true, repro: true, quality: "1080", mask: false, maskSelectors: "" },
       templates: defaultTemplates(),
       setOnboarded: (onboarded) => set({ onboarded }),
       setTracker: (tracker) => set({ tracker }),
