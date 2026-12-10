@@ -66,6 +66,7 @@ export const Icons = {
   X: (p: IconProps) => <Icon {...p} d="M6 6l12 12M6 18L18 6" />,
   ChevronR: (p: IconProps) => <Icon {...p} d="M9 6l6 6-6 6" />,
   Arrow: (p: IconProps) => <Icon {...p} d="M5 12h14M13 6l6 6-6 6" />,
+  Download: (p: IconProps) => <Icon {...p} d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   Cog: (p: IconProps) => (
     <Icon
       {...p}

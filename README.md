@@ -91,7 +91,15 @@ pnpm -r typecheck     # typecheck all · pnpm lint (oxlint) · pnpm --filter @sp
 
 > In the container, run `corepack enable pnpm` first if `pnpm` isn't on PATH.
 
-## Loading the extension
+## Installing a release
+
+Each version tag publishes ready-to-load packages on the
+[latest release](https://github.com/jaroslawkaczmarski/Speqify/releases/latest):
+`speqify-chrome.zip` (Chrome, Edge, Brave, Arc), `speqify-firefox.zip` and `speqify-opera.zip`.
+Unzip and load it unpacked (Firefox: load the zip as a temporary add-on). Step-by-step
+instructions: <https://speqify.app/#install>.
+
+## Loading your own build
 
 `chrome://extensions` → enable **Developer mode** → **Load unpacked** →
 `apps/extension/.output/chrome-mv3`. (`pnpm ext:dev` does this for you in a dev profile.)

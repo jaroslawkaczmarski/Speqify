@@ -1,6 +1,6 @@
 {
   "name": "speqify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn a note — typed or spoken — into a structured issue and ship it to GitHub, Jira, Linear, or GitLab, from a browser extension.",
   "license": "MIT",
   "author": "Jarosław Kaczmarski",
@@ -45,7 +45,8 @@
     ],
     "overrides": {
       "uuid": "^11.1.1",
-      "tmp": "^0.2.6"
+      "tmp": "^0.2.6",
+      "zod": "^4.6.7"
     }
   }
 }

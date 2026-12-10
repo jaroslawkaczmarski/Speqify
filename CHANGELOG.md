@@ -6,7 +6,12 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-10
+
 ### Cross-browser & distribution
+- **Install without building:** pushing a version tag publishes `speqify-chrome.zip`
+  (Chrome, Edge, Brave, Arc), `speqify-firefox.zip`, `speqify-opera.zip` and the AMO source
+  bundle to a GitHub Release.
 - **Firefox build (MV3):** dedicated `build:firefox`/`zip:firefox` — drops the Chromium-only
   `sidePanel` permission, adds `browser_specific_settings.gecko` (id + `strict_min_version`
   128.0), and opens the panel via Firefox's `sidebar_action` (Alt+S = `_execute_sidebar_action`).
@@ -22,8 +27,13 @@ All notable changes to Speqify are documented here. The format is based on
 
 ### Landing
 - Marketing site is now **responsive** (mobile / tablet / desktop).
+- New **Install** section with per-browser steps and download links; every "Install" button
+  now leads there instead of the repository.
+- Removed claims the product doesn't back up: custom vocabulary, an AI-filled priority, Jira
+  Data Center support and real-time transcription.
 
 ### Fixes & cleanup
+- Upgraded `zod` (bundled in the extension) to 4.6.7 for a memory-exhaustion advisory.
 - The advertised **Alt+Shift+S "Stop & attach"** shortcut now works (it was listed in
   Settings but had no handler).
 - Removed dead code found in review: `TRACKER_LABELS`, the `IconName` type, the
