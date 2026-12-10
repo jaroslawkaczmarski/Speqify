@@ -124,11 +124,11 @@ single purpose, and isn't used for creditworthiness or lending.
 **Firefox (AMO).** New add-ons must declare data collection in the manifest
 (`browser_specific_settings.gecko.data_collection_permissions`, required since
 3 November 2025). The Firefox build declares
-`"required": ["browsingActivity", "websiteActivity", "websiteContent"]` and needs Firefox 140 or
-later, where Firefox shows this consent at install. Open question for the owner: whether to add
-`authenticationInfo` for the tracker token, which Firefox would then also list at install.
-The listing must say what is transmitted and to whom; the description above and the privacy
-policy do.
+`"required": ["authenticationInfo", "browsingActivity", "websiteActivity", "websiteContent"]`
+and needs Firefox 140 or later, where Firefox shows this consent at install.
+`authenticationInfo` covers the tracker and AI tokens, as in the Chrome disclosure above. The
+listing must say what is transmitted and to whom; the description above and the privacy policy
+do.
 
 **Edge.** Answer "Yes" to whether the extension accesses, collects or transmits personal
 information, give the privacy policy URL, answer "No" to remote code, and paste the permission
