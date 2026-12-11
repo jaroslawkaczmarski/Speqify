@@ -10,7 +10,7 @@
     <link rel="canonical" href="https://speqify.app/" />
     <meta
       name="description"
-      content="Record a web page while you describe the problem, and let Speqify create a structured Jira, GitHub, Linear, or GitLab ticket with on-device AI. Free and open source."
+      content="Record a web page while you describe the problem; Speqify writes a structured Jira, GitHub, Linear or GitLab ticket with on-device AI. Free and open source."
     />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Speqify" />
@@ -30,12 +30,22 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "@id": "https://speqify.app/#organization",
+            "name": "Speqify",
+            "url": "https://speqify.app/",
+            "logo": "https://speqify.app/apple-touch-icon.png"
+          },
+          {
             "@type": "WebSite",
             "@id": "https://speqify.app/#website",
             "name": "Speqify",
             "url": "https://speqify.app/",
             "description": "A local-first browser sidebar that captures web context and turns voice or typed notes into structured tracker tickets.",
-            "inLanguage": "en"
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://speqify.app/#organization"
+            }
           },
           {
             "@type": "SoftwareSourceCode",
