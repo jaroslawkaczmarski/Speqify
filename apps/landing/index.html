@@ -30,12 +30,23 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "@id": "https://speqify.app/#organization",
+            "name": "Speqify",
+            "url": "https://speqify.app/",
+            "logo": "https://speqify.app/favicon.svg",
+            "sameAs": ["https://github.com/jaroslawkaczmarski/Speqify"]
+          },
+          {
             "@type": "WebSite",
             "@id": "https://speqify.app/#website",
             "name": "Speqify",
             "url": "https://speqify.app/",
             "description": "A local-first browser sidebar that captures web context and turns voice or typed notes into structured tracker tickets.",
-            "inLanguage": "en"
+            "inLanguage": "en",
+            "publisher": {
+              "@id": "https://speqify.app/#organization"
+            }
           },
           {
             "@type": "SoftwareSourceCode",
