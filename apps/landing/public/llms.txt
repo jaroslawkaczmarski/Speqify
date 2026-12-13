@@ -1,0 +1,53 @@
+# Speqify
+
+> Speqify is a free, open-source (MIT) browser extension: a cross-browser side panel that records the page while you talk it through, then turns it into a structured issue in Jira, GitHub, Linear, or GitLab, with the console errors, failed requests, and steps you took attached. No sign-up, no servers, no telemetry; the AI runs on-device by default.
+
+Speqify is a developer tool for turning a bug you see on a web page into an issue in your tracker. It works on any page you can open, including localhost, staging environments, and intranet apps behind SSO.
+
+## Key features
+
+- Capture the whole tab, a region you drag, or a single element, as a recording or a screenshot; the URL, viewport, and DOM path are attached.
+- Voice notes are transcribed on-device with Whisper, or with your own endpoint, in dozens of languages.
+- AI drafts the title, description, type, and labels; everything stays editable before you send it.
+- Page context goes into the issue: console errors, failed requests, and the steps you took (clicks, typing, page changes).
+- Optional "Blur personal data" blurs form fields, email addresses, and phone numbers on the page while you capture and hides them in the recorded steps. It is best-effort: iframes, canvas, and images are not covered.
+- Copy the issue and its page context as a ready-made prompt for a coding agent.
+- Auto-translate: record in Polish, French, or German, and Speqify ships the final ticket in your working language.
+- Keyboard shortcut: Alt+S (Option+S on a Mac) opens Speqify on any page.
+
+## Supported trackers
+
+- Jira (Jira Cloud)
+- GitHub Issues (public and private repositories)
+- Linear (workspace API)
+- GitLab Issues (gitlab.com and self-hosted)
+
+## Privacy and AI
+
+- No Speqify backend, no accounts, no analytics or telemetry. Settings, tracker tokens, and AI keys are stored only in your browser.
+- Data leaves the browser only when you act, and only to services you configure: your issue tracker, and optionally an AI endpoint you choose.
+- By default, transcription and drafting run on your device (Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where available). Alternatively, use any OpenAI-compatible endpoint you set up, such as OpenAI, OpenRouter, or your own Ollama.
+- Price: $0. There are no paid tiers.
+
+## Install
+
+- [Speqify in the Chrome Web Store](https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop): for Chrome, Edge, Brave, and Arc; the store keeps it up to date
+- [Latest release on GitHub](https://github.com/jaroslawkaczmarski/Speqify/releases/latest): packages for Chrome, Firefox 140+ (temporary add-on until the addons.mozilla.org listing), and Opera (experimental), loaded by hand
+- [Install instructions](https://speqify.app/#install): steps for each browser
+
+Safari is planned. Firefox and Edge store listings are on their way.
+
+## Pages
+
+- [Home](https://speqify.app/): product overview, features, integrations, install, and FAQ
+- [Speqify, Jam and BugShot compared](https://speqify.app/vs-jam-bugshot): where recordings go, voice narration, AI, price, trackers, and browsers, side by side
+
+## Source code
+
+- [GitHub repository](https://github.com/jaroslawkaczmarski/Speqify): source code of the extension, shared core, and UI under the MIT license, with a README on building from source
+- [Issues](https://github.com/jaroslawkaczmarski/Speqify/issues): questions, requests, and bug reports
+
+## Legal
+
+- [Privacy Policy](https://speqify.app/privacy): what Speqify stores, what it reads on pages, and the only data that leaves your browser
+- [MIT License](https://github.com/jaroslawkaczmarski/Speqify/blob/main/LICENSE)
