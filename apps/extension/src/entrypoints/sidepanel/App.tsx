@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { browser } from "#imports";
 import {
+  attachesRecording,
+  attachesScreenshot,
   emptyTicket,
   submitTicket,
-  VIDEO_UPLOAD,
   type CaptureContext,
   type ElementInfo,
   type SubmitResult,
@@ -22,6 +23,7 @@ import {
 } from "@/capture-client";
 import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
+import { trackerLabels } from "@/lib/tracker-labels";
 import { probeNano } from "@/ai/chrome-ai";
 import {
   startRecording,
@@ -125,6 +127,8 @@ export function App() {
   const [context, setContext] = useState<CaptureContext>();
   const [draft, setDraft] = useState<Ticket>(emptyTicket());
   const [result, setResult] = useState<SubmitResult | null>(null);
+  /** Whether an attachment failure left the capture in Drafts. */
+  const [keptAsDraft, setKeptAsDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [displayStream, setDisplayStream] = useState<MediaStream | null>(null);
@@ -164,6 +168,22 @@ export function App() {
   // (nanoUsable() is a cached, non-reactive flag otherwise).
   const [, bumpNano] = useState(0);
   useEffect(() => void probeNano().then(() => bumpNano((n) => n + 1)), []);
+
+  // Each screen replaces the one whose button was just pressed, which drops keyboard focus to
+  // the page: move it to the new screen's heading, so keyboard and screen-reader users land on
+  // it. The first screen keeps the browser's own focus.
+  const shownScreen = useRef<string | null>(null);
+  useEffect(() => {
+    const screen = `${view}:${state}`;
+    if (shownScreen.current !== null && shownScreen.current !== screen) {
+      const heading = document.querySelector<HTMLElement>("main h1");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+    }
+    shownScreen.current = screen;
+  }, [view, state]);
 
   // recording timer
   useEffect(() => {
@@ -225,16 +245,18 @@ export function App() {
   const draftFromAudio = async (blob: Blob | null, ctx: CaptureContext) => {
     setPhase("transcribe");
     setState("transcribing");
+    // Read the tracker's labels while transcribing, so the draft picks from them.
+    const labels = ai.autoLabels && tracker ? trackerLabels(tracker) : Promise.resolve(undefined);
     try {
-      const transcript = await transcribeAudio(ai, blob);
-      transcriptRef.current = transcript;
+      const note = await transcribeAudio(ai, blob);
+      transcriptRef.current = note.text;
       if (flowCancelled.current) return;
       setPhase("draft");
-      const hasSpeech = transcript.trim().length > 0;
+      const hasSpeech = note.text.trim().length > 0;
       const d =
         draftReady(ai) && hasSpeech
-          ? await draftTicket(ai, transcript, ctx, templates)
-          : stubDraft(ctx, transcript);
+          ? await draftTicket(ai, note, ctx, templates, await labels)
+          : stubDraft(ctx, note.text);
       if (flowCancelled.current) return;
       setDraft(d);
       setState("review");
@@ -447,16 +469,34 @@ export function App() {
       // Honor the Review include toggles — drop unchecked groups from the issue body.
       const ctx = applyInclude(context, include);
       // Attach the recording only when kept (checkbox) and the tracker can host it.
-      const video = includeVideo && VIDEO_UPLOAD[tracker.kind] ? videoBlobRef.current : null;
+      const video = includeVideo && attachesRecording(tracker) ? videoBlobRef.current : null;
       const res = await submitTicket(tracker, { ticket: draft, context: ctx, video });
       if (sendCancelled.current) return;
-      // If an attachment failed, KEEP the draft — it holds the only copy of the recording.
+      // If an attachment failed, keep the capture as a draft: it holds the only copy of the
+      // recording. A fresh capture is saved now; a resumed draft simply isn't deleted.
       const keepDraft = Boolean(res.attachmentWarnings?.length && video);
-      if (draftIdRef.current && !keepDraft) {
+      let kept = false;
+      if (keepDraft) {
+        const id = draftIdRef.current ?? newDraftId();
+        draftIdRef.current = id;
+        kept = await saveDraft({
+          id,
+          createdAt: Date.now(),
+          title: draft.title.trim() || "Untitled capture",
+          ticket: draft,
+          context,
+          transcript: transcriptRef.current,
+          video: videoBlobRef.current,
+        }).then(
+          () => true,
+          () => false,
+        );
+      } else if (draftIdRef.current) {
         await deleteDraft(draftIdRef.current).catch(() => {});
         draftIdRef.current = null;
       }
       refreshDrafts();
+      setKeptAsDraft(kept);
       setResult(res);
       setState("success");
     } catch (e) {
@@ -591,7 +631,9 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        shortcutsRef.current.esc?.();
+        // While a modal dialog (a preview) is open, Escape closes it, not the capture behind it.
+        if (!e.defaultPrevented && !document.querySelector("dialog:modal"))
+          shortcutsRef.current.esc?.();
       } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && shortcutsRef.current.submit) {
         e.preventDefault();
         shortcutsRef.current.submit();
@@ -699,7 +741,8 @@ export function App() {
                 destination={dest}
                 onSettings={openSettings}
                 recordingUrl={videoUrl}
-                videoSupported={dest ? VIDEO_UPLOAD[dest.kind] : false}
+                videoSupported={tracker ? attachesRecording(tracker) : false}
+                screenshotSupported={tracker ? attachesScreenshot(tracker) : false}
                 includeVideo={includeVideo}
                 onIncludeVideo={setIncludeVideo}
                 context={context}
@@ -728,6 +771,8 @@ export function App() {
               url={result.url}
               title={draft.title}
               warnings={result.attachmentWarnings}
+              keptAsDraft={keptAsDraft}
+              notes={result.labelWarnings}
               onNew={resetFlow}
             />
           )}

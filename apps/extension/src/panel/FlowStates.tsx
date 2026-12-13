@@ -78,9 +78,9 @@ export function Transcribing({
             </svg>
             <Icons.Sparkles size={24} style={{ color: "var(--sp-indigo-600)" }} />
           </div>
-          <div style={{ fontSize: 18, fontWeight: 600 }}>
+          <h1 aria-live="polite" style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>
             {steps[idx]?.label ?? "Speqifying your note…"}
-          </div>
+          </h1>
           <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>
             Local models can take a little longer on the first run.
           </div>
@@ -223,7 +223,10 @@ export function VoiceNote({
             animation: "sp-pulse 1.2s infinite",
           }}
         />
-        <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: "0.04em" }}>REC</span>
+        <h1 className="sp-sr-only">Recording a voice note</h1>
+        <span aria-hidden="true" style={{ fontSize: 14, fontWeight: 600, letterSpacing: "0.04em" }}>
+          REC
+        </span>
         <span
           style={{ fontFamily: "var(--sp-mono)", fontSize: 17, fontWeight: 600, marginLeft: 5 }}
         >
@@ -362,7 +365,9 @@ export function Sending({
           </div>
         </div>
         <div style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 18, fontWeight: 600 }}>Creating issue in {name}…</div>
+          <h1 aria-live="polite" style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>
+            Creating issue in {name}…
+          </h1>
           <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>{sub}</div>
         </div>
       </div>
@@ -393,6 +398,8 @@ export function Success({
   url,
   title,
   warnings,
+  keptAsDraft,
+  notes,
   onNew,
 }: {
   kind: TrackerKind;
@@ -401,7 +408,12 @@ export function Success({
   issueKey: string;
   url: string;
   title: string;
+  /** What couldn't be attached. */
   warnings?: string[];
+  /** Whether the capture was saved to Drafts because of those warnings. */
+  keptAsDraft?: boolean;
+  /** Other things the tracker couldn't set (labels): the issue itself is complete. */
+  notes?: string[];
   onNew: () => void;
 }) {
   const L = LOGO[kind];
@@ -434,7 +446,9 @@ export function Success({
           <Icons.Check size={34} stroke={2.4} />
         </div>
         <div>
-          <div style={{ fontSize: 19, fontWeight: 600 }}>Issue created</div>
+          <h1 aria-live="polite" style={{ margin: 0, fontSize: 19, fontWeight: 600 }}>
+            Issue created
+          </h1>
           <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>
             Sent to {name} · {sub}
           </div>
@@ -452,7 +466,24 @@ export function Success({
               lineHeight: 1.5,
             }}
           >
-            {warnings.join(" ")} The capture was kept in your drafts.
+            {warnings.join(" ")}
+            {keptAsDraft ? " The capture was kept in your drafts." : ""}
+          </div>
+        )}
+        {notes && notes.length > 0 && (
+          <div
+            style={{
+              width: "100%",
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "var(--sp-surface-2)",
+              border: "1px solid var(--sp-border)",
+              color: "var(--sp-text-2)",
+              fontSize: 13,
+              lineHeight: 1.5,
+            }}
+          >
+            {notes.join(" ")}
           </div>
         )}
 

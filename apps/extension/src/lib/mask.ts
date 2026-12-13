@@ -1,8 +1,10 @@
 /**
  * Best-effort masking of personal data on the captured page, while a capture runs.
  *
- * - Personal form fields (email, phone, password, name/address/card autocomplete) and any
- *   user-listed selectors are blurred with CSS.
+ * - Personal form fields (email, phone, password, name, address, card: by type, autocomplete,
+ *   or a name/id/placeholder that says so) and any user-listed selectors are blurred with CSS.
+ *   Fields recognisable only by their <label> text get a `data-speqify-mask` attribute while
+ *   masking is on, which the same rule blurs; it's removed when masking ends.
  * - Emails and phone numbers in page text are painted over with the CSS Custom Highlight API,
  *   which leaves the page's DOM untouched. Browsers without it still get the field blur.
  *
@@ -12,28 +14,101 @@
 
 const HIGHLIGHT_NAME = "speqify-mask";
 const STYLE_ID = "speqify-mask-style";
+/** Marks a field whose label says it holds personal data (see `labelledPersonal`). */
+const MASK_ATTR = "data-speqify-mask";
 
-/** Form fields that hold personal data. */
+// `autocomplete` values for personal data.
+const AUTOCOMPLETE_TOKENS = ["name", "email", "tel", "address", "postal", "cc-", "bday", "password", "one-time-code"];
+// Personal-data words in a field's `name`/`id`. Specific on purpose: a bare "name" would blur
+// usernames, company and project names, and short tokens like "dob", "nip" or "lname" sit
+// inside common words ("adobe", "snippet", "modelName").
+const FIELD_NAME_TOKENS = [
+  "fullname", "full_name", "full-name",
+  "firstname", "first_name", "first-name",
+  "lastname", "last_name", "last-name",
+  "middlename", "middle_name", "middle-name",
+  "givenname", "given_name", "given-name",
+  "familyname", "family_name", "family-name",
+  "surname", "nazwisko", "imie",
+  "email", "e-mail", "phone_", "phone-", "_phone", "-phone", "phonenumber", "telephone", "mobile", "telefon",
+  "address", "adres", "street", "ulica", "postcode", "postal", "zipcode", "zip_code", "zip-code",
+  "birth", "bday", "passport", "pesel", "iban",
+  "cardnumber", "card_number", "card-number", "cvv", "cvc", "password",
+];
+// Whole `name`/`id` values that are personal data on their own.
+const FIELD_NAME_EXACT = ["name", "first", "last", "fname", "lname", "ssn", "dob", "tel", "zip", "nip"];
+// A bare "phone" would also match "microphone" and "headphones", so phone fields are matched by
+// a leading "phone" (any case) or a camelCase "…Phone" ending (case-sensitive: not "microphone").
+const PHONE_FIELD = ['[name^="phone" i]', '[id^="phone" i]', '[name$="Phone"]', '[id$="Phone"]'];
+// Words in a field's placeholder or accessible label, e.g. placeholder="Full name".
+const FIELD_LABEL_TOKENS = [
+  "full name", "first name", "last name", "surname", "your name",
+  "imię", "nazwisko", "e-mail", "email", "phone number", "telephone", "mobile number", "your phone", "telefon",
+  "address", "adres", "date of birth", "data urodzenia",
+];
+
+/** Form fields that hold personal data: by type, `autocomplete`, or a `name`/`id`/placeholder/
+ *  `aria-label` that says so. Fields known only by their <label> text are `labelledPersonal`.
+ *  The blur and the recorded steps use both, so they always agree. */
 export const SENSITIVE_FIELDS = [
   'input[type="email" i]',
   'input[type="tel" i]',
   'input[type="password" i]',
   ":is(input, textarea, select):is(" +
     [
-      "name",
-      "email",
-      "tel",
-      "address",
-      "postal",
-      "cc-",
-      "bday",
-      "password",
-      "one-time-code",
-    ]
-      .map((t) => `[autocomplete*="${t}" i]`)
-      .join(", ") +
-    ")",
+      ...AUTOCOMPLETE_TOKENS.map((t) => `[autocomplete*="${t}" i]`),
+      ...FIELD_NAME_TOKENS.flatMap((t) => [`[name*="${t}" i]`, `[id*="${t}" i]`]),
+      ...FIELD_NAME_EXACT.flatMap((t) => [`[name="${t}" i]`, `[id="${t}" i]`]),
+      ...PHONE_FIELD,
+      ...FIELD_LABEL_TOKENS.flatMap((t) => [`[placeholder*="${t}" i]`, `[aria-label*="${t}" i]`]),
+      '[placeholder^="phone" i]',
+      '[aria-label^="phone" i]',
+    ].join(", ") +
+    '):not([type="submit" i], [type="button" i], [type="reset" i], [type="image" i], [type="hidden" i])',
 ].join(", ");
+
+// Personal-data words in a field's <label> (or aria-labelledby) text, as whole words in any
+// script: "Microphone" isn't a phone and "Company name" isn't a name. A bare "Name" counts only
+// as the whole label.
+const LABEL_WORDS = new RegExp(
+  "(?<![\\p{L}\\p{N}])(?:" +
+    [
+      "full name", "first name", "last name", "given name", "family name", "middle name", "your name",
+      "surname", "e-?mail", "phone", "telephone", "mobile", "address", "street", "post ?code",
+      "postal code", "zip(?: code)?", "date of birth", "birthday", "passport", "iban", "card number",
+      "cvv", "cvc", "ssn", "imię", "nazwisko", "telefon", "adres", "ulica", "kod pocztowy",
+      "data urodzenia", "pesel",
+    ].join("|") +
+    ")(?![\\p{L}\\p{N}])",
+  "iu",
+);
+const NAME_LABEL = /^\s*name\s*[:*]?\s*$/i;
+const NON_TEXT_INPUTS = new Set(["submit", "button", "reset", "image", "hidden", "checkbox", "radio", "range", "color", "file"]);
+
+/** A label's own text, without the text of a field inside it (a <select>'s options). */
+function ownText(label: Element): string {
+  let text = "";
+  const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest("select, textarea, datalist")) text += node.nodeValue ?? "";
+  }
+  return text;
+}
+
+/** True for a text field whose <label> or aria-labelledby text says it holds personal data. */
+export function labelledPersonal(el: Element): boolean {
+  // Element names, not instanceof: content scripts see page elements through wrappers.
+  const tag = el.localName;
+  if (tag !== "input" && tag !== "textarea" && tag !== "select") return false;
+  const field = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  if (tag === "input" && NON_TEXT_INPUTS.has((field as HTMLInputElement).type)) return false;
+  const texts = [...(field.labels ?? [])].map(ownText);
+  for (const id of el.getAttribute("aria-labelledby")?.split(/\s+/) ?? []) {
+    const ref = id && document.getElementById(id);
+    if (ref) texts.push(ownText(ref));
+  }
+  return texts.some((t) => NAME_LABEL.test(t) || LABEL_WORDS.test(t));
+}
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 // Candidate phone numbers; `isPhone` then requires 9–15 digits and either a leading "+" or at
@@ -147,10 +222,21 @@ export function createMasker(): Masker {
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
   let selectors: string[] = [];
 
+  const marked = new Set<Element>();
+  // Mark fields the CSS selector can't recognise because only their label says what they hold.
+  const markLabelled = () => {
+    for (const el of document.querySelectorAll("input, textarea, select")) {
+      if (!marked.has(el) && labelledPersonal(el)) {
+        el.setAttribute(MASK_ATTR, "");
+        marked.add(el);
+      }
+    }
+  };
   const rescan = () => {
     scanTimer = null;
-    if (!applied || !supportsHighlights() || !document.body) return;
-    CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...piiRanges(document.body)));
+    if (!applied || !document.body) return;
+    markLabelled();
+    if (supportsHighlights()) CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...piiRanges(document.body)));
   };
   // Throttle (not debounce): pages that mutate constantly would otherwise never rescan.
   const scheduleRescan = () => {
@@ -168,6 +254,8 @@ export function createMasker(): Masker {
     if (sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
     sheet = null;
     selectors = [];
+    for (const el of marked) el.removeAttribute(MASK_ATTR);
+    marked.clear();
     if (supportsHighlights()) CSS.highlights.delete(HIGHLIGHT_NAME);
   };
 
@@ -180,7 +268,7 @@ export function createMasker(): Masker {
       // Built-in rules first, so a user selector can never affect them.
       const rules = [
         `::highlight(${HIGHLIGHT_NAME}) { color: transparent; background-color: #a8a29e; }`,
-        `${SENSITIVE_FIELDS} { filter: blur(6px) !important; }`,
+        `${SENSITIVE_FIELDS}, [${MASK_ATTR}] { filter: blur(6px) !important; }`,
         ...selectors.map((s) => `${s} { filter: blur(8px) !important; }`),
       ];
       const css = rules.join("\n");
@@ -220,7 +308,7 @@ export function createMasker(): Masker {
     },
     clear,
     isSensitiveField(el) {
-      if (el.matches(SENSITIVE_FIELDS)) return true;
+      if (el.matches(SENSITIVE_FIELDS) || labelledPersonal(el)) return true;
       return selectors.some((s) => {
         try {
           return el.closest(s) !== null;

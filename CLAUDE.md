@@ -30,7 +30,7 @@ Vite (landing) · Zustand · Tailwind v4 · Vitest.
 |---|---|---|
 | `apps/extension` | The MV3 extension — background, side panel, options, content scripts | WXT + React |
 | `apps/landing` | Marketing site | Vite + React |
-| `packages/core` | Domain logic: `Ticket`/Zod schema, capture context types (incl. `ReproStep`), AI text helpers (`buildContextDigest`, `extractJson`, `describeStep` — NOT a model client), tracker adapters (github/jira/linear/gitlab) with screenshot embedding + `SCREENSHOT_EMBED`. Only dep is `zod`. Has the Vitest tests. | plain TS |
+| `packages/core` | Domain logic: `Ticket`/Zod schema, capture context types (incl. `ReproStep`), AI text helpers (`buildContextDigest`, `extractJson`, `describeStep` — NOT a model client), tracker adapters (github/jira/linear/gitlab) with screenshot/recording attachments (`attachesScreenshot`/`attachesRecording`; GitHub commits them to a `speqify-attachments` branch, opt-in per connection), and each tracker's label list (`listLabels`; `pickLabels` keeps a draft to labels the tracker has). Only dep is `zod`. Has the Vitest tests. | plain TS |
 | `packages/ui` | Shared icons + Tailwind design tokens (`tokens.css`) | React |
 
 Dependency flow: `extension → core + ui`, `landing → ui`, `core` is standalone.
@@ -96,10 +96,25 @@ via `podman compose run --rm check`; enable once per clone: `git config core.hoo
 run by hand: `.githooks/pre-push`). Do not run checks after every change or add a test for every
 small addition; run them when shipping (`/ship`), or one focused test when diagnosing a bug.
 Before a release, also run by hand: `podman compose run --rm audit`, the browser tests
-(`podman compose run --rm e2e`, plus `E2E_WHISPER=1` when transcription changed), and a
+(`podman compose run --rm e2e`, plus `E2E_WHISPER=1` when transcription changed and
+`E2E_DRAFT=1 E2E_DRAFT_TIERS=light,medium` when the drafting prompt or model changed), and a
 smoke test of the built extension in the host browser (real share dialog, microphone, WebGPU,
-tracker). The browser tests live in `apps/extension/e2e/` (Playwright, in the
-`mcr.microsoft.com/playwright` image whose tag must equal `@playwright/test`'s version). In the
+tracker). For Firefox, build with `pnpm ext:build:firefox` in the container, then run
+`node apps/extension/scripts/firefox-check.mjs` on the host: a dependency-free WebDriver BiDi
+check of blur, screenshot upload, labels, on-device models with their timings, and the
+persistent-storage prompt (it downloads ~0.7 GB of models; `--phases shot` skips them). It
+can't drive Firefox's screen-share picker or microphone prompt, so check those by hand.
+The browser tests live in `apps/extension/e2e/` (Playwright, in the
+`mcr.microsoft.com/playwright` image whose tag must equal `@playwright/test`'s version).
+`a11y.spec.ts` runs axe-core over the first-run guide, each step of a capture (options, voice
+note, recording, transcribing, review with its preview, sending, done), the drafts list and
+every Settings section; the area/element confirmation isn't covered, and keyboard order and
+screen-reader announcements still need a pass by hand. `draft-quality.spec.ts` runs the local
+drafting model in Node on sample notes, with the brief prompt Speqify gives it, and saves each
+draft with its language, type and kept facts to `.output/draft-quality/`; it fails only on a
+fallback draft or an answer over the token budget, so compare the rest with the previous run.
+The 0.6B model misses some translations and labels nearly everything a bug; 1.7B gets types
+right more often but still calls improvements bugs. In the
 container, tab capture records Chromium's fake video source, so check masking on screenshot
 pixels, not on recorded frames.
 
@@ -130,7 +145,9 @@ pixels, not on recorded frames.
   (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for
   local drafting with a JSON `responseConstraint`), `remote.ts` (OpenAI-compatible chat +
   transcription), `prompt.ts` (`buildDraftSystem`/`buildDraftUser` — honors `autoLabels`,
-  `translateTo`, and injects per-type Templates), `download-store.ts` (local model download state),
+  `translateTo` and the note's language, and injects per-type Templates for Nano and remote
+  models; the downloaded Qwen model gets a `brief` prompt without them, as it can't follow
+  them and every answer token costs time on the CPU), `download-store.ts` (local model download state),
   `index.ts` (`draftTicket`/`transcribeAudio`). Edit AI behaviour here, not in core.
 - **Recording (`src/panel/recorder.ts`)** honors the source picker: `quality`→height constraint,
   `tab`/`area`/`element`→`preferCurrentTab`, `window`→raw surface. For `area`/`element` (and for

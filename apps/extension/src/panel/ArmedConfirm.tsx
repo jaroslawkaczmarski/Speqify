@@ -50,9 +50,9 @@ export function ArmedConfirm({
           {source === "element" ? <Icons.Crosshair size={31} /> : <Icons.Crop size={31} />}
         </div>
         <div>
-          <div style={{ fontSize: 19, fontWeight: 650 }}>
+          <h1 style={{ margin: 0, fontSize: 19, fontWeight: 650 }}>
             {source === "element" ? "Element selected" : "Area selected"}
-          </div>
+          </h1>
           <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5, maxWidth: 336 }}>
             {dim ? `${dim} · ` : ""}the recording will be cropped to it.
           </div>

@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { browser } from "#imports";
 import { Icons, SpeqifyWordmark, Trackers, type TrackerLogoName } from "@speqify/ui";
-import type { TicketType, TrackerConfig, TrackerKind } from "@speqify/core";
+import {
+  GITHUB_MEDIA_BRANCH,
+  type TicketType,
+  type TrackerConfig,
+  type TrackerKind,
+} from "@speqify/core";
 import {
   useSettings,
   type AiConfig,
@@ -10,9 +15,9 @@ import {
   type RemoteEndpoint,
 } from "@/store";
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
-import { TIER_MODELS } from "@/ai/local";
+import { TIER_MODELS } from "@/ai/models";
 import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
-import { SHORTCUTS } from "@/lib/shortcuts";
+import { OPEN_HINT, SHORTCUTS } from "@/lib/shortcuts";
 import { parseMaskSelectors } from "@/lib/mask";
 import { Toggle } from "@/panel/controls";
 
@@ -80,7 +85,8 @@ export function SettingsApp() {
       }}
     >
       {/* sidenav */}
-      <div
+      <nav
+        aria-label="Settings"
         style={{
           width: 264,
           background: "var(--sp-surface)",
@@ -111,6 +117,8 @@ export function SettingsApp() {
         {SECTIONS.map((s) => (
           <button
             key={s.id}
+            type="button"
+            aria-current={section === s.id ? "page" : undefined}
             onClick={() => {
               setSection(s.id);
               setFocus(null);
@@ -153,10 +161,10 @@ export function SettingsApp() {
             No Speqify account. Your tracker API keys stay in your browser.
           </div>
         </div>
-      </div>
+      </nav>
 
       {/* content */}
-      <div style={{ flex: 1, overflow: "auto", position: "relative" }}>
+      <main style={{ flex: 1, overflow: "auto", position: "relative" }}>
         <div
           style={{
             position: "sticky",
@@ -187,7 +195,7 @@ export function SettingsApp() {
             <SimpleSection id={section} />
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 }
@@ -195,7 +203,9 @@ export function SettingsApp() {
 function SectionHeading({ title, sub }: { title: string; sub: string }) {
   return (
     <>
-      <div style={{ fontSize: 26, fontWeight: 650, letterSpacing: "-0.01em" }}>{title}</div>
+      <h1 style={{ margin: 0, fontSize: 26, fontWeight: 650, letterSpacing: "-0.01em" }}>
+        {title}
+      </h1>
       <div style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5 }}>{sub}</div>
     </>
   );
@@ -346,20 +356,23 @@ function IntegrationsSection() {
   );
 }
 
-function Label({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        fontSize: 13,
-        fontWeight: 600,
-        color: "var(--sp-text-3)",
-        textTransform: "uppercase",
-        letterSpacing: "0.05em",
-        marginBottom: 10,
-      }}
-    >
+/** A field's caption; with `htmlFor` it labels that field. */
+function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
+  const style = {
+    display: "block",
+    fontSize: 13,
+    fontWeight: 600,
+    color: "var(--sp-text-3)",
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    marginBottom: 10,
+  } as const;
+  return htmlFor ? (
+    <label htmlFor={htmlFor} style={style}>
       {children}
-    </div>
+    </label>
+  ) : (
+    <div style={style}>{children}</div>
   );
 }
 
@@ -372,7 +385,13 @@ function buildConfig(kind: TrackerKind, f: Record<string, string>): TrackerConfi
   switch (kind) {
     case "github":
       return v("owner") && v("repo") && v("token")
-        ? { kind, owner: v("owner"), repo: v("repo"), token: v("token") }
+        ? {
+            kind,
+            owner: v("owner"),
+            repo: v("repo"),
+            token: v("token"),
+            ...(v("uploadMedia") ? { uploadMedia: true } : {}),
+          }
         : null;
     case "jira":
       return v("site") && v("email") && v("token") && v("projectKey")
@@ -398,7 +417,12 @@ function toFields(t: TrackerConfig | undefined): Record<string, string> {
   if (!t) return {};
   switch (t.kind) {
     case "github":
-      return { owner: t.owner, repo: t.repo, token: t.token };
+      return {
+        owner: t.owner,
+        repo: t.repo,
+        token: t.token,
+        uploadMedia: t.uploadMedia ? "1" : "",
+      };
     case "jira":
       return {
         site: t.site,
@@ -416,7 +440,7 @@ function toFields(t: TrackerConfig | undefined): Record<string, string> {
 
 const FIELDS: Record<
   TrackerKind,
-  { key: string; label: string; hint?: string; password?: boolean }[]
+  { key: string; label: string; hint?: string; password?: boolean; checkbox?: boolean }[]
 > = {
   github: [
     { key: "owner", label: "Owner", hint: "octocat" },
@@ -424,8 +448,14 @@ const FIELDS: Record<
     {
       key: "token",
       label: "Token",
-      hint: "Fine-grained PAT · Issues: Read and write",
+      hint: "Fine-grained PAT · Issues: Read and write (attachments also need Contents: Read and write)",
       password: true,
+    },
+    {
+      key: "uploadMedia",
+      label: `Attach screenshots and recordings by committing them to the "${GITHUB_MEDIA_BRANCH}" branch`,
+      hint: "GitHub's API can't attach files to an issue, so Speqify commits them to a branch of this repository and links them from the issue. Anyone who can read the repository can open them (everyone, in a public repository), and they stay after the issue is closed.",
+      checkbox: true,
     },
   ],
   jira: [
@@ -458,6 +488,7 @@ function ConnectForm({
   onCancel: () => void;
 }) {
   const [f, setF] = useState<Record<string, string>>(() => toFields(initial));
+  const formId = useId();
   const meta = TRACKER_META[kind];
   const L = Trackers[meta.logo];
   const cfg = buildConfig(kind, f);
@@ -474,27 +505,69 @@ function ConnectForm({
     >
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 17 }}>
         <L size={26} />
-        <div style={{ fontSize: 18, fontWeight: 650 }}>Connect {meta.name}</div>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>Connect {meta.name}</h2>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-        {FIELDS[kind].map((fd) => (
-          <div
-            key={fd.key}
-            style={{ gridColumn: fd.key === "token" || fd.key === "apiKey" ? "1 / -1" : undefined }}
-          >
-            <Label>{fd.label}</Label>
-            <input
-              className="sp-input"
-              type={fd.password ? "password" : "text"}
-              value={f[fd.key] ?? ""}
-              placeholder={fd.hint}
-              onChange={(e) => setF((prev) => ({ ...prev, [fd.key]: e.target.value }))}
-            />
-            {fd.hint && (
-              <div style={{ fontSize: 13, color: "var(--sp-text-4)", marginTop: 5 }}>{fd.hint}</div>
-            )}
-          </div>
-        ))}
+        {FIELDS[kind].map((fd) =>
+          fd.checkbox ? (
+            <div key={fd.key} style={{ gridColumn: "1 / -1" }}>
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 8,
+                  fontSize: 14,
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  style={{ marginTop: 3 }}
+                  aria-describedby={fd.hint ? `${formId}-${fd.key}-hint` : undefined}
+                  checked={Boolean(f[fd.key])}
+                  onChange={(e) =>
+                    setF((prev) => ({ ...prev, [fd.key]: e.target.checked ? "1" : "" }))
+                  }
+                />
+                <span>{fd.label}</span>
+              </label>
+              {fd.hint && (
+                <div
+                  id={`${formId}-${fd.key}-hint`}
+                  style={{ fontSize: 13, color: "var(--sp-text-4)", marginTop: 5, paddingLeft: 24 }}
+                >
+                  {fd.hint}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              key={fd.key}
+              style={{
+                gridColumn: fd.key === "token" || fd.key === "apiKey" ? "1 / -1" : undefined,
+              }}
+            >
+              <Label htmlFor={`${formId}-${fd.key}`}>{fd.label}</Label>
+              <input
+                id={`${formId}-${fd.key}`}
+                aria-describedby={fd.hint ? `${formId}-${fd.key}-hint` : undefined}
+                className="sp-input"
+                type={fd.password ? "password" : "text"}
+                value={f[fd.key] ?? ""}
+                placeholder={fd.hint}
+                onChange={(e) => setF((prev) => ({ ...prev, [fd.key]: e.target.value }))}
+              />
+              {fd.hint && (
+                <div
+                  id={`${formId}-${fd.key}-hint`}
+                  style={{ fontSize: 13, color: "var(--sp-text-4)", marginTop: 5 }}
+                >
+                  {fd.hint}
+                </div>
+              )}
+            </div>
+          ),
+        )}
       </div>
       <div style={{ display: "flex", gap: 10, marginTop: 19 }}>
         <button className="sp-btn sp-btn-secondary" onClick={onCancel}>
@@ -533,7 +606,7 @@ const LOCAL_TIERS: {
     speechSize: "~0.1 GB",
     llmSize: "~0.5 GB",
     memory: "~1 GB RAM",
-    desc: "Runs on most laptops.",
+    desc: "Runs on most laptops. Rougher drafts: Accurate is better at issue types and translation.",
   },
   {
     id: "medium",
@@ -560,7 +633,7 @@ const LOCAL_TIERS: {
 // Remote presets per role. Voice needs an /audio/transcriptions-capable endpoint
 // (in practice OpenAI's whisper-1); drafting speaks /chat/completions, which every
 // OpenAI-compatible gateway (OpenRouter for Claude/Gemini, Ollama, …) supports.
-type Preset = { id: string; name: string; url: string; model: string };
+type Preset = { id: string; name: string; url: string; model: string; note?: ReactNode };
 const VOICE_PRESETS: Preset[] = [
   { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "whisper-1" },
   { id: "custom", name: "Custom", url: "", model: "" },
@@ -573,12 +646,25 @@ const DRAFT_PRESETS: Preset[] = [
     url: "https://openrouter.ai/api/v1",
     model: "anthropic/claude-3.5-haiku",
   },
-  { id: "ollama", name: "Ollama (local)", url: "http://localhost:11434/v1", model: "llama3.1" },
+  {
+    id: "ollama",
+    name: "Ollama (local)",
+    url: "http://localhost:11434/v1",
+    model: "llama3.1",
+    note: (
+      <>
+        Ollama turns browser extensions away unless it is started with{" "}
+        <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code>. Use a model you have
+        pulled (<code>ollama list</code>).
+      </>
+    ),
+  },
   { id: "custom", name: "Custom", url: "", model: "" },
 ];
 
 function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
   const { ai, setAi } = useSettings();
+  const id = useId();
   const anyLocal = ai.voiceMode === "local" || ai.draftMode === "local";
   return (
     <div style={{ maxWidth: 864 }}>
@@ -613,10 +699,13 @@ function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
         }}
       >
         <Row
+          htmlFor={`${id}-lang`}
           title="Detected language"
           desc="On this device, Auto-detect first checks which language you speak: a few seconds, longer with Best speech and no WebGPU. Pick your language to skip it."
         >
           <select
+            id={`${id}-lang`}
+            aria-describedby={`${id}-lang-desc`}
             className="sp-input"
             style={{ width: 192, height: 38, padding: "0 12px" }}
             value={ai.detectedLang}
@@ -630,11 +719,14 @@ function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
           </select>
         </Row>
         <Row
+          htmlFor={`${id}-translate`}
           title="Translate transcript to"
           desc="The final issue body is rewritten in this language, regardless of what you spoke."
           border
         >
           <select
+            id={`${id}-translate`}
+            aria-describedby={`${id}-translate-desc`}
             className="sp-input"
             style={{ width: 192, height: 38, padding: "0 12px" }}
             value={ai.translateTo}
@@ -647,11 +739,18 @@ function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
           </select>
         </Row>
         <Row
+          htmlFor={`${id}-labels`}
           title="Auto-suggest labels & type"
-          desc="Speqify infers labels and type from the note. Always editable before send."
+          desc="Speqify infers the type from the note and picks labels your tracker already has. Always editable before send."
           border
         >
-          <Toggle on={ai.autoLabels} onChange={(autoLabels) => setAi({ autoLabels })} />
+          <Toggle
+            id={`${id}-labels`}
+            label="Auto-suggest labels & type"
+            describedBy={`${id}-labels-desc`}
+            on={ai.autoLabels}
+            onChange={(autoLabels) => setAi({ autoLabels })}
+          />
         </Row>
       </div>
     </div>
@@ -705,7 +804,7 @@ function ModelCard({
           {icon}
         </div>
         <div>
-          <div style={{ fontSize: 16, fontWeight: 650 }}>{title}</div>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>{title}</h2>
           <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{flow}</div>
         </div>
       </div>
@@ -734,6 +833,8 @@ function ModeToggle({
         return (
           <button
             key={o.id}
+            type="button"
+            aria-pressed={sel}
             onClick={() => onMode(o.id)}
             style={{
               flex: 1,
@@ -776,6 +877,7 @@ function RemoteForm({
   modelHint: string;
   note?: ReactNode;
 }) {
+  const id = useId();
   return (
     <div style={{ padding: "0 19px 19px" }}>
       <Label>Provider</Label>
@@ -792,6 +894,8 @@ function RemoteForm({
           return (
             <button
               key={p.id}
+              type="button"
+              aria-pressed={sel}
               onClick={() =>
                 onRemote({
                   preset: p.id,
@@ -816,10 +920,23 @@ function RemoteForm({
           );
         })}
       </div>
+      {presets.find((p) => p.id === remote.preset)?.note && (
+        <div
+          style={{
+            fontSize: 13,
+            color: "var(--sp-text-3)",
+            margin: "-7px 0 17px",
+            lineHeight: 1.45,
+          }}
+        >
+          {presets.find((p) => p.id === remote.preset)?.note}
+        </div>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
         <div>
-          <Label>Endpoint URL</Label>
+          <Label htmlFor={`${id}-endpoint`}>Endpoint URL</Label>
           <input
+            id={`${id}-endpoint`}
             className="sp-input"
             value={remote.endpoint}
             placeholder="https://api.example.com/v1"
@@ -828,8 +945,9 @@ function RemoteForm({
           />
         </div>
         <div>
-          <Label>{modelLabel}</Label>
+          <Label htmlFor={`${id}-model`}>{modelLabel}</Label>
           <input
+            id={`${id}-model`}
             className="sp-input"
             value={remote.model}
             placeholder={modelHint}
@@ -838,8 +956,10 @@ function RemoteForm({
           />
         </div>
         <div style={{ gridColumn: "1 / -1" }}>
-          <Label>API key</Label>
+          <Label htmlFor={`${id}-key`}>API key</Label>
           <input
+            id={`${id}-key`}
+            aria-describedby={`${id}-key-hint`}
             className="sp-input"
             value={remote.apiKey}
             type="password"
@@ -847,7 +967,10 @@ function RemoteForm({
             style={{ fontFamily: "var(--sp-mono)", fontSize: 14 }}
             onChange={(e) => onRemote({ apiKey: e.target.value })}
           />
-          <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 5 }}>
+          <div
+            id={`${id}-key-hint`}
+            style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 5 }}
+          >
             Stored locally in your browser. Never sent anywhere except this endpoint.
           </div>
         </div>
@@ -1018,6 +1141,8 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: (p: Partial<AiConfig
           return (
             <button
               key={t.id}
+              type="button"
+              aria-pressed={sel}
               // Changing size invalidates the downloaded models the new tier doesn't share.
               onClick={() => {
                 const from = TIER_MODELS[ai.localTier];
@@ -1440,16 +1565,20 @@ function LocalStatus({
   );
 }
 
+/** A setting: its title and description, and the control. With `htmlFor`, the title labels
+ *  the control with that id and `${htmlFor}-desc` is the description's id. */
 function Row({
   title,
   desc,
   children,
   border,
+  htmlFor,
 }: {
   title: string;
   desc?: string;
   children: ReactNode;
   border?: boolean;
+  htmlFor?: string;
 }) {
   return (
     <div
@@ -1462,9 +1591,18 @@ function Row({
       }}
     >
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 16, fontWeight: 600 }}>{title}</div>
+        {htmlFor ? (
+          <label htmlFor={htmlFor} style={{ display: "block", fontSize: 16, fontWeight: 600 }}>
+            {title}
+          </label>
+        ) : (
+          <div style={{ fontSize: 16, fontWeight: 600 }}>{title}</div>
+        )}
         {desc && (
-          <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 2, lineHeight: 1.4 }}>
+          <div
+            id={htmlFor ? `${htmlFor}-desc` : undefined}
+            style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 2, lineHeight: 1.4 }}
+          >
             {desc}
           </div>
         )}
@@ -1487,7 +1625,7 @@ function TemplatesSection() {
     <div style={{ maxWidth: 864 }}>
       <SectionHeading
         title="Ticket templates"
-        sub="The Markdown structure Speqify asks the model to fill for each issue type. Keep the headings; the model writes each section from your voice note and the page context."
+        sub="The Markdown structure Speqify asks the model to fill for each issue type. Keep the headings; the model writes each section from your voice note and the page context. Gemini Nano and remote models use them; the downloaded on-device models are too small to follow them, so they write a short description instead."
       />
       <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 14 }}>
         <button className="sp-btn sp-btn-ghost sp-btn-sm" onClick={resetTemplates}>
@@ -1526,6 +1664,7 @@ function TemplatesSection() {
 
 function MaskSettings() {
   const { capture, setCapture } = useSettings();
+  const id = useId();
   const lines = capture.maskSelectors.split("\n").filter((l) => l.trim());
   const invalid = lines.length - parseMaskSelectors(capture.maskSelectors).length;
   return (
@@ -1539,13 +1678,23 @@ function MaskSettings() {
       }}
     >
       <Row
+        htmlFor={`${id}-mask`}
         title="Blur personal data while capturing"
         desc="Blurs email, phone, password, name, address and card fields, and paints over emails and phone numbers in page text, on the captured tab. Recorded steps hide the same values. Off by default; also switchable in the capture panel."
       >
-        <Toggle on={capture.mask} onChange={(mask) => setCapture({ mask })} />
+        <Toggle
+          id={`${id}-mask`}
+          label="Blur personal data while capturing"
+          describedBy={`${id}-mask-desc`}
+          on={capture.mask}
+          onChange={(mask) => setCapture({ mask })}
+        />
       </Row>
-      <Label>Also blur these elements · one CSS selector per line</Label>
+      <Label htmlFor={`${id}-selectors`}>
+        Also blur these elements · one CSS selector per line
+      </Label>
       <textarea
+        id={`${id}-selectors`}
         className="sp-textarea"
         rows={4}
         value={capture.maskSelectors}
@@ -1574,7 +1723,7 @@ function SimpleSection({ id }: { id: Section }) {
   const copy: Record<string, { title: string; sub: string; body: ReactNode }> = {
     shortcuts: {
       title: "Keyboard shortcuts",
-      sub: "Shown for your operating system. Open capture is rebindable at chrome://extensions/shortcuts.",
+      sub: `Shown for your operating system. ${OPEN_HINT}`,
       body: (
         <div
           style={{

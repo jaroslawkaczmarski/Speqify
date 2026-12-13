@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { Icons } from "@speqify/ui";
 import { useSettings, type CaptureDefaults } from "@/store";
 import { Toggle } from "./controls";
@@ -48,6 +48,8 @@ function SourceOption({
 }) {
   return (
     <button
+      type="button"
+      aria-pressed={sel}
       onClick={onClick}
       style={{
         width: "100%",
@@ -143,6 +145,8 @@ function TypeBtn({
 }) {
   return (
     <button
+      type="button"
+      aria-pressed={sel}
       onClick={onClick}
       style={{
         flex: 1,
@@ -202,6 +206,7 @@ export function SourcePicker({
     else setCapture({ mode });
   };
   const micPerm = useMicPermission();
+  const ids = { mic: useId(), cursor: useId(), mask: useId(), repro: useId(), quality: useId() };
   // Chrome can't prompt for the mic from the side panel, so "prompt"/"denied" both
   // mean unusable here. "unknown" (no Permissions API) → don't lock, let it try.
   const micUsable = micPerm === "granted" || micPerm === "unknown";
@@ -211,19 +216,26 @@ export function SourcePicker({
       <div className="sp-scroll" style={{ flex: 1, overflowY: "auto", padding: 19 }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 17 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em" }}>
+            <h1 style={{ margin: 0, fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em" }}>
               What do you want to capture?
-            </div>
+            </h1>
             <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>
               {isRec
                 ? "Pick a source, choose your options, then start the recording."
                 : "Snap a screenshot, then describe the issue — or dictate it."}
             </div>
           </div>
-          <button onClick={onDrafts} title="Drafts" style={{ ...navBtnS, position: "relative" }}>
+          <button
+            type="button"
+            onClick={onDrafts}
+            title="Drafts"
+            aria-label={draftsCount > 0 ? `Drafts (${draftsCount})` : "Drafts"}
+            style={{ ...navBtnS, position: "relative" }}
+          >
             <Icons.Edit size={22} />
             {draftsCount > 0 && (
               <span
+                aria-hidden="true"
                 style={{
                   position: "absolute",
                   top: -6,
@@ -247,13 +259,20 @@ export function SourcePicker({
               </span>
             )}
           </button>
-          <button onClick={() => onSettings()} title="Settings" style={navBtnS}>
+          <button
+            type="button"
+            onClick={() => onSettings()}
+            title="Settings"
+            aria-label="Settings"
+            style={navBtnS}
+          >
             <Icons.Cog size={22} />
           </button>
         </div>
 
         {error && (
           <div
+            role="alert"
             style={{
               marginBottom: 14,
               padding: "10px 12px",
@@ -390,29 +409,31 @@ export function SourcePicker({
             padding: "5px 14px",
           }}
         >
-          <label style={{ ...rowS, cursor: micUsable ? undefined : "default" }}>
+          <div style={rowS}>
             <Icons.Mic
               size={17}
               style={{ color: micUsable ? "var(--sp-text-3)" : "var(--sp-text-4)" }}
             />
             <div style={{ flex: 1 }}>
-              <div
+              <label
+                htmlFor={ids.mic}
                 style={{
+                  display: "block",
                   fontSize: 15,
                   fontWeight: 600,
                   color: micUsable ? undefined : "var(--sp-text-3)",
                 }}
               >
                 {isRec ? "Record voice over" : "Dictate the description"}
-              </div>
+              </label>
               {micUsable ? (
-                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                <div id={`${ids.mic}-desc`} style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                   {isRec
                     ? "Narrate while you reproduce. Transcribed automatically."
                     : "Off: you fill the form. On: record a voice note → AI drafts it."}
                 </div>
               ) : (
-                <div style={{ fontSize: 13, color: "#B45309" }}>
+                <div id={`${ids.mic}-desc`} style={{ fontSize: 13, color: "#B45309" }}>
                   Microphone access not granted.{" "}
                   <button
                     type="button"
@@ -437,33 +458,53 @@ export function SourcePicker({
               )}
             </div>
             <Toggle
+              id={ids.mic}
+              label={isRec ? "Record voice over" : "Dictate the description"}
+              describedBy={`${ids.mic}-desc`}
               on={micUsable && capture.mic}
               onChange={(mic) => setCapture({ mic })}
               disabled={!micUsable}
             />
-          </label>
+          </div>
           {isRec && (
-            <label style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
+            <div style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
               <Icons.Crosshair size={17} style={{ color: "var(--sp-text-3)" }} />
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 15, fontWeight: 600 }}>Highlight cursor</div>
-                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                <label
+                  htmlFor={ids.cursor}
+                  style={{ display: "block", fontSize: 15, fontWeight: 600 }}
+                >
+                  Highlight cursor
+                </label>
+                <div id={`${ids.cursor}-desc`} style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                   Adds a ring around clicks for clarity.
                 </div>
               </div>
-              <Toggle on={capture.cursor} onChange={(cursor) => setCapture({ cursor })} />
-            </label>
+              <Toggle
+                id={ids.cursor}
+                label="Highlight cursor"
+                describedBy={`${ids.cursor}-desc`}
+                on={capture.cursor}
+                onChange={(cursor) => setCapture({ cursor })}
+              />
+            </div>
           )}
           {isRec && (
             <div style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
               <Icons.Globe size={17} style={{ color: "var(--sp-text-3)" }} />
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 15, fontWeight: 600 }}>Quality</div>
+                <label
+                  htmlFor={ids.quality}
+                  style={{ display: "block", fontSize: 15, fontWeight: 600 }}
+                >
+                  Quality
+                </label>
                 <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                   1080p, 30 fps · ~3 MB per minute
                 </div>
               </div>
               <select
+                id={ids.quality}
                 className="sp-input"
                 style={{ width: 115, height: 34, padding: "0 7px", fontSize: 13 }}
                 value={capture.quality}
@@ -477,14 +518,16 @@ export function SourcePicker({
               </select>
             </div>
           )}
-          <label style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
+          <div style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
             <Icons.Lock
               size={17}
               style={{ color: capture.mask ? "var(--sp-indigo-600)" : "var(--sp-text-3)" }}
             />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>Blur personal data</div>
-              <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+              <label htmlFor={ids.mask} style={{ display: "block", fontSize: 15, fontWeight: 600 }}>
+                Blur personal data
+              </label>
+              <div id={`${ids.mask}-desc`} style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                 Best-effort: blurs emails, phone numbers and personal form fields on this page while
                 capturing.{" "}
                 <button
@@ -508,8 +551,14 @@ export function SourcePicker({
                 </button>
               </div>
             </div>
-            <Toggle on={capture.mask} onChange={(mask) => setCapture({ mask })} />
-          </label>
+            <Toggle
+              id={ids.mask}
+              label="Blur personal data"
+              describedBy={`${ids.mask}-desc`}
+              on={capture.mask}
+              onChange={(mask) => setCapture({ mask })}
+            />
+          </div>
         </div>
 
         {isRec && (
@@ -523,14 +572,16 @@ export function SourcePicker({
                 padding: "5px 14px",
               }}
             >
-              <label style={rowS}>
+              <div style={rowS}>
                 <Icons.Bolt
                   size={17}
                   style={{ color: capture.repro ? "#7C3AED" : "var(--sp-text-3)" }}
                 />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                    <span style={{ fontSize: 15, fontWeight: 600 }}>Record reproduction steps</span>
+                    <label htmlFor={ids.repro} style={{ fontSize: 15, fontWeight: 600 }}>
+                      Record reproduction steps
+                    </label>
                     <span
                       className="sp-chip"
                       style={{ height: 19, fontSize: 11, padding: "0 6px" }}
@@ -538,12 +589,18 @@ export function SourcePicker({
                       Default on
                     </span>
                   </div>
-                  <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                  <div id={`${ids.repro}-desc`} style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                     Captures every click, input & URL change as a replayable timeline.
                   </div>
                 </div>
-                <Toggle on={capture.repro} onChange={(repro) => setCapture({ repro })} />
-              </label>
+                <Toggle
+                  id={ids.repro}
+                  label="Record reproduction steps"
+                  describedBy={`${ids.repro}-desc`}
+                  on={capture.repro}
+                  onChange={(repro) => setCapture({ repro })}
+                />
+              </div>
             </div>
           </>
         )}

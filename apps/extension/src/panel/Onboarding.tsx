@@ -78,7 +78,7 @@ export function Onboarding({
         flexDirection: "column",
       }}
     >
-      <div
+      <header
         style={{
           display: "flex",
           alignItems: "center",
@@ -93,9 +93,9 @@ export function Onboarding({
         <button onClick={onFinish} className="sp-btn sp-btn-ghost sp-btn-sm">
           Skip
         </button>
-      </div>
+      </header>
 
-      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <main style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         {step === 0 && (
           <div
             style={{
@@ -118,9 +118,9 @@ export function Onboarding({
             >
               <SpeqifyLogo size={67} />
               <div>
-                <div style={{ fontSize: 29, fontWeight: 650, letterSpacing: "-0.015em" }}>
+                <h1 style={{ margin: 0, fontSize: 29, fontWeight: 650, letterSpacing: "-0.015em" }}>
                   Welcome to Speqify
-                </div>
+                </h1>
                 <div
                   style={{ fontSize: 17, color: "var(--sp-text-3)", marginTop: 7, maxWidth: 408 }}
                 >
@@ -184,11 +184,17 @@ export function Onboarding({
               >
                 Step 1 of 3
               </div>
-              <div
-                style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.01em", marginTop: 5 }}
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: 24,
+                  fontWeight: 650,
+                  letterSpacing: "-0.01em",
+                  marginTop: 5,
+                }}
               >
                 Connect your tracker
-              </div>
+              </h1>
               <div style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5 }}>
                 Paste your own API token in Settings. Credentials stay in your browser — Speqify has
                 no account.
@@ -281,11 +287,17 @@ export function Onboarding({
               >
                 Step 2 of 3
               </div>
-              <div
-                style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.01em", marginTop: 5 }}
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: 24,
+                  fontWeight: 650,
+                  letterSpacing: "-0.01em",
+                  marginTop: 5,
+                }}
               >
                 Allow the microphone
-              </div>
+              </h1>
               <div style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5 }}>
                 Needed to record voice notes. With local models, audio is transcribed on-device and
                 never uploaded.
@@ -417,9 +429,9 @@ export function Onboarding({
                 <Icons.Check size={38} stroke={2.4} />
               </div>
               <div>
-                <div style={{ fontSize: 26, fontWeight: 650, letterSpacing: "-0.01em" }}>
+                <h1 style={{ margin: 0, fontSize: 26, fontWeight: 650, letterSpacing: "-0.01em" }}>
                   You're all set
-                </div>
+                </h1>
                 <div
                   style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5, maxWidth: 432 }}
                 >
@@ -437,7 +449,7 @@ export function Onboarding({
             </button>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

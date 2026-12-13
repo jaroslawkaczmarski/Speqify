@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icons } from "@speqify/ui";
 import { KEYS } from "@/lib/shortcuts";
-import { RecordingWaveform, ToggleChip } from "./controls";
+import { RecordingWaveform, StatusChip } from "./controls";
 
 export function Recording({
   time,
@@ -75,7 +75,13 @@ export function Recording({
               animation: "sp-pulse 1.2s infinite",
             }}
           />
-          <span style={{ fontSize: 14, fontWeight: 600, letterSpacing: "0.04em" }}>REC</span>
+          <h1 className="sp-sr-only">Recording</h1>
+          <span
+            aria-hidden="true"
+            style={{ fontSize: 14, fontWeight: 600, letterSpacing: "0.04em" }}
+          >
+            REC
+          </span>
           <span
             style={{ fontFamily: "var(--sp-mono)", fontSize: 17, fontWeight: 600, marginLeft: 5 }}
           >
@@ -227,24 +233,8 @@ export function Recording({
       {/* active capture add-ons (status, set in the source picker) */}
       {(cursor || repro) && (
         <div style={{ padding: "14px 17px 5px", display: "flex", gap: 10 }}>
-          {cursor && (
-            <ToggleChip
-              icon={<Icons.Crosshair size={14} />}
-              label="Cursor highlight"
-              on
-              subtle
-              onClick={() => {}}
-            />
-          )}
-          {repro && (
-            <ToggleChip
-              icon={<Icons.Bolt size={14} />}
-              label="Repro steps"
-              on
-              subtle
-              onClick={() => {}}
-            />
-          )}
+          {cursor && <StatusChip icon={<Icons.Crosshair size={14} />} label="Cursor highlight" />}
+          {repro && <StatusChip icon={<Icons.Bolt size={14} />} label="Repro steps" />}
         </div>
       )}
 

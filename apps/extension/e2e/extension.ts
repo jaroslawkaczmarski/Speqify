@@ -101,7 +101,12 @@ export { expect };
 /** Store Speqify's settings the way the extension persists them. */
 export async function saveSettings(
   serviceWorker: Worker,
-  state: { capture: CaptureSettings; ai?: Record<string, unknown>; tracker?: unknown },
+  state: {
+    capture: CaptureSettings;
+    ai?: Record<string, unknown>;
+    tracker?: unknown;
+    onboarded?: boolean;
+  },
 ): Promise<void> {
   const blob = JSON.stringify({ state: { onboarded: true, tracker: null, ...state }, version: 1 });
   await serviceWorker.evaluate((s) => chrome.storage.local.set({ "speqify-settings-v2": s }), blob);

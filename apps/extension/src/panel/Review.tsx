@@ -1,9 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Icons, Trackers } from "@speqify/ui";
 import {
   composeAgentPrompt,
   describeStep,
-  SCREENSHOT_EMBED,
   type CaptureContext,
   type Ticket,
   type TicketType,
@@ -83,9 +90,9 @@ function CopyAgentPrompt({
 }
 
 const TYPE_OPTS: { id: TicketType; label: string; color: string; bg: string }[] = [
-  { id: "bug", label: "Bug", color: "#DC2626", bg: "#FEE2E2" },
-  { id: "task", label: "Task", color: "#0369A1", bg: "#E0F2FE" },
-  { id: "feature", label: "Feature", color: "#7C3AED", bg: "#EDE9FE" },
+  { id: "bug", label: "Bug", color: "#B91C1C", bg: "#FEE2E2" },
+  { id: "task", label: "Task", color: "#075985", bg: "#E0F2FE" },
+  { id: "feature", label: "Feature", color: "#6D28D9", bg: "#EDE9FE" },
   { id: "improvement", label: "Improve", color: "#047857", bg: "#D1FAE5" },
 ];
 
@@ -96,9 +103,19 @@ const LOGO: Record<TrackerKind, (p: { size?: number }) => React.JSX.Element> = {
   gitlab: Trackers.GitLab,
 };
 
-function TypePicker({ value, onChange }: { value: TicketType; onChange: (v: TicketType) => void }) {
+function TypePicker({
+  value,
+  onChange,
+  labelledBy,
+}: {
+  value: TicketType;
+  onChange: (v: TicketType) => void;
+  labelledBy: string;
+}) {
   return (
     <div
+      role="group"
+      aria-labelledby={labelledBy}
       style={{
         display: "flex",
         gap: 5,
@@ -111,6 +128,8 @@ function TypePicker({ value, onChange }: { value: TicketType; onChange: (v: Tick
       {TYPE_OPTS.map((o) => (
         <button
           key={o.id}
+          type="button"
+          aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
           style={{
             flex: 1,
@@ -131,24 +150,123 @@ function TypePicker({ value, onChange }: { value: TicketType; onChange: (v: Tick
   );
 }
 
-function FieldLabel({ label, hint }: { label: string; hint?: string }) {
+/** A field's caption: it labels the field with id `htmlFor`, or names a group with id `id`. */
+function FieldLabel({
+  label,
+  hint,
+  htmlFor,
+  id,
+}: {
+  label: string;
+  hint?: string;
+  htmlFor?: string;
+  id?: string;
+}) {
+  const style = {
+    fontSize: 13,
+    fontWeight: 600,
+    color: "var(--sp-text-3)",
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+  } as const;
   return (
     <div style={{ display: "flex", alignItems: "center", marginBottom: 7 }}>
-      <div
-        style={{
-          fontSize: 13,
-          fontWeight: 600,
-          color: "var(--sp-text-3)",
-          textTransform: "uppercase",
-          letterSpacing: "0.04em",
-        }}
-      >
-        {label}
-      </div>
+      {htmlFor ? (
+        <label htmlFor={htmlFor} id={id} style={style}>
+          {label}
+        </label>
+      ) : (
+        <div id={id} style={style}>
+          {label}
+        </div>
+      )}
       {hint && (
         <div style={{ fontSize: 13, color: "var(--sp-text-4)", marginLeft: 10 }}>{hint}</div>
       )}
     </div>
+  );
+}
+
+/** A full-panel preview (recording or screenshot): a modal dialog that closes on Escape, on a
+ *  click outside it and on Close, and gives focus back to the control that opened it. It is a
+ *  native modal <dialog>, so the browser keeps keyboard and screen-reader focus inside it,
+ *  the video's own controls included. */
+function Preview({
+  label,
+  onClose,
+  returnFocus,
+  actions,
+  children,
+}: {
+  label: string;
+  onClose: () => void;
+  returnFocus: RefObject<HTMLElement | null>;
+  /** More buttons, shown before Close. */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    const opener = returnFocus.current;
+    el?.showModal();
+    close.current?.focus();
+    return () => {
+      el?.close();
+      opener?.focus();
+    };
+  }, [returnFocus]);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={label}
+      // Close through React state, not the browser's own Escape handling, and mark the key as
+      // handled: the panel's Escape would otherwise cancel the whole capture.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        onClose();
+      }}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        maxWidth: "none",
+        maxHeight: "none",
+        margin: 0,
+        border: "none",
+        boxSizing: "border-box",
+        background: "rgba(0,0,0,0.72)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 14,
+      }}
+    >
+      <div style={{ position: "relative", width: "100%" }}>
+        {children}
+        <div style={{ display: "flex", gap: 10, marginTop: 10, justifyContent: "flex-end" }}>
+          {actions}
+          <button
+            ref={close}
+            type="button"
+            onClick={onClose}
+            className="sp-btn sp-btn-primary sp-btn-sm"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -203,6 +321,8 @@ function CapturedContext({
       }}
     >
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         style={{
           display: "flex",
@@ -337,6 +457,7 @@ export function Review({
   attachment,
   recordingUrl,
   videoSupported,
+  screenshotSupported,
   includeVideo,
   onIncludeVideo,
   context,
@@ -353,6 +474,8 @@ export function Review({
   attachment?: { label: string; sub: string };
   recordingUrl?: string | null;
   videoSupported?: boolean;
+  /** The created issue will carry the screenshot (see attachesScreenshot). */
+  screenshotSupported?: boolean;
   includeVideo?: boolean;
   onIncludeVideo?: (v: boolean) => void;
   context?: CaptureContext;
@@ -365,6 +488,9 @@ export function Review({
   const [showVideo, setShowVideo] = useState(false);
   const [showShot, setShowShot] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const videoButton = useRef<HTMLButtonElement>(null);
+  const shotButton = useRef<HTMLButtonElement>(null);
+  const id = useId();
   const addLabel = () => {
     const v = labelDraft.trim();
     if (v && !draft.labels.includes(v)) onChange({ ...draft, labels: [...draft.labels, v] });
@@ -374,11 +500,14 @@ export function Review({
   return (
     <>
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        <h1 className="sp-sr-only">Review the issue</h1>
         {/* attachments */}
         <div style={{ padding: "17px 19px 0", display: "flex", flexDirection: "column", gap: 12 }}>
           {recordingUrl && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <button
+                ref={videoButton}
+                type="button"
                 onClick={() => setShowVideo(true)}
                 style={{
                   width: "100%",
@@ -435,8 +564,9 @@ export function Review({
                 </label>
               ) : (
                 <div style={{ fontSize: 13, color: "var(--sp-text-3)", paddingLeft: 2 }}>
-                  Kept in your local draft — {destination?.name ?? "this tracker"} can't host video
-                  uploads.
+                  {destination?.kind === "github"
+                    ? "Kept in your local draft. To attach it, turn on attachments for GitHub in Settings → Integrations."
+                    : `Kept in your local draft — ${destination?.name ?? "this tracker"} can't host video uploads.`}
                 </div>
               )}
             </div>
@@ -452,28 +582,46 @@ export function Review({
               border: "1px solid var(--sp-border)",
             }}
           >
-            <button
-              onClick={() => screenshot && setShowShot(true)}
-              disabled={!screenshot}
-              style={{
-                width: 67,
-                height: 48,
-                borderRadius: 7,
-                padding: 0,
-                border: "1px solid var(--sp-border)",
-                overflow: "hidden",
-                flexShrink: 0,
-                cursor: screenshot ? "pointer" : "default",
-                background: "linear-gradient(180deg,#FFFFFF,#F5F5F4)",
-              }}
-            >
-              {screenshot ? (
+            {screenshot ? (
+              <button
+                ref={shotButton}
+                type="button"
+                aria-label="Open the screenshot"
+                onClick={() => setShowShot(true)}
+                style={{
+                  width: 67,
+                  height: 48,
+                  borderRadius: 7,
+                  padding: 0,
+                  border: "1px solid var(--sp-border)",
+                  overflow: "hidden",
+                  flexShrink: 0,
+                  cursor: "pointer",
+                  background: "linear-gradient(180deg,#FFFFFF,#F5F5F4)",
+                }}
+              >
                 <img
                   src={screenshot}
-                  alt="screenshot"
+                  alt=""
                   style={{ width: "100%", height: "100%", objectFit: "cover" }}
                 />
-              ) : (
+              </button>
+            ) : (
+              <div
+                aria-hidden="true"
+                style={{
+                  width: 67,
+                  height: 48,
+                  borderRadius: 7,
+                  border: "1px solid var(--sp-border)",
+                  overflow: "hidden",
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "linear-gradient(180deg,#FFFFFF,#F5F5F4)",
+                }}
+              >
                 <svg width="44" height="28" viewBox="0 0 100 60">
                   <path
                     d="M0 40 L20 35 L40 38 L60 18 L80 14 L100 36 L100 60 L0 60 Z"
@@ -487,8 +635,8 @@ export function Review({
                     fill="none"
                   />
                 </svg>
-              )}
-            </button>
+              </div>
+            )}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 14, fontWeight: 600 }}>
                 {attachment?.label ?? "Page context"}
@@ -511,8 +659,10 @@ export function Review({
           </div>
           {screenshot && (
             <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: -5, paddingLeft: 2 }}>
-              {destination && !SCREENSHOT_EMBED[destination.kind]
-                ? "Screenshot is a local preview — GitHub's API can't attach images."
+              {destination && !screenshotSupported
+                ? destination.kind === "github"
+                  ? "Screenshot is a local preview. To attach it, turn on attachments for GitHub in Settings → Integrations."
+                  : "Screenshot is a local preview."
                 : "Screenshot will be attached to the created issue."}
             </div>
           )}
@@ -523,8 +673,9 @@ export function Review({
           style={{ flex: 1, overflowY: "auto", padding: "17px 19px 19px" }}
         >
           <div style={{ marginBottom: 17 }}>
-            <FieldLabel label="Issue type" />
+            <FieldLabel label="Issue type" id={`${id}-type`} />
             <TypePicker
+              labelledBy={`${id}-type`}
               value={
                 (["bug", "task", "feature", "improvement"].includes(draft.type)
                   ? draft.type
@@ -535,8 +686,9 @@ export function Review({
           </div>
 
           <div style={{ marginBottom: 17 }}>
-            <FieldLabel label="Title" />
+            <FieldLabel label="Title" htmlFor={`${id}-title`} />
             <input
+              id={`${id}-title`}
               value={draft.title}
               onChange={(e) => onChange({ ...draft, title: e.target.value })}
               className="sp-input"
@@ -545,8 +697,9 @@ export function Review({
           </div>
 
           <div style={{ marginBottom: 17 }}>
-            <FieldLabel label="Description" hint="AI-drafted" />
+            <FieldLabel label="Description" hint="AI-drafted" htmlFor={`${id}-desc`} />
             <textarea
+              id={`${id}-desc`}
               value={draft.description}
               onChange={(e) => onChange({ ...draft, description: e.target.value })}
               className="sp-textarea"
@@ -558,12 +711,14 @@ export function Review({
           {context && <CapturedContext ctx={context} include={include} onInclude={onInclude} />}
 
           <div style={{ marginBottom: 5 }}>
-            <FieldLabel label="Labels" hint="Optional" />
+            <FieldLabel label="Labels" hint="Optional" htmlFor={`${id}-label`} />
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 7 }}>
               {draft.labels.map((l, i) => (
                 <span key={i} className="sp-chip sp-chip-indigo" style={{ paddingRight: 5 }}>
                   {l}
                   <button
+                    type="button"
+                    aria-label={`Remove label ${l}`}
                     onClick={() =>
                       onChange({ ...draft, labels: draft.labels.filter((_, j) => j !== i) })
                     }
@@ -582,6 +737,7 @@ export function Review({
               ))}
             </div>
             <input
+              id={`${id}-label`}
               value={labelDraft}
               onChange={(e) => setLabelDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -708,86 +864,49 @@ export function Review({
       </div>
 
       {showVideo && recordingUrl && (
-        <div
-          onClick={() => setShowVideo(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 50,
-            background: "rgba(0,0,0,0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 14,
-          }}
+        <Preview
+          label="Screen recording"
+          onClose={() => setShowVideo(false)}
+          returnFocus={videoButton}
+          actions={
+            <button
+              type="button"
+              onClick={() => {
+                // Pause the inline preview first — otherwise it keeps playing behind
+                // the newly opened tab and two copies play (with audio) at once.
+                videoRef.current?.pause();
+                window.open(recordingUrl, "_blank");
+              }}
+              className="sp-btn sp-btn-secondary sp-btn-sm"
+            >
+              Open large ↗
+            </button>
+          }
         >
-          <div onClick={(e) => e.stopPropagation()} style={{ position: "relative", width: "100%" }}>
-            <video
-              ref={videoRef}
-              src={recordingUrl}
-              controls
-              autoPlay
-              style={{ width: "100%", maxHeight: "78vh", borderRadius: 12, background: "#000" }}
-            />
-            <div style={{ display: "flex", gap: 10, marginTop: 10, justifyContent: "flex-end" }}>
-              <button
-                onClick={() => {
-                  // Pause the inline preview first — otherwise it keeps playing behind
-                  // the newly opened tab and two copies play (with audio) at once.
-                  videoRef.current?.pause();
-                  window.open(recordingUrl, "_blank");
-                }}
-                className="sp-btn sp-btn-secondary sp-btn-sm"
-              >
-                Open large ↗
-              </button>
-              <button
-                onClick={() => setShowVideo(false)}
-                className="sp-btn sp-btn-primary sp-btn-sm"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+          <video
+            ref={videoRef}
+            src={recordingUrl}
+            controls
+            autoPlay
+            style={{ width: "100%", maxHeight: "78vh", borderRadius: 12, background: "#000" }}
+          />
+        </Preview>
       )}
 
       {showShot && screenshot && (
-        <div
-          onClick={() => setShowShot(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 50,
-            background: "rgba(0,0,0,0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 14,
-          }}
-        >
-          <div onClick={(e) => e.stopPropagation()} style={{ position: "relative", width: "100%" }}>
-            <img
-              src={screenshot}
-              alt="screenshot"
-              style={{
-                width: "100%",
-                maxHeight: "78vh",
-                objectFit: "contain",
-                borderRadius: 12,
-                background: "#000",
-              }}
-            />
-            <div style={{ display: "flex", gap: 10, marginTop: 10, justifyContent: "flex-end" }}>
-              <button
-                onClick={() => setShowShot(false)}
-                className="sp-btn sp-btn-primary sp-btn-sm"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        <Preview label="Screenshot" onClose={() => setShowShot(false)} returnFocus={shotButton}>
+          <img
+            src={screenshot}
+            alt="The captured screenshot"
+            style={{
+              width: "100%",
+              maxHeight: "78vh",
+              objectFit: "contain",
+              borderRadius: 12,
+              background: "#000",
+            }}
+          />
+        </Preview>
       )}
     </>
   );

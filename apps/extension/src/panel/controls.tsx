@@ -1,16 +1,30 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
+/** An on/off switch. `label` is its accessible name: pass the setting's visible title. */
 export function Toggle({
   on,
   onChange,
   disabled,
+  label,
+  id,
+  describedBy,
 }: {
   on: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
+  label: string;
+  id?: string;
+  /** Id of the setting's description, read out after the name. */
+  describedBy?: string;
 }) {
   return (
     <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      aria-describedby={describedBy}
+      id={id}
       onClick={() => !disabled && onChange(!on)}
       disabled={disabled}
       style={{
@@ -44,44 +58,26 @@ export function Toggle({
   );
 }
 
-export function ToggleChip({
-  icon,
-  label,
-  on,
-  onClick,
-  subtle,
-}: {
-  icon: ReactNode;
-  label: string;
-  on: boolean;
-  onClick: () => void;
-  subtle?: boolean;
-}) {
+/** A capture option that is on, shown while recording (changed in the capture options). */
+export function StatusChip({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <button
-      onClick={onClick}
+    <span
       style={{
         display: "inline-flex",
         alignItems: "center",
         gap: 7,
         padding: "7px 12px",
         borderRadius: 1199,
-        cursor: "pointer",
-        background: on ? (subtle ? "var(--sp-surface-2)" : "var(--sp-indigo-50)") : "transparent",
-        border: "1px solid",
-        borderColor: on
-          ? subtle
-            ? "var(--sp-border)"
-            : "var(--sp-indigo-200)"
-          : "var(--sp-border)",
-        color: on ? (subtle ? "var(--sp-text-2)" : "var(--sp-indigo-700)") : "var(--sp-text-3)",
+        background: "var(--sp-surface-2)",
+        border: "1px solid var(--sp-border)",
+        color: "var(--sp-text-2)",
         fontSize: 14,
         fontWeight: 600,
       }}
     >
       {icon} {label}
-      <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 2 }}>{on ? "on" : "off"}</span>
-    </button>
+      <span style={{ fontSize: 12, color: "var(--sp-text-3)", marginLeft: 2 }}>on</span>
+    </span>
   );
 }
 
@@ -134,7 +130,11 @@ export function RecordingWaveform({
   }, [active, analyser, bars, height]);
 
   return (
-    <div ref={containerRef} style={{ display: "flex", alignItems: "center", gap: 2, height }}>
+    <div
+      ref={containerRef}
+      aria-hidden="true"
+      style={{ display: "flex", alignItems: "center", gap: 2, height }}
+    >
       {Array.from({ length: bars }).map((_, i) => (
         <div
           key={i}

@@ -1,4 +1,5 @@
 import { composeAdf } from "./adf.js";
+import { MAX_LABELS } from "./labels.js";
 import { dataUrlToBlob, errorText, recordingName, screenshotName } from "./media.js";
 import { TrackerError, type JiraConfig, type SubmitInput, type SubmitResult } from "./types.js";
 
@@ -10,6 +11,26 @@ function hostOf(site: string): string {
 /** Jira labels may not contain spaces. */
 function sanitizeLabels(labels: string[]): string[] {
   return labels.map((l) => l.trim().replace(/\s+/g, "-")).filter(Boolean);
+}
+
+/** Labels used anywhere on the Jira site (Jira has no per-project list), by name. */
+export async function listJiraLabels(config: JiraConfig, signal?: AbortSignal): Promise<string[]> {
+  const host = hostOf(config.site);
+  const auth = btoa(`${config.email}:${config.token}`);
+  const names: string[] = [];
+  for (let startAt = 0; names.length < MAX_LABELS; ) {
+    const res = await fetch(`https://${host}/rest/api/3/label?startAt=${startAt}&maxResults=${MAX_LABELS}`, {
+      headers: { authorization: `Basic ${auth}`, accept: "application/json" },
+      signal,
+    });
+    if (!res.ok) throw new TrackerError(`Jira didn't list the labels: ${await errorText(res)}`, res.status);
+    const page = (await res.json()) as { values?: string[]; isLast?: boolean };
+    const values = page.values ?? [];
+    names.push(...values);
+    if (page.isLast !== false || !values.length) break;
+    startAt += values.length;
+  }
+  return names.slice(0, MAX_LABELS);
 }
 
 export async function submitJira(config: JiraConfig, input: SubmitInput): Promise<SubmitResult> {

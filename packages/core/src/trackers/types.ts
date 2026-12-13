@@ -8,6 +8,10 @@ export interface GithubConfig {
   token: string;
   owner: string;
   repo: string;
+  /** Commit the screenshot and recording to a branch of the repository and link them from the
+   *  issue (GitHub's API has no attachment upload). Off by default: it writes to the repository
+   *  and needs a token with Contents: Read and write. */
+  uploadMedia?: boolean;
 }
 
 export interface JiraConfig {
@@ -46,6 +50,8 @@ export interface SubmitResult {
   key?: string;
   /** Non-fatal warnings — e.g. a screenshot/recording upload failed after the issue was created. */
   attachmentWarnings?: string[];
+  /** Labels the tracker couldn't set. The issue and its attachments are fine. */
+  labelWarnings?: string[];
 }
 
 export interface SubmitInput {

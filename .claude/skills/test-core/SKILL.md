@@ -9,7 +9,7 @@ disable-model-invocation: true
 `packages/core` holds the testable domain logic: the Zod `Ticket` schema, AI text helpers in
 `ai/enhance.ts` (`extractJson`, `describeStep`, `buildContextDigest` — not a model client; model
 calls live in `apps/extension/src/ai/`), redaction helpers, and tracker adapters
-(`submitTicket`, `composeMarkdown`, `composeAdf`, `SCREENSHOT_EMBED`). It's the only package with a
+(`submitTicket`, `composeMarkdown`, `composeAdf`, `attachesScreenshot`). It's the only package with a
 Vitest suite (`packages/core/src/core.test.ts`).
 
 ## Args

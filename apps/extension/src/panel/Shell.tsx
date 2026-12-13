@@ -21,9 +21,9 @@ export function Shell({ children }: { children: ReactNode }) {
         position: "relative",
       }}
     >
-      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <main style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         {children}
-      </div>
+      </main>
     </div>
   );
 }

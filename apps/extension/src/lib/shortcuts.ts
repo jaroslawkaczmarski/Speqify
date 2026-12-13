@@ -15,9 +15,17 @@ export const KEYS = isMac
 
 /** Each shortcut as an ordered list of key labels (render one <kbd> per item). */
 export const SHORTCUTS: Record<string, { label: string; keys: string[] }> = {
-  capture: { label: "Open capture", keys: [KEYS.alt, "S"] },
+  // Opera gives extensions no way to open their sidebar panel, so there's no open shortcut there.
+  ...(import.meta.env.OPERA ? {} : { capture: { label: "Open capture", keys: [KEYS.alt, "S"] } }),
   mute: { label: "Toggle microphone", keys: [KEYS.alt, "M"] },
   stop: { label: "Stop & attach", keys: [KEYS.alt, KEYS.shift, "S"] },
   create: { label: "Create issue", keys: [KEYS.mod, KEYS.enter] },
   cancel: { label: "Cancel / back", keys: [KEYS.esc] },
 };
+
+/** Where the user opens Speqify or changes its open shortcut, per browser. */
+export const OPEN_HINT = import.meta.env.OPERA
+  ? "Open Speqify from its icon in Opera's sidebar."
+  : import.meta.env.FIREFOX
+    ? "Open capture is rebindable in about:addons → ⚙ → Manage Extension Shortcuts."
+    : "Open capture is rebindable at chrome://extensions/shortcuts.";

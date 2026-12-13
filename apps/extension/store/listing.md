@@ -21,44 +21,34 @@ extension does is a common reason for rejection.
 ## Description (en)
 
 Use it for every store. Chrome allows 16,000 characters, Edge 10,000, AMO and Opera have no
-practical limit.
+practical limit. The block is the exact text to paste: one line per paragraph or bullet, no
+Markdown.
 
-> Speqify turns what you see and say into a well-structured issue and files it in your tracker
-> without leaving the page.
->
-> Open the side panel, take a screenshot or record the screen while you explain the problem
-> out loud. Speqify transcribes your voice, drafts the title, description, type and labels, and
-> attaches what the page was doing. You review and edit everything, then create the issue in
-> GitHub Issues, Jira Cloud, Linear or GitLab (including self-hosted GitLab) with one click.
->
-> What you get
-> • Capture a screenshot, a recording of a tab, window or screen, a dragged area, or a picked
->   element.
-> • Talk instead of typing: your voice note is transcribed and turned into a structured draft.
-> • Page context comes with it: the page address, console errors and warnings, uncaught
->   errors, failed network requests, and the steps you took (clicks, typing, scrolling,
->   navigation).
-> • Ticket templates per issue type, automatic labels, and an option to write the ticket in
->   another language than the one you spoke.
-> • Copy the ticket as a prompt for a coding agent such as Claude Code, Cursor or Codex.
-> • Optional: blur personal fields, email addresses and phone numbers on the page while you
->   capture (best-effort).
->
-> Private by design
-> • No Speqify account, no Speqify server, no analytics or telemetry.
-> • Your tracker tokens and AI keys stay in your browser.
-> • AI runs on your device by default: Whisper for speech, and Chrome's built-in Gemini Nano
->   or a small Qwen model for drafting. Models download only when you choose them in Settings.
-> • Prefer a cloud model? Point Speqify at any OpenAI-compatible endpoint (OpenAI, OpenRouter,
->   Ollama and others) with your own key.
->
-> Good to know
-> • GitHub's API doesn't accept file uploads, so for GitHub the screenshot and recording stay
->   in your browser; Jira, Linear and GitLab receive them as attachments.
-> • On-device speech recognition is fastest with WebGPU; without it, transcription runs on the
->   CPU and takes longer.
->
-> Free and open source under the MIT licence.
+```text
+Speqify turns what you see and say into a well-structured issue and files it in your tracker without leaving the page.
+
+Open the side panel, take a screenshot or record the screen while you explain the problem out loud. Speqify transcribes your voice, drafts the title, description, type and labels, and attaches what the page was doing. You review and edit everything, then create the issue in GitHub Issues, Jira Cloud, Linear or GitLab (including self-hosted GitLab) with one click.
+
+What you get
+• Capture a screenshot, a recording of a tab, window or screen, a dragged area, or a picked element.
+• Talk instead of typing: your voice note is transcribed and turned into a structured draft.
+• Page context comes with it: the page address, console errors and warnings, uncaught errors, failed network requests, and the steps you took (clicks, typing, scrolling, navigation).
+• Ticket templates per issue type, automatic labels picked from the ones your tracker already has, and an option to write the ticket in another language than the one you spoke.
+• Copy the ticket as a prompt for a coding agent such as Claude Code, Cursor or Codex.
+• Optional: blur personal fields, email addresses and phone numbers on the page while you capture (best-effort).
+
+Private by design
+• No Speqify account, no Speqify server, no analytics or telemetry.
+• Your tracker tokens and AI keys stay in your browser.
+• AI runs on your device by default: Whisper for speech, and Chrome's built-in Gemini Nano or a small Qwen model for drafting. Models download only when you choose them in Settings.
+• Prefer a cloud model? Point Speqify at any OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama and others) with your own key.
+
+Good to know
+• Jira, Linear and GitLab receive the screenshot and recording as attachments. GitHub's API has no attachment upload, so for GitHub they stay in your browser unless you let Speqify commit them to a branch of the repository (Settings → Integrations).
+• On-device speech recognition is fastest with WebGPU; without it, transcription runs on the CPU and takes longer.
+
+Free and open source under the MIT licence.
+```
 
 ## Screenshots
 
@@ -76,9 +66,11 @@ to 5; 1280×800 is accepted by every store:
 | `04-context-1280x800.png` | Captured page context and "Copy as prompt for a coding agent" |
 | `05-settings-1280x800.png` | On-device AI settings |
 
-Other assets: `logo-300.png` (Edge logo, 300×300), `promo-small-440x280.png` (Chrome small
-promo tile), `promo-marquee-1400x560.png` (Chrome marquee, optional). The extension's own
-128×128 icon is generated into the build (`icon/128.png`).
+Other assets: `icon-128.png` (Chrome Web Store icon, 128×128: 96×96 artwork with transparent
+padding, as Chrome asks), `logo-300.png` (Edge logo, 300×300), `promo-small-440x280.png`
+(Chrome small promo tile), `promo-marquee-1400x560.png` (Chrome marquee, optional). Both
+icon and logo come from `scripts/gen-store-logo.mjs`. The extension's own 128×128 icon is
+generated into the build (`icon/128.png`).
 
 ## Permissions and why they are needed
 
@@ -139,27 +131,18 @@ justifications above.
 ## Notes for reviewers
 
 Paste into Chrome "Test instructions", Edge "Notes for certification", AMO "Notes to reviewer"
-and Opera's reviewer notes.
+and Opera's reviewer notes. Like the description, the block is the exact text to paste.
 
-> No account is needed to install or use Speqify, and there are no Speqify test credentials
-> because there is no Speqify backend.
->
-> 1. Open any web page and click the Speqify toolbar button (or press Alt+S) to open the side
->    panel. In Firefox it opens in the browser's sidebar. In Opera, open Speqify from the
->    sidebar (Alt+S doesn't open it there yet).
-> 2. Choose "Screenshot" and take one, or start a recording; the browser asks which surface to
->    share and, if the microphone is on, for microphone access.
-> 3. After you stop, Speqify shows an editable draft with the captured page context.
-> 4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a
->    tracker in Settings → Integrations, for example a GitHub personal access token with access
->    to a test repository.
->
-> On-device AI is opt-in: Settings → Voice & AI → download a model; nothing downloads before
-> that. Without a model, the draft is filled from the page context and stays editable.
-> Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the
-> page's main world that records the page's own console errors and failed requests into a
-> buffer in page memory. Nothing leaves the browser until the user creates an issue, or
-> drafts one with a remote AI endpoint they set up.
+```text
+No account is needed to install or use Speqify, and there are no Speqify test credentials because there is no Speqify backend.
+
+1. Open any web page and click the Speqify toolbar button (or press Alt+S) to open the side panel. In Firefox it opens in the browser's sidebar. In Opera, open Speqify from its icon in the sidebar; Opera lets extensions open their sidebar only that way, so there is no toolbar button or Alt+S there.
+2. Choose "Screenshot" and take one, or start a recording; the browser asks which surface to share and, if the microphone is on, for microphone access.
+3. After you stop, Speqify shows an editable draft with the captured page context.
+4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a tracker in Settings → Integrations, for example a GitHub personal access token with access to a test repository.
+
+On-device AI is opt-in: Settings → Voice & AI → download a model; nothing downloads before that. Without a model, the draft is filled from the page context and stays editable. Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the page's main world that records the page's own console errors and failed requests into a buffer in page memory. Nothing leaves the browser until the user creates an issue, or drafts one with a remote AI endpoint they set up.
+```
 
 **AMO only:** upload `speqifyextension-<version>-sources.zip` with the Firefox package. Build
 from the repository root with Node 22 and pnpm 9.15: `pnpm install --frozen-lockfile`, then

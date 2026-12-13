@@ -1,13 +1,33 @@
-import { submitGithub } from "./github.js";
-import { submitGitlab } from "./gitlab.js";
-import { submitJira } from "./jira.js";
-import { submitLinear } from "./linear.js";
+import { listGithubLabels, submitGithub } from "./github.js";
+import { listGitlabLabels, submitGitlab } from "./gitlab.js";
+import { listJiraLabels, submitJira } from "./jira.js";
+import { listLinearLabels, submitLinear } from "./linear.js";
 import { TrackerError, type SubmitInput, type SubmitResult, type TrackerConfig } from "./types.js";
 
 export * from "./types.js";
 export { composeAgentPrompt, composeMarkdown } from "./format.js";
 export { composeAdf } from "./adf.js";
-export { SCREENSHOT_EMBED, VIDEO_UPLOAD, extFromMime } from "./media.js";
+export { attachesRecording, attachesScreenshot, extFromMime } from "./media.js";
+export { GITHUB_MEDIA_BRANCH } from "./github.js";
+export { MAX_LABELS, pickLabels } from "./labels.js";
+
+/** The labels the tracker already has, by name, so a draft can stick to them. */
+export function listLabels(config: TrackerConfig, signal?: AbortSignal): Promise<string[]> {
+  switch (config.kind) {
+    case "github":
+      return listGithubLabels(config, signal);
+    case "jira":
+      return listJiraLabels(config, signal);
+    case "linear":
+      return listLinearLabels(config, signal);
+    case "gitlab":
+      return listGitlabLabels(config, signal);
+    default: {
+      const _exhaustive: never = config;
+      throw new TrackerError(`Unknown tracker: ${JSON.stringify(_exhaustive)}`);
+    }
+  }
+}
 
 /** Submit a ticket to whichever tracker the config selects. */
 export function submitTicket(config: TrackerConfig, input: SubmitInput): Promise<SubmitResult> {

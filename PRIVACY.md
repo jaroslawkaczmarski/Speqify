@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-12-10_
+_Last updated: 2026-12-12_
 
 Speqify is a browser extension that turns a screenshot or screen recording, plus your voice
 note, into a structured issue and submits it to your issue tracker. **Speqify has no backend
@@ -65,8 +65,14 @@ act:
    description, labels and the captured page context you kept) to that tracker's API with
    the token you provided. Where the tracker accepts uploads (Jira, Linear, GitLab), the
    screenshot is attached, and so is the screen recording, including your voice, unless you
-   untick "Attach the recording to the issue". Your use of that tracker is governed by
-   **its** privacy policy.
+   untick "Attach the recording to the issue". GitHub's API has no attachment upload, so for
+   GitHub they are attached only if you turn on attachments for that connection: Speqify then
+   commits them to a `speqify-attachments` branch of the repository, where anyone who can read
+   the repository can open them (everyone, in a public repository) until someone deletes
+   them. While it drafts a ticket with automatic labels on, Speqify also reads the project's
+   list of labels from the tracker with the same token, so the draft uses labels the project
+   already has; that request sends nothing from your capture. Your use of that tracker is
+   governed by **its** privacy policy.
 2. **An AI endpoint you choose (optional).** By default, transcription and drafting run on
    your device: Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where
    available. If you configure a remote OpenAI-compatible endpoint instead (for example

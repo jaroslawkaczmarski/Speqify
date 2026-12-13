@@ -3,8 +3,14 @@
 // (imported dynamically by local.ts). It touches no extension APIs: the ORT path
 // is passed in, so the same code works in both contexts.
 import * as transformers from "@huggingface/transformers";
+import { parsePartialObject } from "@speqify/core";
 
-type AnyPipeline = (input: unknown, options?: Record<string, unknown>) => Promise<unknown>;
+export type AnyPipeline = ((
+  input: unknown,
+  options?: Record<string, unknown>,
+) => Promise<unknown>) & {
+  tokenizer?: unknown;
+};
 
 let asr: AnyPipeline | null = null;
 let gen: AnyPipeline | null = null;
@@ -137,19 +143,68 @@ async function whisperLanguage(pcm: Float32Array): Promise<string> {
   return best;
 }
 
-export async function engineTranscribe(pcm: Float32Array, lang?: string): Promise<string> {
+/** A transcribed note and the language it was spoken in, when known (a code such as "pl"). */
+export interface Transcript {
+  text: string;
+  lang?: string;
+}
+
+export async function engineTranscribe(pcm: Float32Array, lang?: string): Promise<Transcript> {
   if (!asr) throw new Error("Local STT model is not loaded");
+  const spoken = lang && lang !== "auto" ? lang : await detectLanguage(pcm);
   const out = (await asr(pcm, {
-    language: lang && lang !== "auto" ? lang : await detectLanguage(pcm),
+    language: spoken,
     task: "transcribe",
     chunk_length_s: 30,
   })) as { text?: string } | { text?: string }[];
-  return (Array.isArray(out) ? out[0]?.text : out.text) ?? "";
+  return { text: (Array.isArray(out) ? out[0]?.text : out.text) ?? "", lang: spoken };
 }
 
-export async function engineGenerate(system: string, user: string): Promise<string> {
+export interface GenerateOptions {
+  /** Stop as soon as the answer is a JSON object holding all of these keys. Small models
+   *  write the keys asked for and then keep inventing more until the token budget runs out,
+   *  which on a CPU costs minutes and cuts the object off unclosed. */
+  stopAfterKeys?: string[];
+}
+
+export async function engineGenerate(
+  system: string,
+  user: string,
+  opts: GenerateOptions = {},
+): Promise<string> {
   if (!gen) throw new Error("Local model is not loaded");
-  const out = (await gen(
+  return generateWith(gen, system, user, opts);
+}
+
+/** The most new tokens a draft may take. With the early stop, drafts in the drafting check
+ *  (e2e/draft-quality.spec.ts) take 70–170, Polish and German ones the most. */
+export const DRAFT_TOKENS = 300;
+
+/** Run a text-generation pipeline on one prompt the way Speqify drafts. Exported for the
+ *  drafting check (e2e/draft-quality.spec.ts), which loads the pipeline in Node. */
+export async function generateWith(
+  pipe: AnyPipeline,
+  system: string,
+  user: string,
+  opts: GenerateOptions = {},
+): Promise<string> {
+  const keys = opts.stopAfterKeys ?? [];
+  const stop = new transformers.InterruptableStoppingCriteria();
+  let answer = "";
+  const streamer = keys.length
+    ? new transformers.TextStreamer(
+        pipe.tokenizer as ConstructorParameters<typeof transformers.TextStreamer>[0],
+        {
+          skip_prompt: true,
+          callback_function: (text: string) => {
+            answer += text;
+            const obj = parsePartialObject(answer);
+            if (obj && keys.every((k) => k in obj)) stop.interrupt();
+          },
+        },
+      )
+    : undefined;
+  const out = (await pipe(
     [
       { role: "system", content: system },
       // "/no_think" keeps Qwen3 out of its default-on reasoning mode, which would
@@ -158,7 +213,7 @@ export async function engineGenerate(system: string, user: string): Promise<stri
     ],
     // Greedy + a tight token budget: a ticket JSON is short, and fewer tokens
     // means a proportionally shorter compute (and shorter stall).
-    { max_new_tokens: 300, do_sample: false },
+    { max_new_tokens: DRAFT_TOKENS, do_sample: false, streamer, stopping_criteria: stop },
   )) as { generated_text?: unknown }[];
   const g = out[0]?.generated_text;
   let text: string;

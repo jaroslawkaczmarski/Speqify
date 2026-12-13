@@ -37,7 +37,7 @@ export function Drafts({
           textAlign: "center",
         }}
       >
-        <div style={{ fontSize: 17, fontWeight: 600 }}>No drafts yet</div>
+        <h1 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>No drafts yet</h1>
         <div style={{ fontSize: 15, color: "var(--sp-text-3)", maxWidth: 288 }}>
           Captures you save before sending appear here so you can resume them later.
         </div>
@@ -51,9 +51,17 @@ export function Drafts({
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="sp-scroll" style={{ flex: 1, overflowY: "auto", padding: 19 }}>
-        <div style={{ fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em", marginBottom: 5 }}>
+        <h1
+          style={{
+            margin: 0,
+            fontSize: 19,
+            fontWeight: 650,
+            letterSpacing: "-0.01em",
+            marginBottom: 5,
+          }}
+        >
           Saved drafts
-        </div>
+        </h1>
         <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginBottom: 17 }}>
           Resume a capture to review and create the issue.
         </div>
@@ -72,6 +80,7 @@ export function Drafts({
               }}
             >
               <div
+                aria-hidden="true"
                 style={{
                   width: 48,
                   height: 36,
@@ -87,6 +96,7 @@ export function Drafts({
                 <Icons.Play size={16} />
               </div>
               <button
+                type="button"
                 onClick={() => onResume(d)}
                 style={{
                   flex: 1,
@@ -115,15 +125,18 @@ export function Drafts({
                 </div>
               </button>
               <button
+                type="button"
                 onClick={() => onResume(d)}
                 className="sp-btn sp-btn-secondary sp-btn-sm"
-                title="Resume"
+                aria-label={`Resume ${d.title}`}
               >
                 Resume
               </button>
               <button
+                type="button"
                 onClick={() => onDelete(d.id)}
                 title="Delete draft"
+                aria-label={`Delete draft ${d.title}`}
                 style={{
                   width: 34,
                   height: 34,

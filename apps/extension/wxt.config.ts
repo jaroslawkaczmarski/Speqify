@@ -98,13 +98,22 @@ export default defineConfig({
 
       // Opera is Chromium but has no `chrome.sidePanel` — it uses `sidebar_action`
       // (like Firefox). Rewrite the Chrome side-panel manifest into Opera's form.
+      // Opera's sidebar API has no way to open the panel from code or a command, so a
+      // toolbar button or Alt+S could do nothing there: drop both, the sidebar icon opens it.
       if (wxt.config.browser === "opera") {
         const m = manifest as Record<string, unknown>;
         delete m.side_panel;
+        delete m.action;
+        delete m.commands;
         if (Array.isArray(manifest.permissions)) {
           manifest.permissions = manifest.permissions.filter((p) => p !== "sidePanel");
         }
-        m.sidebar_action = { default_panel: "sidepanel.html", default_title: "Speqify" };
+        // Opera's sidebar docs mark default_icon as required.
+        m.sidebar_action = {
+          default_panel: "sidepanel.html",
+          default_title: "Speqify",
+          default_icon: "icon/32.png",
+        };
       }
     },
   },

@@ -55,16 +55,30 @@ export function nanoUsable(): boolean {
 const DRAFT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "description", "type", "labels"],
+  required: ["type", "title", "description", "labels"],
   properties: {
+    type: { type: "string", enum: ["bug", "feature", "task", "improvement"] },
     title: { type: "string" },
     description: { type: "string" },
-    type: { type: "string", enum: ["bug", "feature", "task", "improvement"] },
     labels: { type: "array", items: { type: "string" } },
   },
 };
 
-export async function nanoGenerate(system: string, user: string): Promise<string> {
+/** The draft schema; with the tracker's labels, `labels` may only hold the ones in the prompt. */
+function draftSchema(labels?: readonly string[]) {
+  if (!labels?.length) return DRAFT_SCHEMA;
+  const allowed = { type: "string", enum: [...labels] };
+  return {
+    ...DRAFT_SCHEMA,
+    properties: { ...DRAFT_SCHEMA.properties, labels: { type: "array", items: allowed } },
+  };
+}
+
+export async function nanoGenerate(
+  system: string,
+  user: string,
+  labels?: readonly string[],
+): Promise<string> {
   const api = lm();
   if (!api) throw new Error("Chrome built-in AI is not available");
   const session = await api.create({
@@ -73,7 +87,7 @@ export async function nanoGenerate(system: string, user: string): Promise<string
     topK: 3,
   });
   try {
-    return await session.prompt(user, { responseConstraint: DRAFT_SCHEMA });
+    return await session.prompt(user, { responseConstraint: draftSchema(labels) });
   } finally {
     session.destroy?.();
   }
