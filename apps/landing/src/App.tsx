@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Icons, SpeqifyWordmark, Trackers } from "@speqify/ui";
+import { FAQ } from "./faq";
 
 /** Reactive media query. Inline styles can't use CSS @media, so structural
  *  breakpoints (grid columns, stacking, nav collapse) are driven
@@ -602,17 +603,6 @@ function OpenSource() {
     </section>
   );
 }
-
-const FAQ = [
-  { q: "Where does my recording go?", a: "Never to us: Speqify has no server. With the on-device models, your voice is transcribed on your computer; if you set up your own AI endpoint, the audio goes there instead. When you create an issue in Jira, Linear, or GitLab, the screen recording, voice included, is attached to it unless you untick “Attach the recording to the issue”." },
-  { q: "Can I record pages with customer data?", a: "Turn on “Blur personal data” first. While you capture, Speqify blurs form fields, email addresses, and phone numbers on the page, plus anything matching selectors you add, and hides them in the recorded steps. It's best-effort: iframes, canvas, and images aren't covered, so check the capture before you send it." },
-  { q: "Which browsers do you support?", a: "Chromium browsers (Chrome, Edge, Brave, Arc, Opera) today, plus a Firefox build (Firefox 140 or later). Safari is planned." },
-  { q: "Can I use Speqify on internal apps?", a: "Yes. Speqify works on any page you can open, including localhost, staging environments, and intranet apps behind SSO." },
-  { q: "Where do my tracker keys live?", a: "Only in your browser's local storage. There is no Speqify account and no server; your tracker token is only ever sent to your tracker, with the issues you create." },
-  { q: "Do I need an account?", a: "No. Speqify works straight out of the install. You paste your own tracker API key and everything stays in your browser." },
-  { q: "Is it free? What does it cost?", a: "It's free — there are no paid tiers and no accounts. Speqify is open source under the MIT license, so it's $0 forever. Run the models locally at no cost, or bring your own API key for a cloud endpoint." },
-  { q: "Is Speqify open source?", a: "Yes. The extension, the shared core, and the UI are all on GitHub under the MIT license. Read the code, audit it, fork it, self-host it, or open a pull request." },
-];
 
 function Faq() {
   return (
