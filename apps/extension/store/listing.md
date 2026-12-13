@@ -143,6 +143,8 @@ No account is needed to install or use Speqify, and there are no Speqify test cr
 4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a tracker in Settings → Integrations, for example a GitHub personal access token with access to a test repository.
 
 On-device AI is opt-in: Settings → Voice & AI → download a model; nothing downloads before that. Without a model, the draft is filled from the page context and stays editable. Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the page's main world that records the page's own console errors and failed requests into a buffer in page memory. Nothing leaves the browser until the user creates an issue, or drafts one with a remote AI endpoint they set up.
+
+Agent mode (off by default): only when the user picks "Your AI agent" in Settings → Voice & AI does the open side panel talk to a connector the user runs on their own computer (the open-source speqify-mcp npm package), at http://127.0.0.1:47600 with a pairing code. It contacts no other host for this, and without the connector nothing happens.
 ```
 
 **AMO only:** upload `speqifyextension-<version>-sources.zip` with the Firefox package. Build
