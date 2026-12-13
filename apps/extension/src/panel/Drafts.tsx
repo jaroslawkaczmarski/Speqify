@@ -25,7 +25,18 @@ export function Drafts({
 }) {
   if (!drafts.length) {
     return (
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, padding: 29, textAlign: "center" }}>
+      <div
+        style={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 14,
+          padding: 29,
+          textAlign: "center",
+        }}
+      >
         <div style={{ fontSize: 17, fontWeight: 600 }}>No drafts yet</div>
         <div style={{ fontSize: 15, color: "var(--sp-text-3)", maxWidth: 288 }}>
           Captures you save before sending appear here so you can resume them later.
@@ -40,7 +51,9 @@ export function Drafts({
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="sp-scroll" style={{ flex: 1, overflowY: "auto", padding: 19 }}>
-        <div style={{ fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em", marginBottom: 5 }}>Saved drafts</div>
+        <div style={{ fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em", marginBottom: 5 }}>
+          Saved drafts
+        </div>
         <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginBottom: 17 }}>
           Resume a capture to review and create the issue.
         </div>
@@ -48,25 +61,81 @@ export function Drafts({
           {drafts.map((d) => (
             <div
               key={d.id}
-              style={{ display: "flex", alignItems: "center", gap: 12, padding: 14, background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12 }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: 14,
+                background: "var(--sp-surface)",
+                border: "1px solid var(--sp-border)",
+                borderRadius: 12,
+              }}
             >
-              <div style={{ width: 48, height: 36, borderRadius: 7, background: "#0E0C0A", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", flexShrink: 0 }}>
+              <div
+                style={{
+                  width: 48,
+                  height: 36,
+                  borderRadius: 7,
+                  background: "#0E0C0A",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#fff",
+                  flexShrink: 0,
+                }}
+              >
                 <Icons.Play size={16} />
               </div>
               <button
                 onClick={() => onResume(d)}
-                style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  textAlign: "left",
+                  background: "none",
+                  border: "none",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
               >
-                <div style={{ fontSize: 16, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.title}</div>
-                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{ago(d.createdAt)}{d.video ? " · video" : ""}</div>
+                <div
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 600,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {d.title}
+                </div>
+                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                  {ago(d.createdAt)}
+                  {d.video ? " · video" : ""}
+                </div>
               </button>
-              <button onClick={() => onResume(d)} className="sp-btn sp-btn-secondary sp-btn-sm" title="Resume">
+              <button
+                onClick={() => onResume(d)}
+                className="sp-btn sp-btn-secondary sp-btn-sm"
+                title="Resume"
+              >
                 Resume
               </button>
               <button
                 onClick={() => onDelete(d.id)}
                 title="Delete draft"
-                style={{ width: 34, height: 34, borderRadius: 7, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "transparent", border: "none", cursor: "pointer", color: "var(--sp-text-3)" }}
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 7,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  color: "var(--sp-text-3)",
+                }}
               >
                 <Icons.Trash size={17} />
               </button>
@@ -74,8 +143,18 @@ export function Drafts({
           ))}
         </div>
       </div>
-      <div style={{ padding: 14, borderTop: "1px solid var(--sp-border)", background: "var(--sp-surface)" }}>
-        <button className="sp-btn sp-btn-secondary" style={{ width: "100%", justifyContent: "center" }} onClick={onBack}>
+      <div
+        style={{
+          padding: 14,
+          borderTop: "1px solid var(--sp-border)",
+          background: "var(--sp-surface)",
+        }}
+      >
+        <button
+          className="sp-btn sp-btn-secondary"
+          style={{ width: "100%", justifyContent: "center" }}
+          onClick={onBack}
+        >
           Back to capture
         </button>
       </div>

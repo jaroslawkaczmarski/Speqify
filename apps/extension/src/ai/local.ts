@@ -32,14 +32,24 @@ let asrLoaded = false;
 let genLoaded = false;
 let seq = 0;
 
-type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; onProgress?: (p: LoadProgress) => void };
+type Pending = {
+  resolve: (v: unknown) => void;
+  reject: (e: Error) => void;
+  onProgress?: (p: LoadProgress) => void;
+};
 const pending = new Map<number, Pending>();
 
 function spawnWorker(): Worker | null {
   try {
     const w = new LocalWorker();
     w.onmessage = (e: MessageEvent) => {
-      const m = e.data as { id: number; type: string; progress?: LoadProgress; result?: unknown; error?: string };
+      const m = e.data as {
+        id: number;
+        type: string;
+        progress?: LoadProgress;
+        result?: unknown;
+        error?: string;
+      };
       const p = pending.get(m.id);
       if (!p) return;
       if (m.type === "progress") {
@@ -57,7 +67,12 @@ function spawnWorker(): Worker | null {
   }
 }
 
-function callWorker<T>(method: string, payload: unknown, onProgress?: (p: LoadProgress) => void, transfer?: Transferable[]): Promise<T> {
+function callWorker<T>(
+  method: string,
+  payload: unknown,
+  onProgress?: (p: LoadProgress) => void,
+  transfer?: Transferable[],
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, onProgress });
@@ -84,7 +99,9 @@ async function requestPersistentStorage(): Promise<void> {
     const sm = navigator.storage;
     if (!sm?.persist || !sm.persisted || (await sm.persisted())) return;
     if (!(await sm.persist())) {
-      console.warn("[speqify] Persistent storage denied — the on-device model cache may be evicted by the browser.");
+      console.warn(
+        "[speqify] Persistent storage denied — the on-device model cache may be evicted by the browser.",
+      );
     }
   } catch {
     /* best-effort — never block model loading on this */
@@ -148,7 +165,8 @@ export async function loadLocal(
 }
 
 export async function localTranscribe(pcm: Float32Array, lang?: string): Promise<string> {
-  if (usingWorker && worker) return callWorker<string>("transcribe", { pcm, lang }, undefined, [pcm.buffer]);
+  if (usingWorker && worker)
+    return callWorker<string>("transcribe", { pcm, lang }, undefined, [pcm.buffer]);
   return (await engine()).engineTranscribe(pcm, lang);
 }
 
@@ -162,7 +180,8 @@ export async function localGenerate(system: string, user: string): Promise<strin
 export async function blobToPcm16k(blob: Blob): Promise<Float32Array> {
   const arrayBuffer = await blob.arrayBuffer();
   const AC: typeof AudioContext =
-    window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AC();
   let decoded: AudioBuffer;
   try {

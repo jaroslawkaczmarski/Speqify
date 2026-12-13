@@ -1,6 +1,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-export function Toggle({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+export function Toggle({
+  on,
+  onChange,
+  disabled,
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
     <button
       onClick={() => !disabled && onChange(!on)}
@@ -61,7 +69,11 @@ export function ToggleChip({
         cursor: "pointer",
         background: on ? (subtle ? "var(--sp-surface-2)" : "var(--sp-indigo-50)") : "transparent",
         border: "1px solid",
-        borderColor: on ? (subtle ? "var(--sp-border)" : "var(--sp-indigo-200)") : "var(--sp-border)",
+        borderColor: on
+          ? subtle
+            ? "var(--sp-border)"
+            : "var(--sp-indigo-200)"
+          : "var(--sp-border)",
         color: on ? (subtle ? "var(--sp-text-2)" : "var(--sp-indigo-700)") : "var(--sp-text-3)",
         fontSize: 14,
         fontWeight: 600,
@@ -126,7 +138,14 @@ export function RecordingWaveform({
       {Array.from({ length: bars }).map((_, i) => (
         <div
           key={i}
-          style={{ width: 2, height: 4, background: color, opacity: 0.3, borderRadius: 1, transition: "height .06s linear" }}
+          style={{
+            width: 2,
+            height: 4,
+            background: color,
+            opacity: 0.3,
+            borderRadius: 1,
+            transition: "height .06s linear",
+          }}
         />
       ))}
     </div>

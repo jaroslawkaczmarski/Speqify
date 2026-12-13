@@ -10,9 +10,11 @@ type Source = CaptureDefaults["source"];
 function useMicPermission(): string {
   const [state, setState] = useState<string>("unknown");
   useEffect(() => {
-    const perms = (navigator as Navigator & {
-      permissions?: { query?: (d: { name: PermissionName }) => Promise<PermissionStatus> };
-    }).permissions;
+    const perms = (
+      navigator as Navigator & {
+        permissions?: { query?: (d: { name: PermissionName }) => Promise<PermissionStatus> };
+      }
+    ).permissions;
     let status: PermissionStatus | undefined;
     perms
       ?.query?.({ name: "microphone" as PermissionName })
@@ -81,7 +83,10 @@ function SourceOption({
         <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
           <span style={{ fontSize: 16, fontWeight: 600 }}>{label}</span>
           {badge && (
-            <span className="sp-chip sp-chip-indigo" style={{ height: 19, fontSize: 11, padding: "0 6px" }}>
+            <span
+              className="sp-chip sp-chip-indigo"
+              style={{ height: 19, fontSize: 11, padding: "0 6px" }}
+            >
               {badge}
             </span>
           )}
@@ -123,7 +128,19 @@ const navBtnS: CSSProperties = {
   flexShrink: 0,
 };
 
-function TypeBtn({ icon, label, desc, sel, onClick }: { icon: ReactNode; label: string; desc: string; sel: boolean; onClick: () => void }) {
+function TypeBtn({
+  icon,
+  label,
+  desc,
+  sel,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  desc: string;
+  sel: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       onClick={onClick}
@@ -144,7 +161,14 @@ function TypeBtn({ icon, label, desc, sel, onClick }: { icon: ReactNode; label: 
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span style={{ color: sel ? "var(--sp-indigo-700)" : "var(--sp-text-2)", display: "inline-flex" }}>{icon}</span>
+        <span
+          style={{
+            color: sel ? "var(--sp-indigo-700)" : "var(--sp-text-2)",
+            display: "inline-flex",
+          }}
+        >
+          {icon}
+        </span>
         <span style={{ fontSize: 15, fontWeight: 650 }}>{label}</span>
       </div>
       <span style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{desc}</span>
@@ -187,7 +211,9 @@ export function SourcePicker({
       <div className="sp-scroll" style={{ flex: 1, overflowY: "auto", padding: 19 }}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 17 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em" }}>What do you want to capture?</div>
+            <div style={{ fontSize: 19, fontWeight: 650, letterSpacing: "-0.01em" }}>
+              What do you want to capture?
+            </div>
             <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>
               {isRec
                 ? "Pick a source, choose your options, then start the recording."
@@ -227,7 +253,17 @@ export function SourcePicker({
         </div>
 
         {error && (
-          <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 10, background: "var(--sp-danger-bg)", border: "1px solid #FECACA", color: "var(--sp-danger)", fontSize: 14 }}>
+          <div
+            style={{
+              marginBottom: 14,
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "var(--sp-danger-bg)",
+              border: "1px solid #FECACA",
+              color: "var(--sp-danger)",
+              fontSize: 14,
+            }}
+          >
             {error}
           </div>
         )}
@@ -235,45 +271,146 @@ export function SourcePicker({
         {aiNotReady && (
           <button
             onClick={() => onSettings("voice")}
-            style={{ width: "100%", textAlign: "left", marginBottom: 14, padding: "12px 14px", borderRadius: 10, background: "#FEF3C7", border: "1px solid #F59E0B", color: "#7C2D12", fontSize: 14, lineHeight: 1.45, cursor: "pointer", display: "flex", gap: 10, alignItems: "flex-start" }}
+            style={{
+              width: "100%",
+              textAlign: "left",
+              marginBottom: 14,
+              padding: "12px 14px",
+              borderRadius: 10,
+              background: "#FEF3C7",
+              border: "1px solid #F59E0B",
+              color: "#7C2D12",
+              fontSize: 14,
+              lineHeight: 1.45,
+              cursor: "pointer",
+              display: "flex",
+              gap: 10,
+              alignItems: "flex-start",
+            }}
           >
             <Icons.Cog size={17} style={{ flexShrink: 0, marginTop: 1, color: "#B45309" }} />
             <span>
               {aiNotReady}{" "}
-              <u style={{ fontWeight: 700, whiteSpace: "nowrap" }}>Open Voice &amp; AI settings →</u>
+              <u style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                Open Voice &amp; AI settings →
+              </u>
             </span>
           </button>
         )}
 
         <div style={{ display: "flex", gap: 10 }}>
-          <TypeBtn sel={!isRec} onClick={() => setMode("screenshot")} icon={<Icons.Image size={18} />} label="Screenshot" desc="One still frame" />
-          <TypeBtn sel={isRec} onClick={() => setMode("recording")} icon={<div style={{ width: 12, height: 12, borderRadius: 1199, background: "#DC2626" }} />} label="Recording" desc="Screen video + steps" />
+          <TypeBtn
+            sel={!isRec}
+            onClick={() => setMode("screenshot")}
+            icon={<Icons.Image size={18} />}
+            label="Screenshot"
+            desc="One still frame"
+          />
+          <TypeBtn
+            sel={isRec}
+            onClick={() => setMode("recording")}
+            icon={
+              <div style={{ width: 12, height: 12, borderRadius: 1199, background: "#DC2626" }} />
+            }
+            label="Recording"
+            desc="Screen video + steps"
+          />
         </div>
 
         <SectionLabel>{isRec ? "Record from" : "Screenshot of"}</SectionLabel>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <SourceOption sel={capture.source === "area"} onClick={() => setSource("area")} icon={<Icons.Crop size={22} />} label="Custom area" desc={isRec ? "Drag a region of this tab; the recording is cropped to it." : "Drag a region of this tab to crop the screenshot."} badge="recommended" />
-          <SourceOption sel={capture.source === "element"} onClick={() => setSource("element")} icon={<Icons.Crosshair size={22} />} label="Element" desc={isRec ? "Click a DOM element to crop the recording to it." : "Click a DOM element to crop the screenshot to it."} />
-          <SourceOption sel={capture.source === "tab"} onClick={() => setSource("tab")} icon={<Icons.Image size={22} />} label="Current tab" desc={isRec ? "The whole browser tab. Click rings drawn when cursor highlight is on." : "The whole visible browser tab."} />
+          <SourceOption
+            sel={capture.source === "area"}
+            onClick={() => setSource("area")}
+            icon={<Icons.Crop size={22} />}
+            label="Custom area"
+            desc={
+              isRec
+                ? "Drag a region of this tab; the recording is cropped to it."
+                : "Drag a region of this tab to crop the screenshot."
+            }
+            badge="recommended"
+          />
+          <SourceOption
+            sel={capture.source === "element"}
+            onClick={() => setSource("element")}
+            icon={<Icons.Crosshair size={22} />}
+            label="Element"
+            desc={
+              isRec
+                ? "Click a DOM element to crop the recording to it."
+                : "Click a DOM element to crop the screenshot to it."
+            }
+          />
+          <SourceOption
+            sel={capture.source === "tab"}
+            onClick={() => setSource("tab")}
+            icon={<Icons.Image size={22} />}
+            label="Current tab"
+            desc={
+              isRec
+                ? "The whole browser tab. Click rings drawn when cursor highlight is on."
+                : "The whole visible browser tab."
+            }
+          />
           {isRec && (
-            <SourceOption sel={capture.source === "window"} onClick={() => setSource("window")} icon={<Icons.Layers size={22} />} label="Window or screen" desc="Anything on your desktop — for cross-app bug demos." />
+            <SourceOption
+              sel={capture.source === "window"}
+              onClick={() => setSource("window")}
+              icon={<Icons.Layers size={22} />}
+              label="Window or screen"
+              desc="Anything on your desktop — for cross-app bug demos."
+            />
           )}
         </div>
 
         {isRec && (capture.source === "area" || capture.source === "element") && (
-          <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 10, background: "var(--sp-indigo-50)", border: "1px solid var(--sp-indigo-100)", color: "var(--sp-indigo-700)", fontSize: 14, lineHeight: 1.45 }}>
+          <div
+            style={{
+              marginTop: 10,
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "var(--sp-indigo-50)",
+              border: "1px solid var(--sp-indigo-100)",
+              color: "var(--sp-indigo-700)",
+              fontSize: 14,
+              lineHeight: 1.45,
+            }}
+          >
             In the share prompt, choose <b>This tab</b> — the crop lines up with the page you're on.
           </div>
         )}
 
         <SectionLabel>Options</SectionLabel>
-        <div style={{ background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 14px" }}>
+        <div
+          style={{
+            background: "var(--sp-surface)",
+            border: "1px solid var(--sp-border)",
+            borderRadius: 12,
+            padding: "5px 14px",
+          }}
+        >
           <label style={{ ...rowS, cursor: micUsable ? undefined : "default" }}>
-            <Icons.Mic size={17} style={{ color: micUsable ? "var(--sp-text-3)" : "var(--sp-text-4)" }} />
+            <Icons.Mic
+              size={17}
+              style={{ color: micUsable ? "var(--sp-text-3)" : "var(--sp-text-4)" }}
+            />
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 15, fontWeight: 600, color: micUsable ? undefined : "var(--sp-text-3)" }}>{isRec ? "Record voice over" : "Dictate the description"}</div>
+              <div
+                style={{
+                  fontSize: 15,
+                  fontWeight: 600,
+                  color: micUsable ? undefined : "var(--sp-text-3)",
+                }}
+              >
+                {isRec ? "Record voice over" : "Dictate the description"}
+              </div>
               {micUsable ? (
-                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{isRec ? "Narrate while you reproduce. Transcribed automatically." : "Off: you fill the form. On: record a voice note → AI drafts it."}</div>
+                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                  {isRec
+                    ? "Narrate while you reproduce. Transcribed automatically."
+                    : "Off: you fill the form. On: record a voice note → AI drafts it."}
+                </div>
               ) : (
                 <div style={{ fontSize: 13, color: "#B45309" }}>
                   Microphone access not granted.{" "}
@@ -283,21 +420,36 @@ export function SourcePicker({
                       e.preventDefault();
                       onSettings("voice");
                     }}
-                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--sp-indigo-600)", fontWeight: 600, textDecoration: "underline", font: "inherit" }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      cursor: "pointer",
+                      color: "var(--sp-indigo-600)",
+                      fontWeight: 600,
+                      textDecoration: "underline",
+                      font: "inherit",
+                    }}
                   >
                     Allow in Settings
                   </button>
                 </div>
               )}
             </div>
-            <Toggle on={micUsable && capture.mic} onChange={(mic) => setCapture({ mic })} disabled={!micUsable} />
+            <Toggle
+              on={micUsable && capture.mic}
+              onChange={(mic) => setCapture({ mic })}
+              disabled={!micUsable}
+            />
           </label>
           {isRec && (
             <label style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
               <Icons.Crosshair size={17} style={{ color: "var(--sp-text-3)" }} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 15, fontWeight: 600 }}>Highlight cursor</div>
-                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>Adds a ring around clicks for clarity.</div>
+                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                  Adds a ring around clicks for clarity.
+                </div>
               </div>
               <Toggle on={capture.cursor} onChange={(cursor) => setCapture({ cursor })} />
             </label>
@@ -307,13 +459,17 @@ export function SourcePicker({
               <Icons.Globe size={17} style={{ color: "var(--sp-text-3)" }} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 15, fontWeight: 600 }}>Quality</div>
-                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>1080p, 30 fps · ~3 MB per minute</div>
+                <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                  1080p, 30 fps · ~3 MB per minute
+                </div>
               </div>
               <select
                 className="sp-input"
                 style={{ width: 115, height: 34, padding: "0 7px", fontSize: 13 }}
                 value={capture.quality}
-                onChange={(e) => setCapture({ quality: e.target.value as CaptureDefaults["quality"] })}
+                onChange={(e) =>
+                  setCapture({ quality: e.target.value as CaptureDefaults["quality"] })
+                }
               >
                 <option value="720">720p</option>
                 <option value="1080">1080p</option>
@@ -322,18 +478,31 @@ export function SourcePicker({
             </div>
           )}
           <label style={{ ...rowS, borderTop: "1px solid var(--sp-border)" }}>
-            <Icons.Lock size={17} style={{ color: capture.mask ? "var(--sp-indigo-600)" : "var(--sp-text-3)" }} />
+            <Icons.Lock
+              size={17}
+              style={{ color: capture.mask ? "var(--sp-indigo-600)" : "var(--sp-text-3)" }}
+            />
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 15, fontWeight: 600 }}>Blur personal data</div>
               <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
-                Best-effort: blurs emails, phone numbers and personal form fields on this page while capturing.{" "}
+                Best-effort: blurs emails, phone numbers and personal form fields on this page while
+                capturing.{" "}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.preventDefault();
                     onSettings("privacy");
                   }}
-                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--sp-indigo-600)", fontWeight: 600, textDecoration: "underline", font: "inherit" }}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                    color: "var(--sp-indigo-600)",
+                    fontWeight: 600,
+                    textDecoration: "underline",
+                    font: "inherit",
+                  }}
                 >
                   More
                 </button>
@@ -346,15 +515,32 @@ export function SourcePicker({
         {isRec && (
           <>
             <SectionLabel>Add-ons</SectionLabel>
-            <div style={{ background: "var(--sp-surface)", border: "1px solid var(--sp-border)", borderRadius: 12, padding: "5px 14px" }}>
+            <div
+              style={{
+                background: "var(--sp-surface)",
+                border: "1px solid var(--sp-border)",
+                borderRadius: 12,
+                padding: "5px 14px",
+              }}
+            >
               <label style={rowS}>
-                <Icons.Bolt size={17} style={{ color: capture.repro ? "#7C3AED" : "var(--sp-text-3)" }} />
+                <Icons.Bolt
+                  size={17}
+                  style={{ color: capture.repro ? "#7C3AED" : "var(--sp-text-3)" }}
+                />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
                     <span style={{ fontSize: 15, fontWeight: 600 }}>Record reproduction steps</span>
-                    <span className="sp-chip" style={{ height: 19, fontSize: 11, padding: "0 6px" }}>Default on</span>
+                    <span
+                      className="sp-chip"
+                      style={{ height: 19, fontSize: 11, padding: "0 6px" }}
+                    >
+                      Default on
+                    </span>
                   </div>
-                  <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>Captures every click, input & URL change as a replayable timeline.</div>
+                  <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
+                    Captures every click, input & URL change as a replayable timeline.
+                  </div>
                 </div>
                 <Toggle on={capture.repro} onChange={(repro) => setCapture({ repro })} />
               </label>
@@ -363,12 +549,31 @@ export function SourcePicker({
         )}
       </div>
 
-      <div style={{ padding: 14, borderTop: "1px solid var(--sp-border)", display: "flex", gap: 10, background: "var(--sp-surface)" }}>
-        <button onClick={onCancel} className="sp-btn sp-btn-secondary" style={{ flex: 1, justifyContent: "center" }}>Cancel</button>
-        <button onClick={onStart} className="sp-btn sp-btn-primary" style={{ flex: 2, justifyContent: "center" }}>
+      <div
+        style={{
+          padding: 14,
+          borderTop: "1px solid var(--sp-border)",
+          display: "flex",
+          gap: 10,
+          background: "var(--sp-surface)",
+        }}
+      >
+        <button
+          onClick={onCancel}
+          className="sp-btn sp-btn-secondary"
+          style={{ flex: 1, justifyContent: "center" }}
+        >
+          Cancel
+        </button>
+        <button
+          onClick={onStart}
+          className="sp-btn sp-btn-primary"
+          style={{ flex: 2, justifyContent: "center" }}
+        >
           {isRec ? (
             <>
-              <div style={{ width: 10, height: 10, borderRadius: 1199, background: "#fff" }} /> Start recording
+              <div style={{ width: 10, height: 10, borderRadius: 1199, background: "#fff" }} />{" "}
+              Start recording
             </>
           ) : (
             <>
@@ -383,7 +588,17 @@ export function SourcePicker({
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <div style={{ fontSize: 13, fontWeight: 600, color: "var(--sp-text-3)", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 22, marginBottom: 10 }}>
+    <div
+      style={{
+        fontSize: 13,
+        fontWeight: 600,
+        color: "var(--sp-text-3)",
+        textTransform: "uppercase",
+        letterSpacing: "0.05em",
+        marginTop: 22,
+        marginBottom: 10,
+      }}
+    >
       {children}
     </div>
   );

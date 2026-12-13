@@ -1,4 +1,13 @@
-import { TicketSchema, emptyTicket, extractJson, isLocalEndpoint, isSafeEndpoint, type CaptureContext, type Ticket, type TicketType } from "@speqify/core";
+import {
+  TicketSchema,
+  emptyTicket,
+  extractJson,
+  isLocalEndpoint,
+  isSafeEndpoint,
+  type CaptureContext,
+  type Ticket,
+  type TicketType,
+} from "@speqify/core";
 import type { AiConfig, RemoteEndpoint } from "@/store";
 import { buildDraftSystem, buildDraftUser } from "./prompt";
 import { blobToPcm16k, loadLocal, localGenerate, localTranscribe } from "./local";

@@ -14,10 +14,16 @@ function authHeaders(cfg: RemoteEndpoint): Record<string, string> {
 }
 
 /** OpenAI-compatible /audio/transcriptions (Whisper). */
-export async function remoteTranscribe(cfg: RemoteEndpoint, audio: Blob, lang?: string): Promise<string> {
+export async function remoteTranscribe(
+  cfg: RemoteEndpoint,
+  audio: Blob,
+  lang?: string,
+): Promise<string> {
   const model = cfg.model.trim();
   if (!model) {
-    throw new Error("No transcription model set for this endpoint (audio → text not supported here).");
+    throw new Error(
+      "No transcription model set for this endpoint (audio → text not supported here).",
+    );
   }
   const ext = extFromMime(audio.type, "webm");
   const form = new FormData();
@@ -35,7 +41,11 @@ export async function remoteTranscribe(cfg: RemoteEndpoint, audio: Blob, lang?: 
 }
 
 /** OpenAI-compatible /chat/completions. */
-export async function remoteChat(cfg: RemoteEndpoint, system: string, user: string): Promise<string> {
+export async function remoteChat(
+  cfg: RemoteEndpoint,
+  system: string,
+  user: string,
+): Promise<string> {
   const res = await fetch(`${base(cfg)}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...authHeaders(cfg) },

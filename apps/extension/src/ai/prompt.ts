@@ -31,7 +31,11 @@ function templatesBlock(templates?: Partial<Record<TicketType, string>>): string
   );
   if (!entries.length) return "";
   const lines = entries.map(([type, body]) => `### ${type}\n${(body ?? "").trim()}`);
-  return ["", "Description templates by type — use the one matching the type you assign:", ...lines].join("\n");
+  return [
+    "",
+    "Description templates by type — use the one matching the type you assign:",
+    ...lines,
+  ].join("\n");
 }
 
 export function buildDraftUser(

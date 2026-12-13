@@ -105,9 +105,19 @@ interface SettingsState {
 export function defaultAiConfig(): AiConfig {
   return {
     voiceMode: "local",
-    voiceRemote: { preset: "openai", endpoint: "https://api.openai.com/v1", apiKey: "", model: "whisper-1" },
+    voiceRemote: {
+      preset: "openai",
+      endpoint: "https://api.openai.com/v1",
+      apiKey: "",
+      model: "whisper-1",
+    },
     draftMode: "local",
-    draftRemote: { preset: "openrouter", endpoint: "https://openrouter.ai/api/v1", apiKey: "", model: "anthropic/claude-3.5-haiku" },
+    draftRemote: {
+      preset: "openrouter",
+      endpoint: "https://openrouter.ai/api/v1",
+      apiKey: "",
+      model: "anthropic/claude-3.5-haiku",
+    },
     localTier: "light",
     speechDownloaded: false,
     llmDownloaded: false,
@@ -138,7 +148,8 @@ function migrateAi(ai: Record<string, unknown> | undefined): AiConfig {
   // Keep drafting on the old mode, but only keep voice on "remote" if it had a
   // transcription model — otherwise use local Whisper so transcription still works.
   const draftMode: AiMode = ai.mode === "remote" ? "remote" : "local";
-  const voiceMode: AiMode = draftMode === "remote" && (oldRemote.sttModel ?? "").trim() ? "remote" : "local";
+  const voiceMode: AiMode =
+    draftMode === "remote" && (oldRemote.sttModel ?? "").trim() ? "remote" : "local";
   return {
     ...base,
     voiceMode,
@@ -173,7 +184,16 @@ export const useSettings = create<SettingsState>()(
       onboarded: false,
       tracker: null,
       ai: defaultAiConfig(),
-      capture: { mode: "recording", source: "area", mic: true, cursor: true, repro: true, quality: "1080", mask: false, maskSelectors: "" },
+      capture: {
+        mode: "recording",
+        source: "area",
+        mic: true,
+        cursor: true,
+        repro: true,
+        quality: "1080",
+        mask: false,
+        maskSelectors: "",
+      },
       templates: defaultTemplates(),
       setOnboarded: (onboarded) => set({ onboarded }),
       setTracker: (tracker) => set({ tracker }),
@@ -186,7 +206,13 @@ export const useSettings = create<SettingsState>()(
       name: "speqify-settings-v2",
       version: 1,
       storage: createJSONStorage(() => chromeStorage),
-      partialize: ({ onboarded, tracker, ai, capture, templates }) => ({ onboarded, tracker, ai, capture, templates }),
+      partialize: ({ onboarded, tracker, ai, capture, templates }) => ({
+        onboarded,
+        tracker,
+        ai,
+        capture,
+        templates,
+      }),
       // v0→v1: the on-device drafting model changed (Qwen2.5 → Qwen3), so a stored
       // "downloaded" flag no longer matches a cached model — clear it so Settings
       // prompts a fresh download instead of silently re-fetching at first draft.
@@ -203,7 +229,12 @@ export const useSettings = create<SettingsState>()(
         const p = (persisted ?? {}) as Partial<SettingsState> & { ai?: Record<string, unknown> };
         // Underlay capture defaults so a field added after a user first persisted
         // (e.g. `mode`) is never undefined.
-        return { ...current, ...p, ai: migrateAi(p.ai), capture: { ...current.capture, ...(p.capture ?? {}) } };
+        return {
+          ...current,
+          ...p,
+          ai: migrateAi(p.ai),
+          capture: { ...current.capture, ...(p.capture ?? {}) },
+        };
       },
       onRehydrateStorage: () => () => useSettings.setState({ hydrated: true }),
     },
@@ -211,7 +242,9 @@ export const useSettings = create<SettingsState>()(
 );
 
 /** Friendly name + sub-label for a configured tracker, used in Review destination. */
-export function trackerDisplay(tracker: TrackerConfig | null): { name: string; sub: string; kind: TrackerKind } | null {
+export function trackerDisplay(
+  tracker: TrackerConfig | null,
+): { name: string; sub: string; kind: TrackerKind } | null {
   if (!tracker) return null;
   switch (tracker.kind) {
     case "github":

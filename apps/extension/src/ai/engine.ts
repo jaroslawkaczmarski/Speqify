@@ -46,7 +46,10 @@ function webGpuSupport(): Promise<GpuSupport> {
   return gpuSupport;
 }
 
-export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown) => void): Promise<void> {
+export async function engineLoad(
+  opts: EngineLoadOpts,
+  onProgress?: (p: unknown) => void,
+): Promise<void> {
   const { pipeline } = transformers;
   if (!configured) {
     // ONNX Runtime Web's wasm/mjs must be served from the extension itself: the MV3
@@ -72,8 +75,17 @@ export async function engineLoad(opts: EngineLoadOpts, onProgress?: (p: unknown)
   // whisper"), so it stays q4 — which runs on GPU and CPU. Qwen3 ships a q4f16 build
   // that's smaller and faster on a GPU with fp16 shaders; q4 runs everywhere else.
   const asrOpts = { dtype: "q4", device, progress_callback: onProgress } as Record<string, unknown>;
-  const llmOpts = { dtype: gpu === "f16" ? "q4f16" : "q4", device, progress_callback: onProgress } as Record<string, unknown>;
-  if (opts.needAsr && !asr) asr = (await pipeline("automatic-speech-recognition", opts.models.stt, asrOpts)) as unknown as AnyPipeline;
+  const llmOpts = {
+    dtype: gpu === "f16" ? "q4f16" : "q4",
+    device,
+    progress_callback: onProgress,
+  } as Record<string, unknown>;
+  if (opts.needAsr && !asr)
+    asr = (await pipeline(
+      "automatic-speech-recognition",
+      opts.models.stt,
+      asrOpts,
+    )) as unknown as AnyPipeline;
   if (opts.needLlm && !gen) {
     gen = (await pipeline("text-generation", opts.models.llm, llmOpts)) as unknown as AnyPipeline;
   }

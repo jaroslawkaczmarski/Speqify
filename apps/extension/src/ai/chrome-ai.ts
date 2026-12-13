@@ -9,14 +9,22 @@ interface LanguageModelApi {
     initialPrompts?: { role: "system" | "user" | "assistant"; content: string }[];
     temperature?: number;
     topK?: number;
-  }): Promise<{ prompt(input: string, options?: { responseConstraint?: unknown }): Promise<string>; destroy?: () => void }>;
+  }): Promise<{
+    prompt(input: string, options?: { responseConstraint?: unknown }): Promise<string>;
+    destroy?: () => void;
+  }>;
 }
 
 function lm(): LanguageModelApi | undefined {
   return (globalThis as unknown as { LanguageModel?: LanguageModelApi }).LanguageModel;
 }
 
-export type NanoStatus = "available" | "downloadable" | "downloading" | "unavailable" | "unsupported";
+export type NanoStatus =
+  | "available"
+  | "downloadable"
+  | "downloading"
+  | "unavailable"
+  | "unsupported";
 
 let cached: NanoStatus | null = null;
 

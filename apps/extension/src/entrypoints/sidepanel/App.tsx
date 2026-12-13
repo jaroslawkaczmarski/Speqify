@@ -10,12 +10,34 @@ import {
   type Ticket,
 } from "@speqify/core";
 import { trackerDisplay, useSettings } from "@/store";
-import { captureScreenshot, getContext, MaskUnavailable, onLiveClick, pickArea, pickElement, startSession, type CaptureSession } from "@/capture-client";
+import {
+  captureScreenshot,
+  getContext,
+  MaskUnavailable,
+  onLiveClick,
+  pickArea,
+  pickElement,
+  startSession,
+  type CaptureSession,
+} from "@/capture-client";
 import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
 import { probeNano } from "@/ai/chrome-ai";
-import { startRecording, recordVoiceNote, CaptureCancelled, type ActiveRecorder, type CropRegion, type VoiceNote as VoiceNoteHandle } from "@/panel/recorder";
-import { deleteDraft, listDrafts, newDraftId, saveDraft, type DraftRecord } from "@/panel/drafts-db";
+import {
+  startRecording,
+  recordVoiceNote,
+  CaptureCancelled,
+  type ActiveRecorder,
+  type CropRegion,
+  type VoiceNote as VoiceNoteHandle,
+} from "@/panel/recorder";
+import {
+  deleteDraft,
+  listDrafts,
+  newDraftId,
+  saveDraft,
+  type DraftRecord,
+} from "@/panel/drafts-db";
 import { Shell, type PanelView } from "@/panel/Shell";
 import { Onboarding } from "@/panel/Onboarding";
 import { SourcePicker } from "@/panel/SourcePicker";
@@ -23,9 +45,23 @@ import { Recording } from "@/panel/Recording";
 import { applyInclude, Review } from "@/panel/Review";
 import { Drafts } from "@/panel/Drafts";
 import { ArmedConfirm } from "@/panel/ArmedConfirm";
-import { Sending, Success, Transcribing, VoiceNote, type TranscribePhase } from "@/panel/FlowStates";
+import {
+  Sending,
+  Success,
+  Transcribing,
+  VoiceNote,
+  type TranscribePhase,
+} from "@/panel/FlowStates";
 
-type FlowState = "idle" | "armed" | "recording" | "voicenote" | "transcribing" | "review" | "sending" | "success";
+type FlowState =
+  | "idle"
+  | "armed"
+  | "recording"
+  | "voicenote"
+  | "transcribing"
+  | "review"
+  | "sending"
+  | "success";
 
 function hostOf(url: string | undefined): string {
   if (!url) return "the page";
@@ -118,7 +154,10 @@ export function App() {
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
 
-  const refreshDrafts = () => void listDrafts().then(setDrafts).catch(() => {});
+  const refreshDrafts = () =>
+    void listDrafts()
+      .then(setDrafts)
+      .catch(() => {});
   useEffect(() => refreshDrafts(), []);
   // Probe Chrome's built-in Gemini Nano so drafting can prefer it when present.
   // Re-render once it resolves so the "AI not ready" banner reflects Nano readiness
@@ -137,7 +176,10 @@ export function App() {
   /** Start recording what happens on the page (and blur personal data when the user asked
    *  for it). Throws MaskUnavailable when the page can't be masked: never capture it unmasked
    *  behind the user's back. */
-  const startCaptureSession = async (trackSteps: boolean, onMaskFailed?: () => void): Promise<void> => {
+  const startCaptureSession = async (
+    trackSteps: boolean,
+    onMaskFailed?: () => void,
+  ): Promise<void> => {
     sessionRef.current = await startSession({
       trackSteps,
       mask: capture.mask ? parseMaskSelectors(capture.maskSelectors) : null,
@@ -150,7 +192,8 @@ export function App() {
       : null;
 
   /** Everything the session recorded; outside a session, the page's own context. */
-  const sessionContext = (): Promise<CaptureContext> => sessionRef.current?.context() ?? getContext();
+  const sessionContext = (): Promise<CaptureContext> =>
+    sessionRef.current?.context() ?? getContext();
 
   const stopSession = () => {
     sessionRef.current?.stop();
@@ -189,7 +232,9 @@ export function App() {
       setPhase("draft");
       const hasSpeech = transcript.trim().length > 0;
       const d =
-        draftReady(ai) && hasSpeech ? await draftTicket(ai, transcript, ctx, templates) : stubDraft(ctx, transcript);
+        draftReady(ai) && hasSpeech
+          ? await draftTicket(ai, transcript, ctx, templates)
+          : stubDraft(ctx, transcript);
       if (flowCancelled.current) return;
       setDraft(d);
       setState("review");
@@ -342,7 +387,8 @@ export function App() {
     } catch (e) {
       recordingRef.current = false;
       stopSession();
-      if (!(e instanceof CaptureCancelled)) setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
+      if (!(e instanceof CaptureCancelled))
+        setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
       setArmedCrop(null);
       setState("idle");
     }
@@ -452,7 +498,9 @@ export function App() {
   const onDiscard = () => {
     // If this was a saved draft being reviewed, remove it on discard.
     if (draftIdRef.current) {
-      void deleteDraft(draftIdRef.current).then(refreshDrafts).catch(() => {});
+      void deleteDraft(draftIdRef.current)
+        .then(refreshDrafts)
+        .catch(() => {});
       draftIdRef.current = null;
     }
     resetFlow();
@@ -498,7 +546,9 @@ export function App() {
   };
 
   const onDeleteDraft = (id: string) => {
-    void deleteDraft(id).then(refreshDrafts).catch(() => {});
+    void deleteDraft(id)
+      .then(refreshDrafts)
+      .catch(() => {});
   };
 
   // Open the options page, optionally deep-linked to a section (e.g. "voice").
@@ -512,12 +562,18 @@ export function App() {
         const existing = tabs.find((t) => t.url?.startsWith(base));
         if (existing?.id != null) {
           void browser.tabs.update(existing.id, { url, active: true });
-          if (existing.windowId != null) void browser.windows.update(existing.windowId, { focused: true });
+          if (existing.windowId != null)
+            void browser.windows.update(existing.windowId, { focused: true });
         } else {
           void browser.tabs.create({ url });
         }
       })
-      .catch(() => void browser.runtime.openOptionsPage().catch((err) => console.warn("[speqify] openOptionsPage", err)));
+      .catch(
+        () =>
+          void browser.runtime
+            .openOptionsPage()
+            .catch((err) => console.warn("[speqify] openOptionsPage", err)),
+      );
   };
   const close = () => window.close();
 
@@ -574,7 +630,12 @@ export function App() {
         />
       )}
       {!inFlow && view === "drafts" && (
-        <Drafts drafts={drafts} onResume={onResumeDraft} onDelete={onDeleteDraft} onBack={() => setView("home")} />
+        <Drafts
+          drafts={drafts}
+          onResume={onResumeDraft}
+          onDelete={onDeleteDraft}
+          onBack={() => setView("home")}
+        />
       )}
 
       {state === "armed" && (
@@ -603,7 +664,12 @@ export function App() {
             />
           )}
           {state === "voicenote" && (
-            <VoiceNote time={`${mm}:${ss}`} analyser={analyser} onStop={onVoiceNoteStop} onCancel={onCancel} />
+            <VoiceNote
+              time={`${mm}:${ss}`}
+              analyser={analyser}
+              onStop={onVoiceNoteStop}
+              onCancel={onCancel}
+            />
           )}
           {state === "transcribing" && <Transcribing phase={phase} onCancel={onCancel} />}
           {state === "review" && (
@@ -611,7 +677,15 @@ export function App() {
               {error && (
                 <p
                   className="sp"
-                  style={{ margin: "14px 19px 0", padding: "10px 12px", borderRadius: 10, background: "var(--sp-danger-bg)", border: "1px solid #FECACA", color: "var(--sp-danger)", fontSize: 14 }}
+                  style={{
+                    margin: "14px 19px 0",
+                    padding: "10px 12px",
+                    borderRadius: 10,
+                    background: "var(--sp-danger-bg)",
+                    border: "1px solid #FECACA",
+                    color: "var(--sp-danger)",
+                    fontSize: 14,
+                  }}
                 >
                   {error}
                 </p>
@@ -631,13 +705,31 @@ export function App() {
                 context={context}
                 include={include}
                 onInclude={setInclude}
-                attachment={context ? { label: `Capture · ${hostOf(context.page.url)}`, sub: context.page.url || "Screenshot + context" } : undefined}
+                attachment={
+                  context
+                    ? {
+                        label: `Capture · ${hostOf(context.page.url)}`,
+                        sub: context.page.url || "Screenshot + context",
+                      }
+                    : undefined
+                }
               />
             </>
           )}
-          {state === "sending" && dest && <Sending kind={dest.kind} name={dest.name} sub={dest.sub} onCancel={onSendingCancel} />}
+          {state === "sending" && dest && (
+            <Sending kind={dest.kind} name={dest.name} sub={dest.sub} onCancel={onSendingCancel} />
+          )}
           {state === "success" && dest && result && (
-            <Success kind={dest.kind} name={dest.name} sub={dest.sub} issueKey={result.key ?? result.id} url={result.url} title={draft.title} warnings={result.attachmentWarnings} onNew={resetFlow} />
+            <Success
+              kind={dest.kind}
+              name={dest.name}
+              sub={dest.sub}
+              issueKey={result.key ?? result.id}
+              url={result.url}
+              title={draft.title}
+              warnings={result.attachmentWarnings}
+              onNew={resetFlow}
+            />
           )}
         </div>
       )}
