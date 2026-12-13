@@ -7,8 +7,9 @@ Speqify is a developer tool for turning a bug you see on a web page into an issu
 ## Key features
 
 - Capture the whole tab, a region you drag, or a single element, as a recording or a screenshot; the URL, viewport, and DOM path are attached.
-- Voice notes are transcribed on-device with Whisper, or with your own endpoint, in dozens of languages.
+- Voice notes are transcribed in dozens of languages: by Whisper in your browser, by a speech server on your computer (full-size Whisper models, e.g. with Speaches, LocalAI or whisper.cpp), or by a cloud speech API.
 - AI drafts the title, description, type, and labels; everything stays editable before you send it.
+- Agent mode: your own AI agent (Claude Code, Codex, Claude Desktop, or any MCP client) writes the issues. Record bugs back to back, then ask the agent to file them; it reads each transcribed note, the page details, the screenshot, and frames from the recording through the local `speqify-mcp` connector, and Speqify creates the issues with your own tracker connection, so the agent never gets your tracker token.
 - Page context goes into the issue: console errors, failed requests, and the steps you took (clicks, typing, page changes).
 - Optional "Blur personal data" blurs form fields, email addresses, and phone numbers on the page while you capture and hides them in the recorded steps. It is best-effort: iframes, canvas, and images are not covered.
 - Copy the issue and its page context as a ready-made prompt for a coding agent.
@@ -25,7 +26,7 @@ Speqify is a developer tool for turning a bug you see on a web page into an issu
 ## Privacy and AI
 
 - No Speqify backend, no accounts, no analytics or telemetry. Settings, tracker tokens, and AI keys are stored only in your browser.
-- Data leaves the browser only when you act, and only to services you configure: your issue tracker, and optionally an AI endpoint you choose.
+- Data leaves the browser only when you act, and only to services you configure: your issue tracker, and optionally an AI endpoint you choose or your own AI agent through the connector on your computer.
 - By default, transcription and drafting run on your device (Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where available). Alternatively, use any OpenAI-compatible endpoint you set up, such as OpenAI, OpenRouter, or your own Ollama.
 - Price: $0. There are no paid tiers.
 
@@ -40,6 +41,7 @@ Safari is planned. Firefox and Edge store listings are on their way.
 ## Pages
 
 - [Home](https://speqify.app/): product overview, features, integrations, install, and FAQ
+- [Changelog](https://speqify.app/changelog): what changed in each release
 - [Speqify, Jam and BugShot compared](https://speqify.app/vs-jam-bugshot): where recordings go, voice narration, AI, price, trackers, and browsers, side by side
 
 ## Source code

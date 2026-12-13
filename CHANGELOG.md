@@ -6,6 +6,8 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-13
+
 ### Added
 - **Your own AI agent can write the issues.** Pick "Your AI agent" in Settings → Voice & AI
   and add the Speqify connector (`speqify-mcp`) to Claude Code, Codex, Claude Desktop or any
@@ -19,7 +21,8 @@ All notable changes to Speqify are documented here. The format is based on
   on your computer, with a pairing code.
 - **A speech server on your computer** for transcription: point Speqify at an
   OpenAI-compatible speech server you run (Speaches, whisper.cpp's server and others) to use
-  full-size Whisper models without sending your voice anywhere.
+  full-size Whisper models without sending your voice anywhere (presets for Speaches, LocalAI
+  and whisper.cpp).
 - A changelog page on the website: [speqify.app/changelog](https://speqify.app/changelog).
 
 ### Changed
