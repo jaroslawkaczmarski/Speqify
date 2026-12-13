@@ -1,0 +1,42 @@
+{
+  "name": "speqify-mcp",
+  "version": "0.1.0",
+  "description": "Lets your own AI agent (Claude Code, Codex, Claude Desktop or any MCP client) write issues from the bug reports you record with the Speqify browser extension.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "speqify-mcp": "dist/speqify-mcp.mjs"
+  },
+  "files": [
+    "dist/speqify-mcp.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jaroslawkaczmarski/Speqify.git",
+    "directory": "apps/connector"
+  },
+  "homepage": "https://speqify.app/#agent",
+  "bugs": "https://github.com/jaroslawkaczmarski/Speqify/issues",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "speqify",
+    "bug-report",
+    "issue-tracker",
+    "ai-agent"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/server": "^2.5.0",
+    "esbuild": "^0.27.7",
+    "zod": "^4.6.7"
+  }
+}

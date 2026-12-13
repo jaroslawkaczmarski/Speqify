@@ -81,7 +81,7 @@ function CopyAgentPrompt({
     >
       {status === "copied" ? <Icons.Check size={14} stroke={2.4} /> : <Icons.Copy size={14} />}
       {status === "copied"
-        ? "Copied — paste it into your agent"
+        ? "Copied. Paste it into a coding agent"
         : status === "failed"
           ? "Couldn't copy — try again"
           : "Copy as prompt for a coding agent"}
@@ -464,6 +464,7 @@ export function Review({
   include,
   onInclude,
   onSettings,
+  fromQueue,
 }: {
   draft: Ticket;
   onChange: (t: Ticket) => void;
@@ -482,6 +483,8 @@ export function Review({
   include: IncludeFlags;
   onInclude: (i: IncludeFlags) => void;
   onSettings?: (section?: string) => void;
+  /** Set when the draft was written by the user's agent and opened from the agent queue. */
+  fromQueue?: { agent: string | null; onBackToQueue: () => void; onAskAgain: () => void };
 }) {
   const screenshot = context?.screenshot;
   const [labelDraft, setLabelDraft] = useState("");
@@ -501,6 +504,29 @@ export function Review({
     <>
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <h1 className="sp-sr-only">Review the issue</h1>
+        {fromQueue && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "12px 19px 0",
+            }}
+          >
+            <button
+              type="button"
+              onClick={fromQueue.onBackToQueue}
+              aria-label="Back to the queue"
+              className="sp-btn sp-btn-ghost sp-btn-sm"
+            >
+              <Icons.Back size={15} /> Queue
+            </button>
+            <span className="sp-chip sp-chip-indigo" style={{ height: 24, fontSize: 13 }}>
+              Written by {fromQueue.agent ?? "your agent"}
+            </span>
+          </div>
+        )}
         {/* attachments */}
         <div style={{ padding: "17px 19px 0", display: "flex", flexDirection: "column", gap: 12 }}>
           {recordingUrl && (
@@ -697,7 +723,11 @@ export function Review({
           </div>
 
           <div style={{ marginBottom: 17 }}>
-            <FieldLabel label="Description" hint="AI-drafted" htmlFor={`${id}-desc`} />
+            <FieldLabel
+              label="Description"
+              hint={fromQueue ? "From your agent" : "AI-drafted"}
+              htmlFor={`${id}-desc`}
+            />
             <textarea
               id={`${id}-desc`}
               value={draft.description}
@@ -852,13 +882,23 @@ export function Review({
             >
               <Icons.Trash size={14} /> Discard
             </button>
-            <button
-              onClick={onSaveDraft}
-              className="sp-btn sp-btn-secondary sp-btn-sm"
-              style={{ flex: 1, justifyContent: "center" }}
-            >
-              <Icons.Edit size={14} /> Save for later
-            </button>
+            {fromQueue ? (
+              <button
+                onClick={fromQueue.onAskAgain}
+                className="sp-btn sp-btn-secondary sp-btn-sm"
+                style={{ flex: 1, justifyContent: "center" }}
+              >
+                <Icons.Sparkles size={14} /> Ask the agent again
+              </button>
+            ) : (
+              <button
+                onClick={onSaveDraft}
+                className="sp-btn sp-btn-secondary sp-btn-sm"
+                style={{ flex: 1, justifyContent: "center" }}
+              >
+                <Icons.Edit size={14} /> Save for later
+              </button>
+            )}
           </div>
         </div>
       </div>

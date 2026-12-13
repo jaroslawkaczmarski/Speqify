@@ -41,6 +41,7 @@ const noUnderline: CSSProperties = { textDecoration: "none" };
 const NAV_LINKS = [
   { label: "Product", href: "#features" },
   { label: "Integrations", href: "#integrations" },
+  { label: "Your AI", href: "#ai" },
   { label: "Open source", href: "#open-source" },
   { label: "FAQ", href: "#faq" },
 ];
@@ -63,6 +64,7 @@ export function App() {
         <Demo />
         <Integrations />
         <HowItWorks />
+        <AiChoices />
         <Install />
         <OpenSource />
         <Faq />
@@ -604,6 +606,82 @@ function OpenSource() {
   );
 }
 
+const AI_CHOICES = [
+  {
+    title: "In your browser",
+    tag: "Private · no setup",
+    body: "A small model runs on your computer, or Chrome's built-in Gemini Nano when your browser has it. Nothing leaves your machine. Slower, and the drafts are rougher.",
+  },
+  {
+    title: "A model server on your computer",
+    tag: "Private · your hardware",
+    body: "Point Speqify at Ollama, LM Studio or any OpenAI-compatible server you run. The drafts are as good as the model you pick.",
+  },
+  {
+    title: "A cloud AI API",
+    tag: "Fast · your key",
+    body: "OpenAI, OpenRouter or any OpenAI-compatible endpoint, with your own API key. Your note and the page details go to that provider.",
+  },
+  {
+    title: "Your own AI agent",
+    tag: "New · your agent",
+    body: "Claude Code, Codex, Claude Desktop or any MCP client writes the issues. It looks at your screenshots and recording frames, follows your templates, and Speqify files what it writes.",
+  },
+];
+
+const AGENT_STEPS = [
+  { t: "Connect your agent once", d: "Copy one command from Speqify's Settings into your terminal or your agent's config. It carries a pairing code, so only your Speqify can reach it." },
+  { t: "Record bugs back to back", d: "Talk through a bug, stop, and press Next bug. Each report waits in Speqify's queue with its note, screenshot, steps and errors." },
+  { t: "Ask your agent to file them", d: "Run /mcp__speqify__file-bugs in Claude Code, or just ask. Your agent writes each issue; you review it in Speqify, or let Speqify create it right away." },
+];
+
+function AiChoices() {
+  const isTablet = useMediaQuery(TABLET);
+  const isMobile = useMediaQuery(MOBILE);
+  return (
+    <section id="ai" style={{ padding: "clamp(64px, 9vw, 96px) clamp(20px, 5vw, 67px)", background: "var(--sp-surface-2)" }}>
+      <div style={{ textAlign: "center", maxWidth: 864, margin: "0 auto 48px" }}>
+        <div style={{ fontSize: 14, fontWeight: 600, color: "var(--sp-indigo-600)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12 }}>Who writes the issue</div>
+        <h2 style={{ fontSize: "clamp(28px, 4.5vw, 43px)", fontWeight: 650, letterSpacing: "-0.02em", margin: 0 }}>Your choice of AI, never ours</h2>
+        <p style={{ fontSize: 18, color: "var(--sp-text-3)", marginTop: 14, lineHeight: 1.5 }}>
+          Speqify captures the page and transcribes your voice: in your browser, with a speech server on your computer (full-size Whisper models), or through a cloud API. Then one of these turns it into the issue. Switch any time in Settings.
+        </p>
+      </div>
+      <div style={{ maxWidth: 1368, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : isTablet ? "repeat(2, 1fr)" : "repeat(4, 1fr)", gap: 19 }}>
+        {AI_CHOICES.map((c) => (
+          <div key={c.title} className="sp-card" style={{ padding: 26 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: "var(--sp-indigo-700)", marginBottom: 10 }}>{c.tag}</div>
+            <h3 style={{ fontSize: 19, fontWeight: 600, margin: "0 0 7px" }}>{c.title}</h3>
+            <p style={{ fontSize: 16, color: "var(--sp-text-3)", lineHeight: 1.55, margin: 0 }}>{c.body}</p>
+          </div>
+        ))}
+      </div>
+      <div id="agent" className="sp-card" style={{ maxWidth: 1368, margin: "29px auto 0", padding: "clamp(24px, 4vw, 38px)", display: "grid", gridTemplateColumns: isTablet ? "1fr" : "0.9fr 1.1fr", gap: isTablet ? 24 : 48, alignItems: "start" }}>
+        <div>
+          <h3 style={{ fontSize: "clamp(22px, 3vw, 29px)", fontWeight: 650, letterSpacing: "-0.01em", margin: "0 0 12px" }}>Report ten bugs, let your agent write them up</h3>
+          <p style={{ fontSize: 17, color: "var(--sp-text-3)", lineHeight: 1.55, margin: 0 }}>
+            Your agent can't hear audio, so Speqify transcribes your notes first. Then the agent gets everything a careful developer would want: your words, the page, the steps you took, console and network errors, a screenshot and frames from the recording. Speqify creates each issue with your own tracker connection, so the agent never needs your tracker token, and the recording is attached as usual.
+          </p>
+          <p style={{ fontSize: 15, color: "var(--sp-text-3)", lineHeight: 1.55, margin: "14px 0 0" }}>
+            Your agent runs under your own account and plan, and what it reads goes to your AI provider. Speqify never starts your agent and never sees its sign-in.
+          </p>
+        </div>
+        <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 14 }}>
+          {AGENT_STEPS.map((s, i) => (
+            <li key={s.t} style={{ display: "grid", gridTemplateColumns: "34px 1fr", gap: 14 }}>
+              <span aria-hidden="true" style={{ fontFamily: "var(--sp-mono)", fontSize: 14, fontWeight: 600, color: "var(--sp-indigo-600)", paddingTop: 2 }}>{String(i + 1).padStart(2, "0")}</span>
+              <span>
+                <span style={{ display: "block", fontSize: 17, fontWeight: 600, marginBottom: 4 }}>{s.t}</span>
+                <span style={{ display: "block", fontSize: 16, color: "var(--sp-text-3)", lineHeight: 1.55 }}>{s.d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 function Faq() {
   return (
     <section id="faq" style={{ padding: "clamp(64px, 9vw, 96px) clamp(20px, 5vw, 67px)" }}>
@@ -666,6 +744,7 @@ function Footer() {
           { label: "Open source", href: "#open-source" },
           { label: "FAQ", href: "#faq" },
           { label: "Compare", href: "/vs-jam-bugshot" },
+          { label: "Changelog", href: "/changelog" },
           { label: "Privacy", href: "/privacy" },
           { label: "GitHub", href: GITHUB_URL },
         ].map((l) => (

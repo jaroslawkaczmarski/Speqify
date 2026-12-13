@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-12-12_
+_Last updated: 2026-12-13_
 
 Speqify is a browser extension that turns a screenshot or screen recording, plus your voice
 note, into a structured issue and submits it to your issue tracker. **Speqify has no backend
@@ -15,10 +15,11 @@ data leaves your browser.
 - **No Speqify servers, no accounts, no telemetry.**
 - Your settings, tracker tokens and AI keys are stored **only in your browser**.
 - Data leaves your browser only when you act, and only to **services you configure
-  yourself**: your issue tracker, and optionally an AI endpoint you choose.
+  yourself**: your issue tracker, and optionally an AI service you choose (a speech or model
+  server, a cloud API, or your own AI agent).
 - Your voice is recorded only while you record with the microphone on. It is part of the
-  screen recording, which stays in your browser unless you attach it to an issue or have set
-  up a remote AI endpoint to transcribe it.
+  screen recording, which stays in your browser unless you attach it to an issue or have
+  chosen a cloud speech API to transcribe it (then only the sound is sent there).
 
 ## What Speqify stores, and where
 
@@ -30,7 +31,9 @@ All of the following stays on your device and is never transmitted to us:
   Each one is sent only to the service it belongs to, to authenticate the requests you
   trigger.
 - **Drafts**, including the screen recording of a capture you pause, in the browser's
-  IndexedDB, until you submit or delete the draft.
+  IndexedDB, until you submit or delete the draft. Captures waiting for your AI agent are kept
+  there too, with the voice note until it is transcribed; once an issue is created, only its
+  title and link stay listed until you clear the list.
 - **On-device AI models**, if you download them, in the browser's cache.
 
 Uninstalling the extension removes this local data.
@@ -73,12 +76,28 @@ act:
    list of labels from the tracker with the same token, so the draft uses labels the project
    already has; that request sends nothing from your capture. Your use of that tracker is
    governed by **its** privacy policy.
-2. **An AI endpoint you choose (optional).** By default, transcription and drafting run on
-   your device: Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where
-   available. If you configure a remote OpenAI-compatible endpoint instead (for example
-   OpenAI, OpenRouter or your own Ollama), the recording's audio (for transcription) or the
-   transcript and captured page context (for drafting) is sent to **that** endpoint with
-   your key.
+2. **An AI service you choose (optional).** By default, transcription and drafting run in
+   your browser: Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where
+   available. You can choose instead:
+   - for **transcription**, a speech server you run on your computer or a cloud speech API
+     (OpenAI-compatible). Speqify sends it the sound of your voice note alone, as audio, never
+     the video.
+   - for **drafting**, a model server you run on your computer (for example Ollama) or a cloud
+     API (for example OpenAI or OpenRouter). Speqify sends it the transcript and the captured
+     page context.
+
+   Each request goes to **that** address, with your key when it needs one.
+3. **Your own AI agent (optional).** If you choose "Your AI agent" in Settings, a small program
+   you install yourself, the Speqify connector, runs on your computer as a tool of your agent
+   (for example Claude Code). While the side panel is open, Speqify talks to it over your
+   computer's local network interface (`127.0.0.1`) only, with a pairing code that you copy into
+   the connector, so other programs and web pages can't read your captures. When your agent asks,
+   Speqify gives it a queued capture: the transcript, the page's address and title, the steps,
+   console and network errors, the screenshot and a few still frames from the recording, plus
+   your tracker's name, labels and templates. It never gives the agent your tracker token or the
+   recording file. The agent sends back the issue text, and Speqify creates the issue with your
+   tracker as described above. What the agent reads is sent to **its** AI provider under the
+   agent's own account and terms; Speqify never starts the agent and never sees its sign-in.
 
 Before page context is sent or included in an issue, query strings are removed from
 addresses and common token formats are scrubbed.
@@ -96,8 +115,8 @@ your browser; it receives no copy of the data.
 
 - **Access to all websites** lets Speqify's page scripts run on any page you may want to
   file an issue from (see "What Speqify reads" above), and lets Speqify call your tracker and
-  AI APIs directly, including self-hosted ones at any address (browsers otherwise block these
-  cross-origin calls). It is **not** used to monitor your browsing: no browsing history or
+  AI APIs directly, including self-hosted ones at any address and the local connector of your
+  AI agent (browsers otherwise block these cross-origin calls). It is **not** used to monitor your browsing: no browsing history or
   page data is collected or sent to us.
 - **Side panel, active tab, tabs, scripting and storage** are used to show the Speqify
   panel, read the current tab's address and title, capture it, add Speqify's page scripts to

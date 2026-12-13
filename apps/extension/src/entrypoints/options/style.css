@@ -16,3 +16,25 @@ body {
   color: var(--sp-text);
   font-family: var(--sp-font);
 }
+
+/* Long commands, addresses and model ids in notes wrap instead of widening the page. */
+.sp code {
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+
+/* Option tiles (Voice & AI): the button's ::after covers the whole tile, so a click anywhere
+   on it selects the option, and the tile shows the button's keyboard focus. */
+.sp-tile-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+}
+.sp-tile-btn:focus-visible {
+  outline: none;
+}
+.sp-tile:has(.sp-tile-btn:focus-visible) {
+  outline: 2px solid var(--sp-indigo-600);
+  outline-offset: 2px;
+}

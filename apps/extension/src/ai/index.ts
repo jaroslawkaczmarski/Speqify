@@ -5,7 +5,7 @@ import {
   type Ticket,
   type TicketType,
 } from "@speqify/core";
-import type { AiConfig, RemoteEndpoint } from "@/store";
+import { draftEndpoint, voiceEndpoint, type AiConfig, type RemoteEndpoint } from "@/store";
 import {
   DRAFT_KEYS,
   buildDraftSystem,
@@ -32,12 +32,16 @@ function remoteUsable(r: RemoteEndpoint): boolean {
 
 /** Can the configured Voice model turn the recording into text? */
 export function transcribeReady(ai: AiConfig): boolean {
-  return ai.voiceMode === "local" ? ai.speechDownloaded : remoteUsable(ai.voiceRemote);
+  const remote = voiceEndpoint(ai);
+  return remote ? remoteUsable(remote) : ai.speechDownloaded;
 }
 
-/** Can the configured AI model draft a ticket? (Local prefers Chrome's Gemini Nano.) */
+/** Can the configured writer draft an issue? (In the browser, Chrome's Gemini Nano is preferred.)
+ *  The user's agent drafts on its own, later, so a capture never waits for it. */
 export function draftReady(ai: AiConfig): boolean {
-  return ai.draftMode === "local" ? nanoUsable() || ai.llmDownloaded : remoteUsable(ai.draftRemote);
+  if (ai.draftWriter === "agent") return true;
+  const remote = draftEndpoint(ai);
+  return remote ? remoteUsable(remote) : nanoUsable() || ai.llmDownloaded;
 }
 
 /** Both halves ready — drives the "set up AI" banner on the capture screen. */
@@ -48,14 +52,24 @@ export function aiReady(ai: AiConfig): boolean {
 export function aiReason(ai: AiConfig): string | null {
   if (aiReady(ai)) return null;
   if (!transcribeReady(ai)) {
-    return ai.voiceMode === "local"
-      ? "Download the local Voice model in Settings → Voice & AI so your recording can be transcribed."
-      : "Add your Voice (transcription) API endpoint, key and model in Settings → Voice & AI.";
+    switch (ai.voiceSource) {
+      case "browser":
+        return "Download the local Voice model in Settings → Voice & AI so your recording can be transcribed.";
+      case "localServer":
+        return "Add your speech server's address and model in Settings → Voice & AI.";
+      case "cloud":
+        return "Add your Voice (transcription) API endpoint, key and model in Settings → Voice & AI.";
+    }
   }
   // Transcription is set up, drafting isn't.
-  return ai.draftMode === "local"
-    ? "Set up the AI drafting model in Settings → Voice & AI — enable Chrome's Gemini Nano or download the local model."
-    : "Add your AI (drafting) API endpoint, key and model in Settings → Voice & AI.";
+  switch (ai.draftWriter) {
+    case "localServer":
+      return "Add your model server's address and model in Settings → Voice & AI.";
+    case "cloud":
+      return "Add your AI (drafting) API endpoint, key and model in Settings → Voice & AI.";
+    default:
+      return "Set up the AI drafting model in Settings → Voice & AI — enable Chrome's Gemini Nano or download the local model.";
+  }
 }
 
 /** Transcribe recorded audio. The text is "" when there's no audio or the Voice model isn't
@@ -67,13 +81,16 @@ export async function transcribeAudio(ai: AiConfig, audio: Blob | null): Promise
   if (!transcribeReady(ai)) return { text: "" };
   // Let real failures (worker hang, 401, decode error) throw so draftFromAudio's catch
   // can surface "transcription failed"; "" text here means genuinely no speech.
-  if (ai.voiceMode === "local") {
+  const pcm = await blobToPcm16k(audio);
+  const remote = voiceEndpoint(ai);
+  if (!remote) {
     // Speech model only — the drafting model loads at draft time, if local.
     await loadLocal(ai.localTier, undefined, { needAsr: true, needLlm: false });
-    const pcm = await blobToPcm16k(audio);
     return await localTranscribe(pcm, ai.detectedLang);
   }
-  return await remoteTranscribe(ai.voiceRemote, audio, ai.detectedLang);
+  // Send the sound alone: a recording is a video, and the speech service has no use for the
+  // picture (it is also far bigger than the 25 MB OpenAI takes).
+  return await remoteTranscribe(remote, wav16k(pcm), ai.detectedLang);
 }
 
 /** Turn a transcribed note (+ context) into a structured ticket via the configured AI model. */
@@ -99,7 +116,9 @@ export async function draftTicket(
   const ask = (o: DraftOptions) =>
     [buildDraftSystem(o), buildDraftUser(transcript, context, o)] as const;
   let raw: string;
-  if (ai.draftMode === "local") {
+  if (ai.draftWriter === "agent") throw new Error("Your AI agent writes this issue, not Speqify.");
+  const remote = draftEndpoint(ai);
+  if (!remote) {
     if (nanoUsable() || (await probeNano()) === "available") {
       // Chrome's on-device Gemini Nano — fast, off-thread, no Qwen download.
       raw = await nanoGenerate(...ask(opts), offered);
@@ -110,7 +129,33 @@ export async function draftTicket(
       raw = await localGenerate(...ask({ ...opts, brief: true }), { stopAfterKeys: DRAFT_KEYS });
     }
   } else {
-    raw = await remoteChat(ai.draftRemote, ...ask(opts));
+    raw = await remoteChat(remote, ...ask(opts));
   }
   return ticketFromAnswer(raw, transcript, opts);
+}
+
+/** 16 kHz mono PCM as a 16-bit WAV file. */
+function wav16k(pcm: Float32Array): Blob {
+  const rate = 16_000;
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const v = new DataView(buf);
+  const text = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  v.setUint32(4, 36 + pcm.length * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  text(36, "data");
+  v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) {
+    const x = Math.max(-1, Math.min(1, pcm[i]!));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([buf], { type: "audio/wav" });
 }

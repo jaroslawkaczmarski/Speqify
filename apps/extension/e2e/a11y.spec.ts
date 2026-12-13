@@ -10,6 +10,17 @@ import {
   test,
 } from "./extension";
 
+/** The `chrome` API in an extension page, as far as these tests use it. */
+declare const chrome: {
+  storage: {
+    local: {
+      get(key: string): Promise<Record<string, unknown>>;
+      set(items: Record<string, unknown>): Promise<void>;
+    };
+    session: { set(items: Record<string, unknown>): Promise<void> };
+  };
+};
+
 // Accessibility of the panel and Settings: axe-core's WCAG 2.2 A/AA rules and its best
 // practices, in each state a user goes through. The panel is checked at side-panel width.
 // axe can't judge everything: keyboard order and what a screen reader announces still need a
@@ -178,4 +189,97 @@ test("settings", async ({ context, serviceWorker, extensionId }) => {
     await options.getByText(section, { exact: true }).first().click();
     await check(options, `settings: ${section}`);
   }
+});
+
+/** Voice & AI settings in today's shape. Both `voiceSource` and `draftWriter` must be present,
+ *  or the store reads the blob as an older shape and resets the choices. */
+const voiceAi = {
+  voiceSource: "browser",
+  draftWriter: "browser",
+  localTier: "light",
+  speechDownloaded: true,
+  llmDownloaded: false,
+  detectedLang: "auto",
+  translateTo: "off",
+  autoLabels: true,
+};
+
+test("settings: Voice & AI options and the agent setup", async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  await saveSettings(serviceWorker, {
+    capture: baseCapture,
+    ai: voiceAi,
+    tracker: { kind: "gitlab", baseUrl: GITLAB, token: "test", projectId: "acme/web" },
+  });
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html#voice`);
+  const voice = options.getByRole("group", { name: "Where your voice becomes text" });
+  const writer = options.getByRole("group", { name: "Who writes the issue?" });
+  await expect(writer).toBeVisible();
+
+  await voice.getByRole("button", { name: /^A speech server on this computer/ }).click();
+  await expect(options.getByLabel("Server address")).toHaveValue("http://localhost:8000/v1");
+  await check(options, "voice: a speech server on this computer");
+  await voice.getByRole("button", { name: /^A cloud API/ }).click();
+  await expect(options.getByLabel("Endpoint URL")).toHaveValue("https://api.openai.com/v1");
+  await check(options, "voice: a cloud API");
+  await voice.getByRole("button", { name: /^In your browser/ }).click();
+  await expect(options.getByText("Whisper tiny installed")).toBeVisible();
+
+  await expect(writer.getByRole("button", { name: /^In your browser/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await check(options, "writer: in your browser");
+  await writer.getByRole("button", { name: /^A model server on this computer/ }).click();
+  await expect(options.getByLabel("Server address")).toHaveValue("http://localhost:11434/v1");
+  await check(options, "writer: a model server on this computer");
+  await writer.getByRole("button", { name: /^A cloud AI API/ }).click();
+  await expect(options.getByLabel("Endpoint URL")).toHaveValue("https://openrouter.ai/api/v1");
+  await check(options, "writer: a cloud AI API");
+
+  await writer.getByRole("button", { name: /^Your AI agent/ }).click();
+  await expect(options.getByText("Not set up yet")).toBeVisible();
+  await check(options, "agent: not set up yet");
+
+  await options.getByRole("button", { name: "Make a new code" }).click();
+  const newCode = options.getByRole("group", { name: "Make a new pairing code?" });
+  await expect(newCode.getByRole("button", { name: "Make a new code" })).toBeFocused();
+  await check(options, "agent: new code confirmation");
+  await newCode.getByRole("button", { name: "Keep this code" }).click();
+  await expect(options.getByRole("button", { name: "Make a new code" })).toBeFocused();
+
+  // What the side panel does when its connector answers: mark the code paired, publish the link.
+  await options.evaluate(async () => {
+    const key = "speqify-settings-v2";
+    const blob = JSON.parse((await chrome.storage.local.get(key))[key] as string);
+    blob.state.ai.agent.paired = true;
+    await chrome.storage.local.set({ [key]: JSON.stringify(blob) });
+    await chrome.storage.session.set({
+      "speqify-agent-link": {
+        link: { kind: "connected", client: "claude-code 2.1.0", connector: "0.1.0" },
+        waiting: 2,
+        at: Date.now(),
+      },
+    });
+  });
+  await expect(options.getByText("Connected to Claude Code")).toBeVisible();
+  await expect(options.getByText("2 captures are waiting for it.")).toBeVisible();
+  await check(options, "agent: connected");
+
+  await options.getByRole("switch", { name: "Create issues without asking me" }).click();
+  const autoCreate = options.getByRole("group", { name: "Create issues without a review?" });
+  await expect(autoCreate.getByRole("button", { name: "Turn on" })).toBeFocused();
+  await check(options, "agent: create without review confirmation");
+  await autoCreate.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    options.getByRole("switch", { name: "Create issues without asking me" }),
+  ).toHaveAttribute("aria-checked", "false");
+
+  await options.getByText("Advanced", { exact: true }).click();
+  await expect(options.getByLabel("Connector port")).toBeVisible();
+  await check(options, "agent: help with Advanced open");
 });

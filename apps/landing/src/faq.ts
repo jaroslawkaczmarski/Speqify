@@ -3,7 +3,7 @@
 export const FAQ = [
   {
     q: "Where does my recording go?",
-    a: "Never to us: Speqify has no server. With the on-device models, your voice is transcribed on your computer; if you set up your own AI endpoint, the audio goes there instead. When you create an issue in Jira, Linear, or GitLab, the screen recording, voice included, is attached to it unless you untick “Attach the recording to the issue”.",
+    a: "Never to us: Speqify has no server. Your voice is transcribed on your computer, by the model in your browser or a speech server you run; if you pick a cloud speech API instead, the sound alone goes there, never the video. If your own AI agent writes the issue, it reads the transcript, the page details, the screenshot and a few frames from the recording. When you create an issue in Jira, Linear, or GitLab, the screen recording, voice included, is attached to it unless you untick “Attach the recording to the issue”.",
   },
   {
     q: "Can I record pages with customer data?",
@@ -24,6 +24,10 @@ export const FAQ = [
   {
     q: "Do I need an account?",
     a: "No. Speqify works straight out of the install. You paste your own tracker API key and everything stays in your browser.",
+  },
+  {
+    q: "Can my own AI agent write the issues?",
+    a: "Yes. Install the small Speqify connector in Claude Code, Codex, Claude Desktop or another MCP client (one command from Settings → Voice & AI). Record your bugs, then ask the agent to file them: it reads each transcribed note, the page details, the screenshot and frames from the recording, and sends Speqify the issue. You review it, or let Speqify create it right away. What the agent reads goes to its AI provider, under your agent's own account and plan.",
   },
   {
     q: "Is it free? What does it cost?",
