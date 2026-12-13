@@ -1,16 +1,39 @@
 import { composeMarkdown } from "./format.js";
+import { MAX_LABELS } from "./labels.js";
 import { dataUrlToBlob, errorText, recordingName, screenshotName } from "./media.js";
 import { isSafeEndpoint } from "../redact.js";
 import { TrackerError, type GitlabConfig, type SubmitInput, type SubmitResult } from "./types.js";
+
+function baseUrl(config: GitlabConfig): string {
+  const base = (config.baseUrl?.trim() || "https://gitlab.com").replace(/\/$/, "");
+  if (!isSafeEndpoint(base)) {
+    throw new TrackerError(`Refusing to send your token to a non-HTTPS GitLab URL: ${base}`);
+  }
+  return base;
+}
+
+/** The project's labels, its groups' labels included, by name. */
+export async function listGitlabLabels(config: GitlabConfig, signal?: AbortSignal): Promise<string[]> {
+  const base = baseUrl(config);
+  const names: string[] = [];
+  for (let page = 1; names.length < MAX_LABELS; page++) {
+    const res = await fetch(
+      `${base}/api/v4/projects/${encodeURIComponent(config.projectId)}/labels?per_page=100&page=${page}`,
+      { headers: { "private-token": config.token }, signal },
+    );
+    if (!res.ok) throw new TrackerError(`GitLab didn't list the labels: ${await errorText(res)}`, res.status);
+    const batch = (await res.json()) as { name: string }[];
+    names.push(...batch.map((l) => l.name));
+    if (batch.length < 100) break;
+  }
+  return names;
+}
 
 export async function submitGitlab(
   config: GitlabConfig,
   input: SubmitInput,
 ): Promise<SubmitResult> {
-  const base = (config.baseUrl?.trim() || "https://gitlab.com").replace(/\/$/, "");
-  if (!isSafeEndpoint(base)) {
-    throw new TrackerError(`Refusing to send your token to a non-HTTPS GitLab URL: ${base}`);
-  }
+  const base = baseUrl(config);
   const warnings: string[] = [];
   let description = composeMarkdown(input.ticket, input.context);
 

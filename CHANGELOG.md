@@ -6,6 +6,85 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-12
+
+### Added
+- **GitHub attachments** (opt-in per connection, Settings → Integrations): GitHub's API can't
+  attach files to an issue, so Speqify can commit the screenshot and recording to a
+  `speqify-attachments` branch of the repository (no history shared with the code) and link
+  them from the issue. Needs a token with Contents: Read and write; if the token can't write,
+  the issue is still created and Speqify says what's missing.
+
+### Changed
+- Automatic labels now come from the labels your tracker already has: Speqify reads the
+  project's labels while it transcribes, offers them to the model and drops any other label
+  the model suggests, so drafts no longer add labels the project doesn't use. Linear issues
+  get their labels too (they used to appear only in the description). Labels you type
+  yourself on the review screen are sent as they are; Linear can only take labels the team
+  has, so Speqify says which ones it couldn't set, and sets one label per Linear label group.
+  When a tracker has more than 60 labels, the model is offered the ones whose words your note
+  uses.
+- On-device drafts keep the language you spoke when "Translate transcript to" is off (they
+  used to come out in English) and translate more often when it's on: Speqify tells the model
+  which language Whisper heard and names the target language instead of passing a code. The
+  model also picks the issue type before it writes, and is told not to write about anything the
+  note doesn't mention or to guess causes. On eleven sample notes the Accurate model (1.7B)
+  wrote in the right language for 10 (6 before) and the Fast model (0.6B) for 8 (3 before).
+  The Fast model still misses some translations and calls nearly everything a bug, and
+  Settings now says so. The downloaded models are asked for a short description and no
+  longer get the ticket templates, which they couldn't follow: without a graphics card
+  (Firefox) a draft takes about as long as before, about 2¼ minutes for an 18-second Polish
+  note, even though Polish takes the model more words than English. Gemini Nano and remote
+  models still fill the templates.
+- Accessibility of the panel and Settings: switches are announced as switches with their
+  names, fields have labels, the selected option of each choice is announced, every screen has
+  a heading and landmarks, progress ("Transcribing your voice note", "Creating issue") is
+  announced, and focus moves to each new screen's heading. The recording and screenshot
+  previews are dialogs: the panel behind them can't be reached until they close, and Escape
+  or Close returns you to the button that opened them. The issue-type picker's
+  colours meet contrast requirements, the recording's status chips are no longer buttons that
+  do nothing, and spinners and pulses stand still when your system asks for reduced motion.
+
+### Fixed
+- The side panel picks up changes made in Settings while it is open. It used to keep the old
+  tracker connection until it was reopened, so an issue could be created without attachments
+  you had just turned on.
+- When an attachment fails, the capture is now really kept in Drafts (a fresh capture used to
+  be lost although Speqify said it was kept).
+- Firefox: on-device transcription and drafting no longer sit on "Transcribing your voice
+  note" until you answer Firefox's "store data in persistent storage" prompt, which is easy to
+  miss. The model now loads right away, and Firefox asks about keeping the model only when you
+  download it in Settings, next to the Download button.
+- On-device drafting no longer falls back to your bare transcript when the small model keeps
+  adding fields nobody asked for: Speqify stops the model as soon as the title, description,
+  type and labels are written and keeps them even if the answer is cut off. Without a
+  graphics card (Firefox always runs on the processor), that also ends the draft minutes
+  sooner.
+- If the background worker for on-device models can't start, the model runs on the panel
+  instead of leaving the draft waiting forever.
+- A draft is no longer replaced by your bare transcript when the model leaves out a comma in
+  its answer or names a type other than bug, feature, task or improvement (the type is then
+  set to Task, which you can change).
+- The "Ollama (local)" provider couldn't work as set up: Ollama refuses requests from browser
+  extensions unless it is started with `OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*`.
+  Settings now says so next to the provider, and the error after a refused request says what
+  to change.
+- Pressing Escape while watching the recording (or the screenshot) on the review screen threw
+  away the whole capture, draft included. It now only closes the preview.
+- In the capture options, clicking the "Blur personal data" title opened Settings instead of
+  switching the blur, and clicking "Record voice over" did the same while the microphone wasn't
+  allowed. A setting's title now switches it.
+- "Blur personal data" now also blurs fields whose label, `name`, `id`, placeholder or
+  accessible label say they hold a name, email, phone, address, date of birth, card or ID
+  number, not only fields that declare it with `type` or `autocomplete`. Fields for a company
+  or project name, and a microphone picker, stay visible. Typed values in those fields are
+  hidden in the recorded steps too.
+- Opera: the build no longer has a toolbar button and an Alt+S shortcut that did nothing
+  there (Opera can't open an extension's sidebar from code); Speqify opens from its sidebar
+  icon, and Settings no longer lists the shortcut. The sidebar entry now has the icon Opera's
+  docs require.
+- Settings → Keyboard shortcuts names the right place to change the open shortcut in Firefox.
+
 ## [0.4.0] — 2026-12-10
 
 ### Fixed

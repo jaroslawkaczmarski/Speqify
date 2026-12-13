@@ -1,21 +1,45 @@
 import { useEffect, useRef, useState } from "react";
 import { browser } from "#imports";
 import {
+  attachesRecording,
+  attachesScreenshot,
   emptyTicket,
   submitTicket,
-  VIDEO_UPLOAD,
   type CaptureContext,
   type ElementInfo,
   type SubmitResult,
   type Ticket,
 } from "@speqify/core";
 import { trackerDisplay, useSettings } from "@/store";
-import { captureScreenshot, getContext, MaskUnavailable, onLiveClick, pickArea, pickElement, startSession, type CaptureSession } from "@/capture-client";
+import {
+  captureScreenshot,
+  getContext,
+  MaskUnavailable,
+  onLiveClick,
+  pickArea,
+  pickElement,
+  startSession,
+  type CaptureSession,
+} from "@/capture-client";
 import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
+import { trackerLabels } from "@/lib/tracker-labels";
 import { probeNano } from "@/ai/chrome-ai";
-import { startRecording, recordVoiceNote, CaptureCancelled, type ActiveRecorder, type CropRegion, type VoiceNote as VoiceNoteHandle } from "@/panel/recorder";
-import { deleteDraft, listDrafts, newDraftId, saveDraft, type DraftRecord } from "@/panel/drafts-db";
+import {
+  startRecording,
+  recordVoiceNote,
+  CaptureCancelled,
+  type ActiveRecorder,
+  type CropRegion,
+  type VoiceNote as VoiceNoteHandle,
+} from "@/panel/recorder";
+import {
+  deleteDraft,
+  listDrafts,
+  newDraftId,
+  saveDraft,
+  type DraftRecord,
+} from "@/panel/drafts-db";
 import { Shell, type PanelView } from "@/panel/Shell";
 import { Onboarding } from "@/panel/Onboarding";
 import { SourcePicker } from "@/panel/SourcePicker";
@@ -23,9 +47,23 @@ import { Recording } from "@/panel/Recording";
 import { applyInclude, Review } from "@/panel/Review";
 import { Drafts } from "@/panel/Drafts";
 import { ArmedConfirm } from "@/panel/ArmedConfirm";
-import { Sending, Success, Transcribing, VoiceNote, type TranscribePhase } from "@/panel/FlowStates";
+import {
+  Sending,
+  Success,
+  Transcribing,
+  VoiceNote,
+  type TranscribePhase,
+} from "@/panel/FlowStates";
 
-type FlowState = "idle" | "armed" | "recording" | "voicenote" | "transcribing" | "review" | "sending" | "success";
+type FlowState =
+  | "idle"
+  | "armed"
+  | "recording"
+  | "voicenote"
+  | "transcribing"
+  | "review"
+  | "sending"
+  | "success";
 
 function hostOf(url: string | undefined): string {
   if (!url) return "the page";
@@ -89,6 +127,8 @@ export function App() {
   const [context, setContext] = useState<CaptureContext>();
   const [draft, setDraft] = useState<Ticket>(emptyTicket());
   const [result, setResult] = useState<SubmitResult | null>(null);
+  /** Whether an attachment failure left the capture in Drafts. */
+  const [keptAsDraft, setKeptAsDraft] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [displayStream, setDisplayStream] = useState<MediaStream | null>(null);
@@ -118,13 +158,32 @@ export function App() {
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
 
-  const refreshDrafts = () => void listDrafts().then(setDrafts).catch(() => {});
+  const refreshDrafts = () =>
+    void listDrafts()
+      .then(setDrafts)
+      .catch(() => {});
   useEffect(() => refreshDrafts(), []);
   // Probe Chrome's built-in Gemini Nano so drafting can prefer it when present.
   // Re-render once it resolves so the "AI not ready" banner reflects Nano readiness
   // (nanoUsable() is a cached, non-reactive flag otherwise).
   const [, bumpNano] = useState(0);
   useEffect(() => void probeNano().then(() => bumpNano((n) => n + 1)), []);
+
+  // Each screen replaces the one whose button was just pressed, which drops keyboard focus to
+  // the page: move it to the new screen's heading, so keyboard and screen-reader users land on
+  // it. The first screen keeps the browser's own focus.
+  const shownScreen = useRef<string | null>(null);
+  useEffect(() => {
+    const screen = `${view}:${state}`;
+    if (shownScreen.current !== null && shownScreen.current !== screen) {
+      const heading = document.querySelector<HTMLElement>("main h1");
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+      }
+    }
+    shownScreen.current = screen;
+  }, [view, state]);
 
   // recording timer
   useEffect(() => {
@@ -137,7 +196,10 @@ export function App() {
   /** Start recording what happens on the page (and blur personal data when the user asked
    *  for it). Throws MaskUnavailable when the page can't be masked: never capture it unmasked
    *  behind the user's back. */
-  const startCaptureSession = async (trackSteps: boolean, onMaskFailed?: () => void): Promise<void> => {
+  const startCaptureSession = async (
+    trackSteps: boolean,
+    onMaskFailed?: () => void,
+  ): Promise<void> => {
     sessionRef.current = await startSession({
       trackSteps,
       mask: capture.mask ? parseMaskSelectors(capture.maskSelectors) : null,
@@ -150,7 +212,8 @@ export function App() {
       : null;
 
   /** Everything the session recorded; outside a session, the page's own context. */
-  const sessionContext = (): Promise<CaptureContext> => sessionRef.current?.context() ?? getContext();
+  const sessionContext = (): Promise<CaptureContext> =>
+    sessionRef.current?.context() ?? getContext();
 
   const stopSession = () => {
     sessionRef.current?.stop();
@@ -182,14 +245,18 @@ export function App() {
   const draftFromAudio = async (blob: Blob | null, ctx: CaptureContext) => {
     setPhase("transcribe");
     setState("transcribing");
+    // Read the tracker's labels while transcribing, so the draft picks from them.
+    const labels = ai.autoLabels && tracker ? trackerLabels(tracker) : Promise.resolve(undefined);
     try {
-      const transcript = await transcribeAudio(ai, blob);
-      transcriptRef.current = transcript;
+      const note = await transcribeAudio(ai, blob);
+      transcriptRef.current = note.text;
       if (flowCancelled.current) return;
       setPhase("draft");
-      const hasSpeech = transcript.trim().length > 0;
+      const hasSpeech = note.text.trim().length > 0;
       const d =
-        draftReady(ai) && hasSpeech ? await draftTicket(ai, transcript, ctx, templates) : stubDraft(ctx, transcript);
+        draftReady(ai) && hasSpeech
+          ? await draftTicket(ai, note, ctx, templates, await labels)
+          : stubDraft(ctx, note.text);
       if (flowCancelled.current) return;
       setDraft(d);
       setState("review");
@@ -342,7 +409,8 @@ export function App() {
     } catch (e) {
       recordingRef.current = false;
       stopSession();
-      if (!(e instanceof CaptureCancelled)) setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
+      if (!(e instanceof CaptureCancelled))
+        setError(maskError(e) ?? (e instanceof Error ? e.message : String(e)));
       setArmedCrop(null);
       setState("idle");
     }
@@ -401,16 +469,34 @@ export function App() {
       // Honor the Review include toggles — drop unchecked groups from the issue body.
       const ctx = applyInclude(context, include);
       // Attach the recording only when kept (checkbox) and the tracker can host it.
-      const video = includeVideo && VIDEO_UPLOAD[tracker.kind] ? videoBlobRef.current : null;
+      const video = includeVideo && attachesRecording(tracker) ? videoBlobRef.current : null;
       const res = await submitTicket(tracker, { ticket: draft, context: ctx, video });
       if (sendCancelled.current) return;
-      // If an attachment failed, KEEP the draft — it holds the only copy of the recording.
+      // If an attachment failed, keep the capture as a draft: it holds the only copy of the
+      // recording. A fresh capture is saved now; a resumed draft simply isn't deleted.
       const keepDraft = Boolean(res.attachmentWarnings?.length && video);
-      if (draftIdRef.current && !keepDraft) {
+      let kept = false;
+      if (keepDraft) {
+        const id = draftIdRef.current ?? newDraftId();
+        draftIdRef.current = id;
+        kept = await saveDraft({
+          id,
+          createdAt: Date.now(),
+          title: draft.title.trim() || "Untitled capture",
+          ticket: draft,
+          context,
+          transcript: transcriptRef.current,
+          video: videoBlobRef.current,
+        }).then(
+          () => true,
+          () => false,
+        );
+      } else if (draftIdRef.current) {
         await deleteDraft(draftIdRef.current).catch(() => {});
         draftIdRef.current = null;
       }
       refreshDrafts();
+      setKeptAsDraft(kept);
       setResult(res);
       setState("success");
     } catch (e) {
@@ -452,7 +538,9 @@ export function App() {
   const onDiscard = () => {
     // If this was a saved draft being reviewed, remove it on discard.
     if (draftIdRef.current) {
-      void deleteDraft(draftIdRef.current).then(refreshDrafts).catch(() => {});
+      void deleteDraft(draftIdRef.current)
+        .then(refreshDrafts)
+        .catch(() => {});
       draftIdRef.current = null;
     }
     resetFlow();
@@ -498,7 +586,9 @@ export function App() {
   };
 
   const onDeleteDraft = (id: string) => {
-    void deleteDraft(id).then(refreshDrafts).catch(() => {});
+    void deleteDraft(id)
+      .then(refreshDrafts)
+      .catch(() => {});
   };
 
   // Open the options page, optionally deep-linked to a section (e.g. "voice").
@@ -512,12 +602,18 @@ export function App() {
         const existing = tabs.find((t) => t.url?.startsWith(base));
         if (existing?.id != null) {
           void browser.tabs.update(existing.id, { url, active: true });
-          if (existing.windowId != null) void browser.windows.update(existing.windowId, { focused: true });
+          if (existing.windowId != null)
+            void browser.windows.update(existing.windowId, { focused: true });
         } else {
           void browser.tabs.create({ url });
         }
       })
-      .catch(() => void browser.runtime.openOptionsPage().catch((err) => console.warn("[speqify] openOptionsPage", err)));
+      .catch(
+        () =>
+          void browser.runtime
+            .openOptionsPage()
+            .catch((err) => console.warn("[speqify] openOptionsPage", err)),
+      );
   };
   const close = () => window.close();
 
@@ -535,7 +631,9 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        shortcutsRef.current.esc?.();
+        // While a modal dialog (a preview) is open, Escape closes it, not the capture behind it.
+        if (!e.defaultPrevented && !document.querySelector("dialog:modal"))
+          shortcutsRef.current.esc?.();
       } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && shortcutsRef.current.submit) {
         e.preventDefault();
         shortcutsRef.current.submit();
@@ -574,7 +672,12 @@ export function App() {
         />
       )}
       {!inFlow && view === "drafts" && (
-        <Drafts drafts={drafts} onResume={onResumeDraft} onDelete={onDeleteDraft} onBack={() => setView("home")} />
+        <Drafts
+          drafts={drafts}
+          onResume={onResumeDraft}
+          onDelete={onDeleteDraft}
+          onBack={() => setView("home")}
+        />
       )}
 
       {state === "armed" && (
@@ -603,7 +706,12 @@ export function App() {
             />
           )}
           {state === "voicenote" && (
-            <VoiceNote time={`${mm}:${ss}`} analyser={analyser} onStop={onVoiceNoteStop} onCancel={onCancel} />
+            <VoiceNote
+              time={`${mm}:${ss}`}
+              analyser={analyser}
+              onStop={onVoiceNoteStop}
+              onCancel={onCancel}
+            />
           )}
           {state === "transcribing" && <Transcribing phase={phase} onCancel={onCancel} />}
           {state === "review" && (
@@ -611,7 +719,15 @@ export function App() {
               {error && (
                 <p
                   className="sp"
-                  style={{ margin: "14px 19px 0", padding: "10px 12px", borderRadius: 10, background: "var(--sp-danger-bg)", border: "1px solid #FECACA", color: "var(--sp-danger)", fontSize: 14 }}
+                  style={{
+                    margin: "14px 19px 0",
+                    padding: "10px 12px",
+                    borderRadius: 10,
+                    background: "var(--sp-danger-bg)",
+                    border: "1px solid #FECACA",
+                    color: "var(--sp-danger)",
+                    fontSize: 14,
+                  }}
                 >
                   {error}
                 </p>
@@ -625,19 +741,40 @@ export function App() {
                 destination={dest}
                 onSettings={openSettings}
                 recordingUrl={videoUrl}
-                videoSupported={dest ? VIDEO_UPLOAD[dest.kind] : false}
+                videoSupported={tracker ? attachesRecording(tracker) : false}
+                screenshotSupported={tracker ? attachesScreenshot(tracker) : false}
                 includeVideo={includeVideo}
                 onIncludeVideo={setIncludeVideo}
                 context={context}
                 include={include}
                 onInclude={setInclude}
-                attachment={context ? { label: `Capture · ${hostOf(context.page.url)}`, sub: context.page.url || "Screenshot + context" } : undefined}
+                attachment={
+                  context
+                    ? {
+                        label: `Capture · ${hostOf(context.page.url)}`,
+                        sub: context.page.url || "Screenshot + context",
+                      }
+                    : undefined
+                }
               />
             </>
           )}
-          {state === "sending" && dest && <Sending kind={dest.kind} name={dest.name} sub={dest.sub} onCancel={onSendingCancel} />}
+          {state === "sending" && dest && (
+            <Sending kind={dest.kind} name={dest.name} sub={dest.sub} onCancel={onSendingCancel} />
+          )}
           {state === "success" && dest && result && (
-            <Success kind={dest.kind} name={dest.name} sub={dest.sub} issueKey={result.key ?? result.id} url={result.url} title={draft.title} warnings={result.attachmentWarnings} onNew={resetFlow} />
+            <Success
+              kind={dest.kind}
+              name={dest.name}
+              sub={dest.sub}
+              issueKey={result.key ?? result.id}
+              url={result.url}
+              title={draft.title}
+              warnings={result.attachmentWarnings}
+              keptAsDraft={keptAsDraft}
+              notes={result.labelWarnings}
+              onNew={resetFlow}
+            />
           )}
         </div>
       )}

@@ -33,6 +33,7 @@ const GITHUB_URL = "https://github.com/jaroslawkaczmarski/Speqify";
 const RELEASES_URL = `${GITHUB_URL}/releases/latest`;
 /** Stable asset names published by .github/workflows/release.yml. */
 const downloadUrl = (asset: string) => `${GITHUB_URL}/releases/latest/download/${asset}`;
+const CHROME_STORE_URL = "https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop";
 const INSTALL_HREF = "#install";
 const noUnderline: CSSProperties = { textDecoration: "none" };
 
@@ -431,16 +432,30 @@ function HowItWorks() {
   );
 }
 
-const INSTALL_TARGETS = [
+interface InstallTarget {
+  browsers: string;
+  asset: string;
+  steps: string[];
+  note: string | null;
+  /** A store listing, offered first; the release package stays as the fallback. */
+  store?: { label: string; url: string; zipHint: string };
+}
+
+const INSTALL_TARGETS: InstallTarget[] = [
   {
     browsers: "Chrome · Edge · Brave · Arc",
     asset: "speqify-chrome.zip",
     steps: [
-      "Unzip the download into a folder you'll keep.",
-      "Open chrome://extensions (edge://extensions in Edge) and turn on Developer mode.",
-      "Click Load unpacked and choose that folder.",
+      "Open Speqify in the Chrome Web Store and click Add to Chrome.",
+      "In Edge, click Allow extensions from other stores when it asks, then Add to Chrome.",
+      "The store keeps Speqify up to date.",
     ],
     note: null,
+    store: {
+      label: "Add to Chrome",
+      url: CHROME_STORE_URL,
+      zipHint: "load it unpacked in Developer mode",
+    },
   },
   {
     browsers: "Firefox 140+",
@@ -460,7 +475,7 @@ const INSTALL_TARGETS = [
       "Click Load unpacked and choose that folder.",
       "Open Speqify from Opera's sidebar.",
     ],
-    note: "Opera support is experimental: Alt+S doesn't open it there yet. Please report anything that misbehaves.",
+    note: "Opera support is experimental, and Opera opens Speqify only from its sidebar icon. Please report anything that misbehaves.",
   },
 ];
 
@@ -475,8 +490,8 @@ function Install() {
         </div>
         <h2 style={{ fontSize: "clamp(28px, 4.5vw, 43px)", fontWeight: 650, letterSpacing: "-0.02em", margin: 0 }}>Up and running in a minute</h2>
         <p style={{ fontSize: 18, color: "var(--sp-text-3)", marginTop: 14, lineHeight: 1.5 }}>
-          Speqify isn't in the browser stores yet. Download the package for your browser from the latest release and
-          load it yourself — nothing to build, no account.
+          Speqify is in the Chrome Web Store. The Firefox and Edge listings are on their way; until then, download
+          the package for your browser from the latest release and load it yourself. Nothing to build, no account.
         </p>
       </div>
       <div style={{ maxWidth: 1176, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : isTablet ? "repeat(2, 1fr)" : "repeat(3, 1fr)", gap: 14 }}>
@@ -490,16 +505,31 @@ function Install() {
             </ol>
             {t.note && <div style={{ fontSize: 14, color: "var(--sp-text-3)", lineHeight: 1.5, marginTop: 12 }}>{t.note}</div>}
             <div style={{ flex: 1, minHeight: 19 }} />
-            <a href={downloadUrl(t.asset)} className="sp-btn sp-btn-primary" style={{ ...noUnderline, justifyContent: "center" }}>
-              <Icons.Download size={16} /> Download {t.asset}
-            </a>
+            {t.store ? (
+              <>
+                <a href={t.store.url} target="_blank" rel="noreferrer" className="sp-btn sp-btn-primary" style={{ ...noUnderline, justifyContent: "center" }}>
+                  {t.store.label} <Icons.Arrow size={16} />
+                </a>
+                <div style={{ fontSize: 14, color: "var(--sp-text-3)", lineHeight: 1.5, marginTop: 10, textAlign: "center" }}>
+                  or{" "}
+                  <a href={downloadUrl(t.asset)} style={{ color: "var(--sp-indigo-600)" }}>
+                    download {t.asset}
+                  </a>{" "}
+                  and {t.store.zipHint}
+                </div>
+              </>
+            ) : (
+              <a href={downloadUrl(t.asset)} className="sp-btn sp-btn-primary" style={{ ...noUnderline, justifyContent: "center" }}>
+                <Icons.Download size={16} /> Download {t.asset}
+              </a>
+            )}
           </div>
         ))}
       </div>
       <p style={{ maxWidth: 864, margin: "29px auto 0", textAlign: "center", fontSize: 16, color: "var(--sp-text-3)", lineHeight: 1.55 }}>
         Then press <strong>Alt+S</strong> (<strong>⌥S</strong> on a Mac) on any page to open Speqify (in Opera, use the
-        sidebar). To update, download the
-        new release, replace the folder, and click Reload on the extensions page.{" "}
+        sidebar). The Chrome Web Store updates Speqify for you. For a package you loaded yourself, download the new
+        release, replace the folder, and click Reload on the extensions page.{" "}
         <a href={RELEASES_URL} target="_blank" rel="noreferrer" style={{ color: "var(--sp-indigo-600)" }}>
           All releases
         </a>{" "}

@@ -1,6 +1,6 @@
 {
   "name": "@speqify/extension",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Speqify — talk (or type) to your tracker. MV3 browser extension.",
   "license": "MIT",
   "private": true,
@@ -30,6 +30,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.65.2",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",

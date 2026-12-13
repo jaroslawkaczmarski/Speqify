@@ -11,8 +11,14 @@ every store are in [`listing.md`](./listing.md).
 >   its data collection in the manifest, which AMO requires for new add-ons (see `listing.md`).
 > - **Opera** → the **`opera`** build (`opera-mv3`) — Chromium that emits `sidebar_action`
 >   instead of `side_panel` (Opera has no `chrome.sidePanel`). Manifest verified; confirm the
->   panel opens in a real Opera before publishing (see §6). Alt+S doesn't open it there yet.
+>   panel opens in a real Opera before publishing (see §6). Opera has no API to open an
+>   extension's sidebar, so that build has no toolbar button and no Alt+S: the sidebar icon opens it.
 > - **Safari** → requires macOS + Xcode (blocked on a Linux host). Out of scope here.
+>
+> **Where it's listed (2026-12-12):** Chrome Web Store, public since 0.4.0
+> (<https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop>, item id
+> `gcjngkjjehgkdnlnmmanmbghggplfcop`). AMO: 0.4.0 submitted, awaiting review. Edge: draft ready,
+> waiting for Microsoft's publisher verification. Opera: not submitted yet.
 >
 > **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
 > attaches `speqify-chrome.zip`, `speqify-firefox.zip`, `speqify-opera.zip` and
@@ -34,7 +40,8 @@ microphone and sends data to third-party trackers):
 
 - **Privacy policy URL** → `https://speqify.app/privacy` (source:
   `apps/landing/public/privacy.html`, also `PRIVACY.md`; keep both in step).
-- **Store logo** `apps/extension/store/logo-300.png` (300×300).
+- **Store icon** `apps/extension/store/icon-128.png` (128×128, Chrome) and **logo**
+  `apps/extension/store/logo-300.png` (300×300, Edge).
 - **Screenshots** `apps/extension/store/screenshots/*.png` (1280×800, real UI).
 
 ---
@@ -94,7 +101,8 @@ podman compose -f compose.yaml run --rm shell bash -lc '
   `apps/extension/.output/firefox-mv3/manifest.json`. The panel opens in the **sidebar**
   (left); Alt+S toggles it.
 - Opera: `opera://extensions` → **Developer mode** → **Load unpacked** →
-  `apps/extension/.output/opera-mv3`. The panel opens in Opera's **sidebar**.
+  `apps/extension/.output/opera-mv3`. The panel opens from Speqify's icon in Opera's
+  **sidebar** (no toolbar button or Alt+S there).
 
 ---
 
@@ -104,7 +112,8 @@ podman compose -f compose.yaml run --rm shell bash -lc '
 1. <https://chrome.google.com/webstore/devconsole> → **Add new item**.
 2. Upload `speqifyextension-<ver>-chrome.zip`.
 3. **Store listing:** name, summary, detailed description, **category** (Developer Tools),
-   **screenshots** (1280×800 or 640×400), language. Copy from `listing.md`.
+   **store icon** `store/icon-128.png` (128×128), **screenshots** (1280×800 or 640×400),
+   language. Copy from `listing.md`.
 4. **Privacy practices:** single-purpose description, justify each permission and
    `<all_urls>`, declare data use, **Privacy policy URL**, test instructions (all in
    `listing.md`).
@@ -189,7 +198,9 @@ podman compose -f compose.yaml run --rm shell bash -lc '
 Opera does **not** implement `chrome.sidePanel` — it uses its own `sidebarAction`. So Opera
 gets a dedicated build: `zip:opera` produces a Chromium MV3 package where a
 `build:manifestGenerated` hook (in `wxt.config.ts`) drops `side_panel` + the `sidePanel`
-permission and adds `sidebar_action: { default_panel: "sidepanel.html" }`.
+permission, adds `sidebar_action` (panel, title and icon, which Opera's docs mark as required),
+and drops the toolbar `action` and the Alt+S command: Opera's sidebar API can't open the panel
+from code or a shortcut, so both would do nothing. The sidebar icon opens Speqify there.
 
 > **⚠️ Verify in a real Opera first.** The generated manifest is correct, but the sidebar
 > opening was not runtime-tested here (no Opera on the build host). Load `.output/opera-mv3`

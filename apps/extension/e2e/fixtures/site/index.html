@@ -7,6 +7,8 @@
       body { font: 22px sans-serif; padding: 30px; background: #fff; }
       div { margin: 14px 0; }
       input { font-size: 22px; width: 420px; }
+      .compact { font-size: 14px; margin: 6px 0; }
+      .compact input, .compact select { font-size: 14px; width: 150px; }
     </style>
   </head>
   <body>
@@ -17,6 +19,18 @@
     <div class="customer-name">Customer: Anna Nowak</div>
     <input id="email" type="email" value="anna@firma.pl" /><br /><br />
     <input id="plain" type="text" value="visible plain text" /><br /><br />
+    <!-- Fields for the blur heuristics, kept small so the page still fits without scrolling. -->
+    <p class="compact">
+      <label>Full name <input id="name" value="Anna Nowak" /></label>
+      <input id="username" value="anowak" />
+      <label>Company name <input name="company_name" value="Firma Nowak" /></label>
+    </p>
+    <p class="compact">
+      <input id="contactPhone" value="+48 600 700 800" />
+      <label>Microphone <select id="microphone"><option>Built-in microphone</option></select></label>
+      <label for="field-7">Date of birth</label> <input id="field-7" value="1990-01-01" />
+      <span id="label-8">Mobile</span> <input id="field-8" aria-labelledby="label-8" value="600 700 800" />
+    </p>
     <button id="go">Go</button>
     <button id="long">Contact us at support-team@example-company.com today</button>
     <button id="frame">Add a frame</button>

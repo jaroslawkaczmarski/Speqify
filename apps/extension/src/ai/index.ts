@@ -1,12 +1,27 @@
-import { TicketSchema, emptyTicket, extractJson, isLocalEndpoint, isSafeEndpoint, type CaptureContext, type Ticket, type TicketType } from "@speqify/core";
+import {
+  isLocalEndpoint,
+  isSafeEndpoint,
+  type CaptureContext,
+  type Ticket,
+  type TicketType,
+} from "@speqify/core";
 import type { AiConfig, RemoteEndpoint } from "@/store";
-import { buildDraftSystem, buildDraftUser } from "./prompt";
+import {
+  DRAFT_KEYS,
+  buildDraftSystem,
+  buildDraftUser,
+  promptLabels,
+  ticketFromAnswer,
+  type DraftOptions,
+} from "./prompt";
+import type { Transcript } from "./engine";
 import { blobToPcm16k, loadLocal, localGenerate, localTranscribe } from "./local";
 import { nanoGenerate, nanoUsable, probeNano } from "./chrome-ai";
 import { remoteChat, remoteTranscribe } from "./remote";
 
 export type { LoadProgress } from "./local";
-export { loadLocal } from "./local";
+export type { Transcript } from "./engine";
+export { loadLocal, requestPersistentStorage } from "./local";
 
 /** A remote endpoint can run once it has a URL + model and either a key or is localhost. */
 function remoteUsable(r: RemoteEndpoint): boolean {
@@ -43,14 +58,15 @@ export function aiReason(ai: AiConfig): string | null {
     : "Add your AI (drafting) API endpoint, key and model in Settings → Voice & AI.";
 }
 
-/** Transcribe recorded audio. Returns "" when no audio / the Voice model isn't ready. */
-export async function transcribeAudio(ai: AiConfig, audio: Blob | null): Promise<string> {
-  if (!audio) return "";
+/** Transcribe recorded audio. The text is "" when there's no audio or the Voice model isn't
+ *  ready. */
+export async function transcribeAudio(ai: AiConfig, audio: Blob | null): Promise<Transcript> {
+  if (!audio) return { text: "" };
   // Never trigger a model download here — only transcribe once the user has opted in
   // (local Voice model downloaded, or a remote Voice endpoint configured).
-  if (!transcribeReady(ai)) return "";
+  if (!transcribeReady(ai)) return { text: "" };
   // Let real failures (worker hang, 401, decode error) throw so draftFromAudio's catch
-  // can surface "transcription failed"; "" here means genuinely no speech.
+  // can surface "transcription failed"; "" text here means genuinely no speech.
   if (ai.voiceMode === "local") {
     // Speech model only — the drafting model loads at draft time, if local.
     await loadLocal(ai.localTier, undefined, { needAsr: true, needLlm: false });
@@ -60,45 +76,41 @@ export async function transcribeAudio(ai: AiConfig, audio: Blob | null): Promise
   return await remoteTranscribe(ai.voiceRemote, audio, ai.detectedLang);
 }
 
-/** Turn a transcript (+ context) into a structured ticket via the configured AI model. */
+/** Turn a transcribed note (+ context) into a structured ticket via the configured AI model. */
 export async function draftTicket(
   ai: AiConfig,
-  transcript: string,
+  note: Transcript,
   context?: CaptureContext,
   templates?: Partial<Record<TicketType, string>>,
+  /** The tracker's own labels; undefined when no tracker is connected. */
+  labels?: readonly string[],
 ): Promise<Ticket> {
-  const opts = { translateTo: ai.translateTo, autoLabels: ai.autoLabels, templates };
-  const system = buildDraftSystem(opts);
-  const user = buildDraftUser(transcript, context, opts);
+  const transcript = note.text;
+  // The labels the model sees are the only ones it may pick, so the answer is checked
+  // against the same list.
+  const offered = labels && promptLabels(labels, transcript);
+  const opts: DraftOptions = {
+    translateTo: ai.translateTo,
+    noteLang: note.lang,
+    autoLabels: ai.autoLabels,
+    templates,
+    labels: offered,
+  };
+  const ask = (o: DraftOptions) =>
+    [buildDraftSystem(o), buildDraftUser(transcript, context, o)] as const;
   let raw: string;
   if (ai.draftMode === "local") {
     if (nanoUsable() || (await probeNano()) === "available") {
       // Chrome's on-device Gemini Nano — fast, off-thread, no Qwen download.
-      raw = await nanoGenerate(system, user);
+      raw = await nanoGenerate(...ask(opts), offered);
     } else {
       // Drafting model only — don't re-load Whisper here.
       await loadLocal(ai.localTier, undefined, { needAsr: false, needLlm: true });
-      raw = await localGenerate(system, user);
+      // Stop once the ticket's fields are written instead of letting the model ramble on.
+      raw = await localGenerate(...ask({ ...opts, brief: true }), { stopAfterKeys: DRAFT_KEYS });
     }
   } else {
-    raw = await remoteChat(ai.draftRemote, system, user);
+    raw = await remoteChat(ai.draftRemote, ...ask(opts));
   }
-  let json: unknown;
-  try {
-    json = extractJson(raw);
-  } catch {
-    json = null; // unparseable model output — handled by the fallback below
-  }
-  const parsed = json != null ? TicketSchema.safeParse(json) : null;
-  if (parsed?.success) {
-    // Respect the auto-labels setting even if the model ignored the instruction.
-    return ai.autoLabels ? parsed.data : { ...parsed.data, labels: [] };
-  }
-  // Model returned something unparseable — fall back to a draft built from the
-  // user's own words (never invent), so a bad JSON reply can't lose the note.
-  return {
-    ...emptyTicket(),
-    title: transcript.trim().slice(0, 80) || "New issue",
-    description: transcript.trim() || "",
-  };
+  return ticketFromAnswer(raw, transcript, opts);
 }

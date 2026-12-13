@@ -106,14 +106,95 @@ export function extractJson(text: string): unknown {
   // Small models often emit the object then trailing junk (or a second object).
   // Pull out the FIRST balanced {...} object, ignoring braces inside strings.
   const obj = firstJsonObject(candidate);
-  if (obj) {
-    try {
-      return JSON.parse(obj);
-    } catch {
-      /* fall through */
+  // Small models also leave out a comma between two members now and then.
+  const repaired = restoreCommas(obj ?? candidate);
+  try {
+    return JSON.parse(repaired);
+  } catch {
+    /* fall through */
+  }
+  // A model that ran out of tokens stops partway through the object: keep what it finished.
+  const partial = parsePartialObject(repaired);
+  if (partial) return partial;
+  throw new AiError("AI did not return valid JSON");
+}
+
+/** Put back the commas a model left out between members or items (`"…"\n  "labels": […]`).
+ *  In JSON a value is never followed straight by a string, so a comma goes there. */
+function restoreCommas(text: string): string {
+  let out = "";
+  let inStr = false;
+  let esc = false;
+  let afterValue = false; // the last token outside a string ended a value
+  for (const c of text) {
+    if (inStr) {
+      out += c;
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') {
+        inStr = false;
+        afterValue = true;
+      }
+    } else if (c === '"') {
+      out += afterValue ? ',"' : c;
+      inStr = true;
+      afterValue = false;
+    } else {
+      out += c;
+      // A key's closing quote is followed by ":", which clears this before the value.
+      if (!/\s/.test(c)) afterValue = c === "}" || c === "]" || /[0-9el]/.test(c);
     }
   }
-  throw new AiError("AI did not return valid JSON");
+  return out;
+}
+
+/**
+ * The members of a JSON object that were written in full, for text that may stop partway
+ * through it (a small model that keeps adding keys until it runs out of tokens). Null when
+ * not one member is complete. Members are kept whole or not at all, never cut short.
+ */
+export function parsePartialObject(text: string): Record<string, unknown> | null {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+  // Where a top-level member ends: at each top-level comma, and where the text (or the
+  // object) ends.
+  const cuts: number[] = [];
+  let end = text.length;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') {
+      inStr = true;
+    } else if (c === "{" || c === "[") {
+      depth++;
+    } else if (c === "}" || c === "]") {
+      depth--;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    } else if (c === "," && depth === 1) {
+      cuts.push(i);
+    }
+  }
+  cuts.push(end);
+  for (let k = cuts.length - 1; k >= 0; k--) {
+    try {
+      const obj: unknown = JSON.parse(`${text.slice(start, cuts[k])}}`);
+      if (obj && typeof obj === "object" && !Array.isArray(obj) && Object.keys(obj).length) {
+        return obj as Record<string, unknown>;
+      }
+    } catch {
+      /* the last member is unfinished: try the cut before it */
+    }
+  }
+  return null;
 }
 
 /** Return the first complete, brace-balanced JSON object substring, or null. */

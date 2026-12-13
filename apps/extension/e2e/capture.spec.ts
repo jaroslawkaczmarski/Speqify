@@ -34,7 +34,7 @@ test.describe("blur personal data", () => {
     });
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await panel.getByRole("button", { name: /Take screenshot/ }).click();
-    const shot = panel.locator('img[alt="screenshot"]').first();
+    const shot = panel.getByRole("button", { name: "Open the screenshot" }).locator("img");
     await shot.waitFor({ timeout: 15_000 });
     // Emails and phone numbers are painted over with grey bars.
     expect(await highlightPixels(panel, (await shot.getAttribute("src"))!)).toBeGreaterThan(3000);
@@ -85,6 +85,40 @@ test.describe("blur personal data", () => {
     }));
     expect(state).toEqual({ name: "blur(8px)", ranges: 2 });
     await stopRecording(panel);
+  });
+
+  test("fields named like personal data are blurred, other fields aren't", async ({
+    context,
+    serviceWorker,
+    extensionId,
+  }) => {
+    await saveSettings(serviceWorker, { capture: { ...baseCapture, mask: true } });
+    const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
+    await startRecording(panel);
+    const blur = (sel: string) =>
+      page.evaluate((s) => getComputedStyle(document.querySelector(s)!).filter, sel);
+    expect(await blur("#name")).toBe("blur(6px)");
+    expect(await blur("#username")).toBe("none");
+    expect(await blur('[name="company_name"]')).toBe("none");
+    expect(await blur("#contactPhone")).toBe("blur(6px)");
+    expect(await blur("#microphone")).toBe("none");
+    // Known only by their label: a <label for> and an aria-labelledby.
+    expect(await blur("#field-7")).toBe("blur(6px)");
+    expect(await blur("#field-8")).toBe("blur(6px)");
+    await page.locator("#name").fill("Jan Kowalski");
+    await page.locator("#name").blur();
+    await page.locator("#username").fill("jkowalski");
+    await page.locator("#username").blur();
+    await page.locator("#field-7").fill("1985-05-05");
+    await page.locator("#field-7").blur();
+    await stopRecording(panel);
+    expect(await capturedSteps(panel)).toEqual([
+      'Type into #name ("•••")',
+      'Type into #username ("jkowalski")',
+      'Type into #field-7 ("•••")',
+    ]);
+    // Ending the capture leaves no trace on the page.
+    expect(await page.evaluate(() => document.querySelector("[data-speqify-mask]"))).toBeNull();
   });
 
   test("recorded steps hide the same values", async ({ context, serviceWorker, extensionId }) => {

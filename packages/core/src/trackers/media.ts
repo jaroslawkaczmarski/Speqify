@@ -1,28 +1,18 @@
-import type { TrackerKind } from "./types.js";
+import type { TrackerConfig } from "./types.js";
 
 /**
- * Which trackers can embed an uploaded screenshot in the created issue.
- * GitHub's REST API has no PAT-authorized image upload (only the web UI can
- * attach images), so we keep the screenshot as a local review artifact there.
+ * Whether the created issue will carry the screenshot. Jira, Linear and GitLab take uploads;
+ * GitHub's API has none, so there the files are committed to the repository, only when the
+ * user turned that on for the connection.
  */
-export const SCREENSHOT_EMBED: Record<TrackerKind, boolean> = {
-  github: false,
-  gitlab: true,
-  jira: true,
-  linear: true,
-};
+export function attachesScreenshot(tracker: TrackerConfig): boolean {
+  return tracker.kind !== "github" || tracker.uploadMedia === true;
+}
 
-/**
- * Which trackers can host an uploaded screen recording (webm). Same constraint as
- * screenshots — GitHub's REST API has no PAT-authorized upload, so a recording
- * stays a local draft artifact there.
- */
-export const VIDEO_UPLOAD: Record<TrackerKind, boolean> = {
-  github: false,
-  gitlab: true,
-  jira: true,
-  linear: true,
-};
+/** Whether the created issue can carry the screen recording (webm); same rule as screenshots. */
+export function attachesRecording(tracker: TrackerConfig): boolean {
+  return tracker.kind !== "github" || tracker.uploadMedia === true;
+}
 
 /** Decode a `data:` URL (e.g. chrome.tabs.captureVisibleTab output) into a Blob. */
 export function dataUrlToBlob(dataUrl: string): Blob {

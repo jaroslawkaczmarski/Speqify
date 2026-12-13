@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { loadLocal, type LoadProgress } from "@/ai";
+import { loadLocal, requestPersistentStorage, type LoadProgress } from "@/ai";
 import { useSettings, type LocalTier } from "@/store";
 
 /** Which local model a download is fetching. */
@@ -29,6 +29,8 @@ export const useLocalDownload = create<DownloadState>((set, get) => ({
   start: async (kind, tier) => {
     if (get().active) return; // already downloading — ignore duplicate clicks
     set({ active: true, kind, progress: 0, error: null });
+    // Keep the downloaded model from being cleared with other site data; don't wait for the answer.
+    void requestPersistentStorage();
     try {
       await loadLocal(
         tier,
