@@ -318,6 +318,8 @@ test("recordings with a voice note are transcribed in the background, back to ba
     const bug = await agent.call("get_bug", { id });
     expect(bug.text).toContain(notes[0]);
     expect(bug.images).toBeGreaterThan(0);
+    expect(bug.text).not.toContain("Screenshot of the page");
+    expect(bug.text).toContain("Recording at");
   } finally {
     agent.stop();
   }

@@ -199,7 +199,10 @@ export function agentHost(deps: HostDeps) {
       };
     }
 
-    const creating = creations.then(() => createNow(drafted, agent));
+    // Marked "creating" before it waits its turn, so nothing files it a second time meanwhile.
+    const marked = await setQueue(drafted, { state: "creating", agent });
+    deps.changed();
+    const creating = creations.then(() => createNow(drafted, marked, agent));
     creations = creating.catch(() => {});
     const answer = await Promise.race([
       creating,
@@ -212,9 +215,12 @@ export function agentHost(deps: HostDeps) {
     };
   };
 
-  const createNow = async (rec: DraftRecord, agent: string | undefined): Promise<string> => {
-    const creating = await setQueue(rec, { state: "creating", agent });
-    deps.changed();
+  /** Create the issue for a capture already marked "creating". */
+  const createNow = async (
+    rec: DraftRecord,
+    creating: DraftRecord,
+    agent: string | undefined,
+  ): Promise<string> => {
     try {
       const { url, key } = await deps.create(creating);
       deps.changed({ kind: "created", title: rec.title, detail: key });

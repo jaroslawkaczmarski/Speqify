@@ -21,8 +21,8 @@ connection, with the screenshot and recording attached, or keeps it for you to r
    claude mcp add --scope user speqify -- npx -y speqify-mcp --pair 7F3K-Q9WD
    ```
 
-   On Windows, the Claude Code and Codex commands Speqify shows put `cmd /c` before `npx`, which
-   those agents need to start it there. If you added the connector before with another pairing
+   On Windows, the commands Speqify shows start it through `cmd /c npx` (for Claude Desktop:
+   `"command": "cmd"` with `/c` and `npx` first in `args`), which agents need there. If you added the connector before with another pairing
    code or port, remove it first (`claude mcp remove --scope user speqify`).
 
 3. Record a few bugs with Speqify. Keep its side panel open.

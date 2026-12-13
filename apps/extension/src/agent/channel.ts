@@ -82,6 +82,9 @@ export function linkAgent(
   /** Replies not delivered yet. Each request is answered on its own as soon as it's done (a slow
    *  upload must not hold up a quick list), and a reply survives a broken poll. */
   const outbox: { id: number; result?: unknown; error?: string; at: number }[] = [];
+  /** Requests being answered or waiting in the outbox: the connector sends them again after a
+   *  broken poll, as it can't tell whether that poll's answer arrived. */
+  const handling = new Set<number>();
   let delivering = false;
   const deliver = async () => {
     if (delivering) return;
@@ -90,12 +93,13 @@ export function linkAgent(
       while (outbox.length && !stop.signal.aborted) {
         // The agent has given up on anything older than its longest tool timeout.
         const fresh = outbox.filter((r) => Date.now() - r.at < REPLY_TTL_MS);
+        for (const r of outbox) if (!fresh.includes(r)) handling.delete(r.id);
         outbox.splice(0, outbox.length, ...fresh);
         if (!fresh.length) break;
         try {
           const r = await post("/reply", { replies: fresh.map(({ at: _, ...r }) => r) }, 10_000);
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          outbox.splice(0, fresh.length);
+          for (const sent of outbox.splice(0, fresh.length)) handling.delete(sent.id);
         } catch {
           await pause(1000);
         }
@@ -160,11 +164,14 @@ export function linkAgent(
           break;
         }
         connected(a);
-        for (const req of a.requests ?? [])
+        for (const req of a.requests ?? []) {
+          if (handling.has(req.id)) continue;
+          handling.add(req.id);
           void answer(req).then((reply) => {
             outbox.push({ ...reply, at: Date.now() });
             void deliver();
           });
+        }
       }
       if (!stop.signal.aborted) await pause(500);
     }

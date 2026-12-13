@@ -170,6 +170,10 @@ export class Bridge {
             p.sent = false;
             p.resent = true;
           }
+      } else {
+        // The same panel lost its link: the poll that carried these may never have reached it.
+        // It skips any it is already answering.
+        for (const p of this.pending.values()) p.sent = false;
       }
       this.markPoll();
       return this.reply(res, 200, this.status());

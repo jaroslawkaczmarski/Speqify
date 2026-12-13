@@ -724,7 +724,13 @@ export function AgentQueue({
               }
             >
               {(d) => (
-                <Row d={d}>
+                <Row
+                  d={d}
+                  // Clear list keeps these (they hold the only copy of the recording).
+                  onDelete={
+                    d.queue!.reason && d.video ? () => removeAndRefocus(d, onDelete) : undefined
+                  }
+                >
                   {d.queue!.issueUrl && (
                     <button
                       type="button"

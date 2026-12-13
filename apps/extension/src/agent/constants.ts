@@ -59,7 +59,13 @@ export function setupCommand(
       return `codex mcp add ${CONNECTOR_SERVER_NAME} -- ${npx} ${args.join(" ")}`;
     case "claude-desktop":
       return JSON.stringify(
-        { mcpServers: { [CONNECTOR_SERVER_NAME]: { command: "npx", args } } },
+        {
+          mcpServers: {
+            [CONNECTOR_SERVER_NAME]: windows
+              ? { command: "cmd", args: ["/c", "npx", ...args] }
+              : { command: "npx", args },
+          },
+        },
         null,
         2,
       );
