@@ -12,6 +12,11 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://speqify.app/changelog</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://speqify.app/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.2</priority>

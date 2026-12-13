@@ -114,6 +114,45 @@ function SourceOption({
   );
 }
 
+/** An amber warning that opens the place to fix it (the same look as "set up AI"). */
+export function Notice({
+  text,
+  link,
+  onClick,
+}: {
+  text: string;
+  link: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        width: "100%",
+        textAlign: "left",
+        marginBottom: 14,
+        padding: "12px 14px",
+        borderRadius: 10,
+        background: "#FEF3C7",
+        border: "1px solid #F59E0B",
+        color: "#7C2D12",
+        fontSize: 14,
+        lineHeight: 1.45,
+        cursor: "pointer",
+        display: "flex",
+        gap: 10,
+        alignItems: "flex-start",
+      }}
+    >
+      <Icons.Alert size={17} style={{ flexShrink: 0, marginTop: 1, color: "#B45309" }} />
+      <span>
+        {text} <u style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{link}</u>
+      </span>
+    </button>
+  );
+}
+
 const rowS: CSSProperties = { display: "flex", alignItems: "center", gap: 12, padding: "14px 0" };
 
 const navBtnS: CSSProperties = {
@@ -188,6 +227,7 @@ export function SourcePicker({
   draftsCount = 0,
   error,
   aiNotReady,
+  agent,
 }: {
   onStart: () => void;
   onCancel: () => void;
@@ -196,6 +236,15 @@ export function SourcePicker({
   draftsCount?: number;
   error?: string | null;
   aiNotReady?: string | null;
+  /** In agent mode: the queue replaces Drafts, the connection line shows under the heading and
+   *  the warning (if any) is the agent's. */
+  agent?: {
+    /** Items that need the user (ready to review, failed), and the button's accessible name. */
+    badge: number;
+    label: string;
+    connection: ReactNode;
+    notice: { text: string; link: string; onOpen: () => void } | null;
+  };
 }) {
   const { capture, setCapture } = useSettings();
   const setSource = (source: Source) => setCapture({ source });
@@ -228,12 +277,14 @@ export function SourcePicker({
           <button
             type="button"
             onClick={onDrafts}
-            title="Drafts"
-            aria-label={draftsCount > 0 ? `Drafts (${draftsCount})` : "Drafts"}
+            title={agent ? "Agent queue" : "Drafts"}
+            aria-label={
+              agent ? agent.label : draftsCount > 0 ? `Drafts (${draftsCount})` : "Drafts"
+            }
             style={{ ...navBtnS, position: "relative" }}
           >
-            <Icons.Edit size={22} />
-            {draftsCount > 0 && (
+            {agent ? <Icons.List size={22} /> : <Icons.Edit size={22} />}
+            {(agent ? agent.badge : draftsCount) > 0 && (
               <span
                 aria-hidden="true"
                 style={{
@@ -255,7 +306,7 @@ export function SourcePicker({
                   border: "1.5px solid var(--sp-bg)",
                 }}
               >
-                {draftsCount}
+                {agent ? agent.badge : draftsCount}
               </span>
             )}
           </button>
@@ -287,7 +338,13 @@ export function SourcePicker({
           </div>
         )}
 
-        {aiNotReady && (
+        {agent?.connection}
+
+        {agent?.notice && (
+          <Notice text={agent.notice.text} link={agent.notice.link} onClick={agent.notice.onOpen} />
+        )}
+
+        {!agent && aiNotReady && (
           <button
             onClick={() => onSettings("voice")}
             style={{

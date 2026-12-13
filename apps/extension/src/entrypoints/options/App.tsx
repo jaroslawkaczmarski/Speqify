@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { browser } from "#imports";
 import { Icons, SpeqifyWordmark, Trackers, type TrackerLogoName } from "@speqify/ui";
 import {
@@ -7,19 +7,12 @@ import {
   type TrackerConfig,
   type TrackerKind,
 } from "@speqify/core";
-import {
-  useSettings,
-  type AiConfig,
-  type AiMode,
-  type LocalTier,
-  type RemoteEndpoint,
-} from "@/store";
-import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
-import { TIER_MODELS } from "@/ai/models";
-import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
+import { trackerDisplay, useSettings } from "@/store";
 import { OPEN_HINT, SHORTCUTS } from "@/lib/shortcuts";
 import { parseMaskSelectors } from "@/lib/mask";
 import { Toggle } from "@/panel/controls";
+import { Announcer, Label, Row, SectionHeading } from "./ui";
+import { VoiceSection, type SettingsTarget } from "./voice-ai";
 
 type Section = "integrations" | "voice" | "templates" | "shortcuts" | "privacy" | "about";
 
@@ -60,6 +53,18 @@ export function SettingsApp() {
   const [section, setSection] = useState<Section>(() => parseHash().section ?? "integrations");
   const [focus, setFocus] = useState<string | null>(() => parseHash().focus);
   const hydrated = useSettings((s) => s.hydrated);
+  // A link inside a section ("Open Integrations") moves focus to the new section's heading.
+  const [focusHeading, setFocusHeading] = useState(0);
+  const go = (target: SettingsTarget) => {
+    setSection(target);
+    setFocus(null);
+    setFocusHeading((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!focusHeading) return;
+    window.scrollTo({ top: 0 });
+    document.querySelector<HTMLElement>("main h1")?.focus();
+  }, [focusHeading]);
 
   // Honour deep-links like options.html#voice:mic, including when the panel re-points an
   // already-open settings tab (which only changes the hash → fires hashchange).
@@ -74,140 +79,141 @@ export function SettingsApp() {
   }, []);
 
   return (
-    <div
-      className="sp"
-      style={{
-        width: "100%",
-        minHeight: "100vh",
-        background: "var(--sp-bg)",
-        display: "flex",
-        color: "var(--sp-text)",
-      }}
-    >
-      {/* sidenav */}
-      <nav
-        aria-label="Settings"
+    <Announcer>
+      <div
+        className="sp"
         style={{
-          width: 264,
-          background: "var(--sp-surface)",
-          borderRight: "1px solid var(--sp-border)",
-          padding: "24px 14px",
+          width: "100%",
+          minHeight: "100vh",
+          background: "var(--sp-bg)",
           display: "flex",
-          flexDirection: "column",
-          position: "sticky",
-          top: 0,
-          height: "100vh",
+          color: "var(--sp-text)",
         }}
       >
-        <div style={{ padding: "0 10px 19px" }}>
-          <SpeqifyWordmark height={24} />
-        </div>
-        <div
+        {/* sidenav */}
+        <nav
+          aria-label="Settings"
           style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--sp-text-3)",
-            textTransform: "uppercase",
-            letterSpacing: "0.06em",
-            padding: "10px 12px 5px",
-          }}
-        >
-          Settings
-        </div>
-        {SECTIONS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            aria-current={section === s.id ? "page" : undefined}
-            onClick={() => {
-              setSection(s.id);
-              setFocus(null);
-            }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              padding: "10px 12px",
-              borderRadius: 7,
-              border: "none",
-              background: section === s.id ? "var(--sp-indigo-50)" : "transparent",
-              color: section === s.id ? "var(--sp-indigo-700)" : "var(--sp-text-2)",
-              fontSize: 16,
-              fontWeight: section === s.id ? 600 : 500,
-              cursor: "pointer",
-              textAlign: "left",
-              marginBottom: 2,
-            }}
-          >
-            {s.icon}
-            {s.label}
-          </button>
-        ))}
-        <div style={{ flex: 1 }} />
-        <div
-          style={{
-            padding: 14,
-            background: "var(--sp-surface-2)",
-            borderRadius: 12,
-            border: "1px solid var(--sp-border)",
-          }}
-        >
-          <div
-            style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 600 }}
-          >
-            <Icons.Lock size={13} style={{ color: "var(--sp-success)" }} /> Local-first
-          </div>
-          <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 5, lineHeight: 1.4 }}>
-            No Speqify account. Your tracker API keys stay in your browser.
-          </div>
-        </div>
-      </nav>
-
-      {/* content */}
-      <main style={{ flex: 1, overflow: "auto", position: "relative" }}>
-        <div
-          style={{
+            width: 264,
+            background: "var(--sp-surface)",
+            borderRight: "1px solid var(--sp-border)",
+            padding: "24px 14px",
+            display: "flex",
+            flexDirection: "column",
             position: "sticky",
             top: 0,
-            zIndex: 5,
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 10,
-            padding: "14px 29px",
-            background: "var(--sp-bg)",
-            borderBottom: "1px solid var(--sp-border)",
+            height: "100vh",
           }}
         >
-          <button onClick={closeSettingsTab} className="sp-btn sp-btn-secondary sp-btn-sm">
-            <Icons.X size={14} /> Close settings
-          </button>
-        </div>
-        <div style={{ padding: "34px 48px 58px" }}>
-          {!hydrated ? (
-            <div style={{ color: "var(--sp-text-3)", fontSize: 16 }}>Loading…</div>
-          ) : section === "integrations" ? (
-            <IntegrationsSection />
-          ) : section === "voice" ? (
-            <VoiceSection focusTarget={focus} />
-          ) : section === "templates" ? (
-            <TemplatesSection />
-          ) : (
-            <SimpleSection id={section} />
-          )}
-        </div>
-      </main>
-    </div>
-  );
-}
+          <div style={{ padding: "0 10px 19px" }}>
+            <SpeqifyWordmark height={24} />
+          </div>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: "var(--sp-text-3)",
+              textTransform: "uppercase",
+              letterSpacing: "0.06em",
+              padding: "10px 12px 5px",
+            }}
+          >
+            Settings
+          </div>
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              aria-current={section === s.id ? "page" : undefined}
+              onClick={() => {
+                setSection(s.id);
+                setFocus(null);
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                padding: "10px 12px",
+                borderRadius: 7,
+                border: "none",
+                background: section === s.id ? "var(--sp-indigo-50)" : "transparent",
+                color: section === s.id ? "var(--sp-indigo-700)" : "var(--sp-text-2)",
+                fontSize: 16,
+                fontWeight: section === s.id ? 600 : 500,
+                cursor: "pointer",
+                textAlign: "left",
+                marginBottom: 2,
+              }}
+            >
+              {s.icon}
+              {s.label}
+            </button>
+          ))}
+          <div style={{ flex: 1 }} />
+          <div
+            style={{
+              padding: 14,
+              background: "var(--sp-surface-2)",
+              borderRadius: 12,
+              border: "1px solid var(--sp-border)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              <Icons.Lock size={13} style={{ color: "var(--sp-success)" }} /> Local-first
+            </div>
+            <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 5, lineHeight: 1.4 }}>
+              No Speqify account. Your tracker API keys stay in your browser.
+            </div>
+          </div>
+        </nav>
 
-function SectionHeading({ title, sub }: { title: string; sub: string }) {
-  return (
-    <>
-      <h1 style={{ margin: 0, fontSize: 26, fontWeight: 650, letterSpacing: "-0.01em" }}>
-        {title}
-      </h1>
-      <div style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5 }}>{sub}</div>
-    </>
+        {/* content */}
+        <main style={{ flex: 1, overflow: "auto", position: "relative" }}>
+          <div
+            style={{
+              position: "sticky",
+              top: 0,
+              zIndex: 5,
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 10,
+              padding: "14px 29px",
+              background: "var(--sp-bg)",
+              borderBottom: "1px solid var(--sp-border)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={closeSettingsTab}
+              className="sp-btn sp-btn-secondary sp-btn-sm"
+            >
+              <Icons.X size={14} /> Close settings
+            </button>
+          </div>
+          <div style={{ padding: "34px 48px 58px" }}>
+            {!hydrated ? (
+              <div style={{ color: "var(--sp-text-3)", fontSize: 16 }}>Loading…</div>
+            ) : section === "integrations" ? (
+              <IntegrationsSection />
+            ) : section === "voice" ? (
+              <VoiceSection focusTarget={focus} onNavigate={go} />
+            ) : section === "templates" ? (
+              <TemplatesSection />
+            ) : (
+              <SimpleSection id={section} />
+            )}
+          </div>
+        </main>
+      </div>
+    </Announcer>
   );
 }
 
@@ -232,7 +238,14 @@ function subOf(t: TrackerConfig): string {
 }
 
 function IntegrationsSection() {
-  const { tracker, setTracker } = useSettings();
+  const { tracker, setTracker, ai, setAi } = useSettings();
+  // "Create issues without asking me" was confirmed for one destination, so removing the
+  // tracker or connecting a different one turns it off (spec 4.5).
+  const replaceTracker = (next: TrackerConfig | null) => {
+    const same = JSON.stringify(trackerDisplay(next)) === JSON.stringify(trackerDisplay(tracker));
+    if (ai.agent.autoCreate && !same) setAi({ agent: { ...ai.agent, autoCreate: false } });
+    setTracker(next);
+  };
   const [connecting, setConnecting] = useState<TrackerKind | null>(null);
 
   const others = (Object.keys(TRACKER_META) as TrackerKind[]).filter((k) => k !== tracker?.kind);
@@ -293,7 +306,10 @@ function IntegrationsSection() {
                 >
                   Configure
                 </button>
-                <button className="sp-btn sp-btn-ghost sp-btn-sm" onClick={() => setTracker(null)}>
+                <button
+                  className="sp-btn sp-btn-ghost sp-btn-sm"
+                  onClick={() => replaceTracker(null)}
+                >
                   Disconnect
                 </button>
               </div>
@@ -347,32 +363,12 @@ function IntegrationsSection() {
           initial={tracker?.kind === connecting ? tracker : undefined}
           onCancel={() => setConnecting(null)}
           onSave={(cfg) => {
-            setTracker(cfg);
+            replaceTracker(cfg);
             setConnecting(null);
           }}
         />
       )}
     </div>
-  );
-}
-
-/** A field's caption; with `htmlFor` it labels that field. */
-function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
-  const style = {
-    display: "block",
-    fontSize: 13,
-    fontWeight: 600,
-    color: "var(--sp-text-3)",
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-    marginBottom: 10,
-  } as const;
-  return htmlFor ? (
-    <label htmlFor={htmlFor} style={style}>
-      {children}
-    </label>
-  ) : (
-    <div style={style}>{children}</div>
   );
 }
 
@@ -585,1033 +581,6 @@ function ConnectForm({
   );
 }
 
-// ── Voice & AI ──────────────────────────────────────────────
-// Each local tier bundles a Whisper (speech) + Qwen (drafting) size. We download
-// only the half a given section actually uses, so the sizes are listed separately.
-const LOCAL_TIERS: {
-  id: LocalTier;
-  name: string;
-  whisper: string;
-  qwen: string;
-  speechSize: string;
-  llmSize: string;
-  memory: string;
-  desc: string;
-}[] = [
-  {
-    id: "light",
-    name: "Fast",
-    whisper: "Whisper tiny",
-    qwen: "Qwen3 0.6B",
-    speechSize: "~0.1 GB",
-    llmSize: "~0.5 GB",
-    memory: "~1 GB RAM",
-    desc: "Runs on most laptops. Rougher drafts: Accurate is better at issue types and translation.",
-  },
-  {
-    id: "medium",
-    name: "Accurate",
-    whisper: "Whisper base",
-    qwen: "Qwen3 1.7B",
-    speechSize: "~0.2 GB",
-    llmSize: "~1.3 GB",
-    memory: "~2.5 GB RAM · WebGPU recommended",
-    desc: "Sharper drafts & multilingual.",
-  },
-  {
-    id: "large",
-    name: "Best speech",
-    whisper: "Whisper small",
-    qwen: "Qwen3 1.7B",
-    speechSize: "~0.3 GB",
-    llmSize: "~1.3 GB",
-    memory: "~3 GB RAM · WebGPU recommended",
-    desc: "Clearest transcripts, especially outside English. Slower without WebGPU.",
-  },
-];
-
-// Remote presets per role. Voice needs an /audio/transcriptions-capable endpoint
-// (in practice OpenAI's whisper-1); drafting speaks /chat/completions, which every
-// OpenAI-compatible gateway (OpenRouter for Claude/Gemini, Ollama, …) supports.
-type Preset = { id: string; name: string; url: string; model: string; note?: ReactNode };
-const VOICE_PRESETS: Preset[] = [
-  { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "whisper-1" },
-  { id: "custom", name: "Custom", url: "", model: "" },
-];
-const DRAFT_PRESETS: Preset[] = [
-  { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-  {
-    id: "openrouter",
-    name: "OpenRouter",
-    url: "https://openrouter.ai/api/v1",
-    model: "anthropic/claude-3.5-haiku",
-  },
-  {
-    id: "ollama",
-    name: "Ollama (local)",
-    url: "http://localhost:11434/v1",
-    model: "llama3.1",
-    note: (
-      <>
-        Ollama turns browser extensions away unless it is started with{" "}
-        <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code>. Use a model you have
-        pulled (<code>ollama list</code>).
-      </>
-    ),
-  },
-  { id: "custom", name: "Custom", url: "", model: "" },
-];
-
-function VoiceSection({ focusTarget }: { focusTarget?: string | null }) {
-  const { ai, setAi } = useSettings();
-  const id = useId();
-  const anyLocal = ai.voiceMode === "local" || ai.draftMode === "local";
-  return (
-    <div style={{ maxWidth: 864 }}>
-      <SectionHeading
-        title="Voice & AI"
-        sub="Speqify uses two models — one turns your recording into text (Voice), the other writes the ticket (AI). Choose local or your own API for each, independently."
-      />
-
-      <VoiceModelCard ai={ai} setAi={setAi} />
-      <DraftModelCard ai={ai} setAi={setAi} />
-
-      {anyLocal && (
-        <div style={{ marginTop: 17 }}>
-          <GpuStatus />
-        </div>
-      )}
-
-      <div style={{ fontSize: 16, fontWeight: 600, marginTop: 34, marginBottom: 10 }}>
-        Microphone
-      </div>
-      <MicAccess highlight={focusTarget === "mic"} />
-
-      <div style={{ fontSize: 16, fontWeight: 600, marginTop: 34, marginBottom: 10 }}>
-        Behaviour
-      </div>
-      <div
-        style={{
-          background: "var(--sp-surface)",
-          border: "1px solid var(--sp-border)",
-          borderRadius: 12,
-          padding: "5px 19px",
-        }}
-      >
-        <Row
-          htmlFor={`${id}-lang`}
-          title="Detected language"
-          desc="On this device, Auto-detect first checks which language you speak: a few seconds, longer with Best speech and no WebGPU. Pick your language to skip it."
-        >
-          <select
-            id={`${id}-lang`}
-            aria-describedby={`${id}-lang-desc`}
-            className="sp-input"
-            style={{ width: 192, height: 38, padding: "0 12px" }}
-            value={ai.detectedLang}
-            onChange={(e) => setAi({ detectedLang: e.target.value })}
-          >
-            <option value="auto">Auto-detect</option>
-            <option value="en">English</option>
-            <option value="pl">Polish</option>
-            <option value="de">German</option>
-            <option value="es">Spanish</option>
-          </select>
-        </Row>
-        <Row
-          htmlFor={`${id}-translate`}
-          title="Translate transcript to"
-          desc="The final issue body is rewritten in this language, regardless of what you spoke."
-          border
-        >
-          <select
-            id={`${id}-translate`}
-            aria-describedby={`${id}-translate-desc`}
-            className="sp-input"
-            style={{ width: 192, height: 38, padding: "0 12px" }}
-            value={ai.translateTo}
-            onChange={(e) => setAi({ translateTo: e.target.value })}
-          >
-            <option value="off">Don't translate</option>
-            <option value="en">English</option>
-            <option value="pl">Polish</option>
-            <option value="de">German</option>
-          </select>
-        </Row>
-        <Row
-          htmlFor={`${id}-labels`}
-          title="Auto-suggest labels & type"
-          desc="Speqify infers the type from the note and picks labels your tracker already has. Always editable before send."
-          border
-        >
-          <Toggle
-            id={`${id}-labels`}
-            label="Auto-suggest labels & type"
-            describedBy={`${id}-labels-desc`}
-            on={ai.autoLabels}
-            onChange={(autoLabels) => setAi({ autoLabels })}
-          />
-        </Row>
-      </div>
-    </div>
-  );
-}
-
-// ── Voice & AI model cards ───────────────────────────────────
-function ModelCard({
-  icon,
-  title,
-  flow,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  flow: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      style={{
-        background: "var(--sp-surface)",
-        border: "1px solid var(--sp-border)",
-        borderRadius: 12,
-        overflow: "hidden",
-        marginTop: 17,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          padding: "14px 19px",
-          borderBottom: "1px solid var(--sp-border)",
-        }}
-      >
-        <div
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 9,
-            background: "var(--sp-indigo-50)",
-            color: "var(--sp-indigo-600)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          {icon}
-        </div>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>{title}</h2>
-          <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{flow}</div>
-        </div>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function ModeToggle({
-  mode,
-  onMode,
-  localLabel,
-}: {
-  mode: AiMode;
-  onMode: (m: AiMode) => void;
-  localLabel: string;
-}) {
-  const opts: { id: AiMode; title: string; icon: ReactNode }[] = [
-    { id: "local", title: localLabel, icon: <Icons.Lock size={15} /> },
-    { id: "remote", title: "Use an API", icon: <Icons.Globe size={15} /> },
-  ];
-  return (
-    <div style={{ display: "flex", gap: 10, padding: 14 }}>
-      {opts.map((o) => {
-        const sel = mode === o.id;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            aria-pressed={sel}
-            onClick={() => onMode(o.id)}
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 7,
-              padding: "10px 14px",
-              cursor: "pointer",
-              fontSize: 14,
-              fontWeight: 600,
-              background: sel ? "var(--sp-indigo-50)" : "var(--sp-surface-2)",
-              border: "1px solid",
-              borderColor: sel ? "var(--sp-indigo-200)" : "var(--sp-border)",
-              borderRadius: 10,
-              color: sel ? "var(--sp-indigo-700)" : "var(--sp-text-2)",
-            }}
-          >
-            {o.icon}
-            {o.title}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function RemoteForm({
-  remote,
-  onRemote,
-  presets,
-  modelLabel,
-  modelHint,
-  note,
-}: {
-  remote: RemoteEndpoint;
-  onRemote: (p: Partial<RemoteEndpoint>) => void;
-  presets: Preset[];
-  modelLabel: string;
-  modelHint: string;
-  note?: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div style={{ padding: "0 19px 19px" }}>
-      <Label>Provider</Label>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: `repeat(${presets.length}, 1fr)`,
-          gap: 7,
-          marginBottom: 17,
-        }}
-      >
-        {presets.map((p) => {
-          const sel = remote.preset === p.id;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={sel}
-              onClick={() =>
-                onRemote({
-                  preset: p.id,
-                  endpoint: p.url || remote.endpoint,
-                  model: p.model || remote.model,
-                })
-              }
-              style={{
-                padding: "12px 10px",
-                cursor: "pointer",
-                background: sel ? "var(--sp-indigo-50)" : "var(--sp-surface)",
-                border: "1px solid",
-                borderColor: sel ? "var(--sp-indigo-100)" : "var(--sp-border)",
-                borderRadius: 10,
-                fontSize: 14,
-                fontWeight: 600,
-                color: sel ? "var(--sp-indigo-700)" : "var(--sp-text)",
-              }}
-            >
-              {p.name}
-            </button>
-          );
-        })}
-      </div>
-      {presets.find((p) => p.id === remote.preset)?.note && (
-        <div
-          style={{
-            fontSize: 13,
-            color: "var(--sp-text-3)",
-            margin: "-7px 0 17px",
-            lineHeight: 1.45,
-          }}
-        >
-          {presets.find((p) => p.id === remote.preset)?.note}
-        </div>
-      )}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-        <div>
-          <Label htmlFor={`${id}-endpoint`}>Endpoint URL</Label>
-          <input
-            id={`${id}-endpoint`}
-            className="sp-input"
-            value={remote.endpoint}
-            placeholder="https://api.example.com/v1"
-            style={{ fontFamily: "var(--sp-mono)", fontSize: 14 }}
-            onChange={(e) => onRemote({ endpoint: e.target.value })}
-          />
-        </div>
-        <div>
-          <Label htmlFor={`${id}-model`}>{modelLabel}</Label>
-          <input
-            id={`${id}-model`}
-            className="sp-input"
-            value={remote.model}
-            placeholder={modelHint}
-            style={{ fontFamily: "var(--sp-mono)", fontSize: 14 }}
-            onChange={(e) => onRemote({ model: e.target.value })}
-          />
-        </div>
-        <div style={{ gridColumn: "1 / -1" }}>
-          <Label htmlFor={`${id}-key`}>API key</Label>
-          <input
-            id={`${id}-key`}
-            aria-describedby={`${id}-key-hint`}
-            className="sp-input"
-            value={remote.apiKey}
-            type="password"
-            placeholder="sk-…"
-            style={{ fontFamily: "var(--sp-mono)", fontSize: 14 }}
-            onChange={(e) => onRemote({ apiKey: e.target.value })}
-          />
-          <div
-            id={`${id}-key-hint`}
-            style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 5 }}
-          >
-            Stored locally in your browser. Never sent anywhere except this endpoint.
-          </div>
-        </div>
-      </div>
-      {note && (
-        <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 12, lineHeight: 1.45 }}>
-          {note}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function VoiceModelCard({ ai, setAi }: { ai: AiConfig; setAi: (p: Partial<AiConfig>) => void }) {
-  const setRemote = (p: Partial<RemoteEndpoint>) =>
-    setAi({ voiceRemote: { ...ai.voiceRemote, ...p } });
-  return (
-    <ModelCard
-      icon={<Icons.Wave size={17} />}
-      title="Voice"
-      flow="speech → text · transcribes your recording"
-    >
-      <ModeToggle
-        mode={ai.voiceMode}
-        onMode={(voiceMode) => setAi({ voiceMode })}
-        localLabel="Local Whisper"
-      />
-      {ai.voiceMode === "local" ? (
-        <div style={{ padding: "0 19px 19px" }}>
-          <div
-            style={{ fontSize: 14, color: "var(--sp-text-3)", marginBottom: 14, lineHeight: 1.5 }}
-          >
-            Whisper transcribes your voice note entirely on-device. Nothing downloads until you
-            click below.
-          </div>
-          <LocalQuality ai={ai} setAi={setAi} />
-          <LocalStatus kind="speech" tier={ai.localTier} downloaded={ai.speechDownloaded} />
-        </div>
-      ) : (
-        <RemoteForm
-          remote={ai.voiceRemote}
-          onRemote={setRemote}
-          presets={VOICE_PRESETS}
-          modelLabel="Transcription model · audio → text"
-          modelHint="whisper-1"
-          note={
-            <>
-              Calls <code>{"{endpoint}/audio/transcriptions"}</code>. In practice that's OpenAI's{" "}
-              <code>whisper-1</code> — most other gateways (OpenRouter, Ollama) can't transcribe, so
-              use a local Voice model or type the note on the Review screen instead.
-            </>
-          }
-        />
-      )}
-    </ModelCard>
-  );
-}
-
-function DraftModelCard({ ai, setAi }: { ai: AiConfig; setAi: (p: Partial<AiConfig>) => void }) {
-  const setRemote = (p: Partial<RemoteEndpoint>) =>
-    setAi({ draftRemote: { ...ai.draftRemote, ...p } });
-  const [nano, setNano] = useState<NanoStatus | null>(null);
-  useEffect(() => {
-    void probeNano().then(setNano);
-  }, []);
-  return (
-    <ModelCard
-      icon={<Icons.Sparkles size={17} />}
-      title="AI"
-      flow="text → ticket · writes the title, description & labels"
-    >
-      <ModeToggle
-        mode={ai.draftMode}
-        onMode={(draftMode) => setAi({ draftMode })}
-        localLabel="Local model"
-      />
-      {ai.draftMode === "local" ? (
-        <div style={{ padding: "0 19px 19px" }}>
-          {nano === "available" ? (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                padding: "14px 17px",
-                background: "var(--sp-indigo-50)",
-                border: "1px solid var(--sp-indigo-100)",
-                borderRadius: 12,
-              }}
-            >
-              <div
-                style={{
-                  width: 41,
-                  height: 41,
-                  borderRadius: 10,
-                  background: "#fff",
-                  color: "var(--sp-indigo-600)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <Icons.Check size={19} stroke={2.4} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 15, fontWeight: 600, color: "var(--sp-indigo-700)" }}>
-                  Chrome Gemini Nano — ready
-                </div>
-                <div
-                  style={{
-                    fontSize: 13,
-                    color: "var(--sp-text-2)",
-                    marginTop: 2,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  Drafting runs on Chrome's on-device model (fast, off-thread). Nothing to download.
-                  Switch to “Use an API” above for a larger hosted model.
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-              <NanoBanner />
-              <div
-                style={{
-                  fontSize: 14,
-                  color: "var(--sp-text-3)",
-                  marginBottom: 14,
-                  lineHeight: 1.5,
-                }}
-              >
-                Qwen writes the ticket on-device. Nothing downloads until you click below.
-              </div>
-              {/* Tier is shared; when Voice is also local its card already shows the picker. */}
-              {ai.voiceMode !== "local" && <LocalQuality ai={ai} setAi={setAi} />}
-              <LocalStatus kind="llm" tier={ai.localTier} downloaded={ai.llmDownloaded} />
-            </>
-          )}
-        </div>
-      ) : (
-        <RemoteForm
-          remote={ai.draftRemote}
-          onRemote={setRemote}
-          presets={DRAFT_PRESETS}
-          modelLabel="Drafting model · text → ticket"
-          modelHint="provider/model-name"
-          note={
-            <>
-              Calls <code>{"{endpoint}/chat/completions"}</code>. Works with OpenAI, OpenRouter
-              (Claude, Gemini, …), Ollama, or any OpenAI-compatible gateway.
-            </>
-          }
-        />
-      )}
-    </ModelCard>
-  );
-}
-
-function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: (p: Partial<AiConfig>) => void }) {
-  return (
-    <div style={{ marginBottom: 14 }}>
-      <Label>Model size · shared by both local models</Label>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
-        {LOCAL_TIERS.map((t) => {
-          const sel = ai.localTier === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={sel}
-              // Changing size invalidates the downloaded models the new tier doesn't share.
-              onClick={() => {
-                const from = TIER_MODELS[ai.localTier];
-                const to = TIER_MODELS[t.id];
-                setAi({
-                  localTier: t.id,
-                  speechDownloaded: ai.speechDownloaded && from.stt === to.stt,
-                  llmDownloaded: ai.llmDownloaded && from.llm === to.llm,
-                });
-              }}
-              style={{
-                textAlign: "left",
-                cursor: "pointer",
-                padding: 14,
-                borderRadius: 10,
-                background: sel ? "var(--sp-indigo-50)" : "var(--sp-surface)",
-                border: "1px solid",
-                borderColor: sel ? "var(--sp-indigo-300)" : "var(--sp-border)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                <span style={{ fontSize: 15, fontWeight: 650 }}>{t.name}</span>
-                {sel && (
-                  <span className="sp-chip sp-chip-indigo" style={{ height: 20, fontSize: 11 }}>
-                    Selected
-                  </span>
-                )}
-              </div>
-              <div
-                style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 4, lineHeight: 1.4 }}
-              >
-                {t.desc} · {t.whisper} / {t.qwen}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function MicAccess({ highlight }: { highlight?: boolean }) {
-  const [state, setState] = useState<string>("unknown");
-  const [err, setErr] = useState<string | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [pulse, setPulse] = useState(false);
-
-  useEffect(() => {
-    const perms = (
-      navigator as Navigator & {
-        permissions?: { query?: (d: { name: PermissionName }) => Promise<PermissionStatus> };
-      }
-    ).permissions;
-    perms
-      ?.query?.({ name: "microphone" as PermissionName })
-      .then((p) => {
-        setState(p.state);
-        p.onchange = () => setState(p.state);
-      })
-      .catch(() => setState("unknown"));
-  }, []);
-
-  // Deep-linked from onboarding (#voice:mic): scroll the card into view and pulse a
-  // ring around the Allow button so the user sees exactly what to click. The button
-  // also stays tinted (primary colour) the whole time the deep-link is active.
-  useEffect(() => {
-    if (!highlight) return;
-    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    setPulse(true);
-    const id = setTimeout(() => setPulse(false), 8600);
-    return () => clearTimeout(id);
-  }, [highlight]);
-
-  const allow = async () => {
-    setErr(null);
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-      s.getTracks().forEach((t) => t.stop());
-      setState("granted");
-    } catch (e) {
-      setState("denied");
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-  };
-
-  const granted = state === "granted";
-  const blocked = state === "denied";
-  return (
-    <div
-      ref={cardRef}
-      style={{
-        background: "var(--sp-surface)",
-        border: "1px solid var(--sp-border)",
-        borderRadius: 12,
-        padding: "14px 19px",
-        scrollMarginTop: 80,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <div
-          style={{
-            width: 41,
-            height: 41,
-            borderRadius: 10,
-            background: granted ? "var(--sp-success-bg)" : "var(--sp-surface-2)",
-            color: granted ? "var(--sp-success)" : "var(--sp-text-3)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          <Icons.Mic size={19} />
-        </div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 16, fontWeight: 600 }}>Microphone access</div>
-          <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 2, lineHeight: 1.45 }}>
-            {granted
-              ? "Allowed — your voice note will be transcribed."
-              : "Needed to record a voice note. Chrome won't prompt from the side panel, so grant it here once."}
-          </div>
-        </div>
-        {granted ? (
-          <span className="sp-chip sp-chip-success" style={{ flexShrink: 0 }}>
-            <Icons.Check size={12} stroke={2.4} /> Allowed
-          </span>
-        ) : (
-          <button
-            className={`sp-btn sp-btn-sm ${highlight ? "sp-btn-primary" : "sp-btn-secondary"}${pulse ? " sp-attn" : ""}`}
-            onClick={allow}
-            style={{ flexShrink: 0 }}
-          >
-            <Icons.Mic size={14} /> Allow microphone
-          </button>
-        )}
-      </div>
-      {blocked && (
-        <div style={{ fontSize: 13, color: "var(--sp-danger)", marginTop: 10, lineHeight: 1.45 }}>
-          Blocked. Click the camera/lock icon in the address bar of this Settings tab → allow
-          Microphone, then retry.
-          {err ? ` (${err})` : ""}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function browserKind(): "chrome" | "edge" | "firefox" | "safari" | "other" {
-  const ua = navigator.userAgent;
-  if (/Edg\//.test(ua)) return "edge";
-  if (/Firefox\//.test(ua)) return "firefox";
-  if (/Chrome\//.test(ua)) return "chrome";
-  if (/Safari\//.test(ua)) return "safari";
-  return "other";
-}
-
-const GPU_TIPS: Record<ReturnType<typeof browserKind>, ReactNode> = {
-  chrome: (
-    <>
-      Open <code>chrome://flags/#enable-unsafe-webgpu</code> → Enabled (on Linux also{" "}
-      <code>#enable-vulkan</code>), then restart Chrome. Verify at <code>chrome://gpu</code> — it
-      should say “WebGPU: Hardware accelerated”. Needs Chrome 113+.
-    </>
-  ),
-  edge: (
-    <>
-      Open <code>edge://flags/#enable-unsafe-webgpu</code> → Enabled, then restart Edge. Verify at{" "}
-      <code>edge://gpu</code>.
-    </>
-  ),
-  firefox: (
-    <>
-      WebGPU ships in Firefox 141+ on Windows. Elsewhere set <code>dom.webgpu.enabled = true</code>{" "}
-      in <code>about:config</code> (Nightly recommended).
-    </>
-  ),
-  safari: (
-    <>Safari 18+ / Technology Preview: Settings → Advanced → Feature Flags → enable WebGPU.</>
-  ),
-  other: (
-    <>
-      Use a Chromium-based browser (Chrome/Edge 113+) for WebGPU, or pick a remote endpoint above.
-    </>
-  ),
-};
-
-function GpuStatus() {
-  const [state, setState] = useState<"checking" | "ok" | "off">("checking");
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-      if (!gpu) {
-        if (!cancelled) setState("off");
-        return;
-      }
-      try {
-        const adapter = await gpu.requestAdapter();
-        if (!cancelled) setState(adapter ? "ok" : "off");
-      } catch {
-        if (!cancelled) setState("off");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (state === "checking") return null;
-  if (state === "ok") {
-    return (
-      <div
-        style={{
-          marginBottom: 14,
-          padding: "10px 12px",
-          borderRadius: 10,
-          background: "var(--sp-success-bg)",
-          border: "1px solid #BBF7D0",
-          color: "var(--sp-success)",
-          fontSize: 14,
-          display: "flex",
-          alignItems: "center",
-          gap: 7,
-        }}
-      >
-        <Icons.Check size={14} stroke={2.4} />{" "}
-        <span>
-          <b>GPU acceleration active</b> (WebGPU) — local models run fast.
-        </span>
-      </div>
-    );
-  }
-  return (
-    <div
-      style={{
-        marginBottom: 14,
-        padding: "10px 12px",
-        borderRadius: 10,
-        background: "var(--sp-warn-bg)",
-        border: "1px solid #FDE68A",
-        color: "var(--sp-warn)",
-        fontSize: 14,
-        lineHeight: 1.5,
-      }}
-    >
-      <b>No GPU acceleration (WebGPU off)</b> — local models run on the CPU and can be slow/laggy.
-      Fastest fix: use a remote endpoint above. To enable WebGPU: {GPU_TIPS[browserKind()]}
-    </div>
-  );
-}
-
-function NanoBanner() {
-  const [status, setStatus] = useState<NanoStatus | null>(null);
-  useEffect(() => {
-    void probeNano().then(setStatus);
-  }, []);
-  if (status === "available") {
-    return (
-      <div
-        style={{
-          marginBottom: 14,
-          padding: "10px 12px",
-          borderRadius: 10,
-          background: "var(--sp-indigo-50)",
-          border: "1px solid var(--sp-indigo-100)",
-          color: "var(--sp-indigo-700)",
-          fontSize: 14,
-          lineHeight: 1.5,
-        }}
-      >
-        <b>Chrome Gemini Nano detected</b> — drafting uses Chrome's on-device model (fast, no lag,
-        off-thread), so the download below only needs the small <b>speech</b> model.
-      </div>
-    );
-  }
-  if (status === "downloadable" || status === "downloading") {
-    return (
-      <div
-        style={{
-          marginBottom: 14,
-          padding: "10px 12px",
-          borderRadius: 10,
-          background: "var(--sp-indigo-50)",
-          border: "1px solid var(--sp-indigo-100)",
-          color: "var(--sp-indigo-700)",
-          fontSize: 14,
-          lineHeight: 1.5,
-        }}
-      >
-        <b>Chrome Gemini Nano can be enabled</b> on this device — Chrome fetches it on first use,
-        then drafting won't need our LLM download.
-      </div>
-    );
-  }
-  return null;
-}
-
-function LocalStatus({
-  kind,
-  tier,
-  downloaded,
-}: {
-  kind: DownloadKind;
-  tier: LocalTier;
-  downloaded: boolean;
-}) {
-  const setAi = useSettings((s) => s.setAi);
-  // Download state lives in a standalone store so it survives switching sections.
-  const { active, kind: dlKind, progress, error, start, clearError } = useLocalDownload();
-  const downloading = active && dlKind === kind;
-  const t = LOCAL_TIERS.find((x) => x.id === tier) ?? LOCAL_TIERS[0];
-  const modelName = kind === "speech" ? t.whisper : t.qwen;
-  const size = kind === "speech" ? t.speechSize : t.llmSize;
-  const noun = kind === "speech" ? "speech → text" : "drafting";
-
-  // Warn before the tab is closed mid-download (closing would abort it).
-  useEffect(() => {
-    if (!downloading) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [downloading]);
-
-  return (
-    <div style={{ marginTop: 14 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 14,
-          padding: "14px 17px",
-          background: "var(--sp-surface-2)",
-          border: "1px solid var(--sp-border)",
-          borderRadius: 12,
-        }}
-      >
-        <div
-          style={{
-            width: 41,
-            height: 41,
-            borderRadius: 10,
-            background: downloaded ? "var(--sp-success-bg)" : "var(--sp-surface-3)",
-            color: downloaded ? "var(--sp-success)" : "var(--sp-text-3)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            flexShrink: 0,
-          }}
-        >
-          {downloaded ? <Icons.Check size={19} stroke={2.4} /> : <Icons.Layers size={19} />}
-        </div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 15, fontWeight: 600 }}>
-            {downloading
-              ? `Downloading ${modelName}… ${progress}%`
-              : downloaded
-                ? `${modelName} installed`
-                : `${modelName} not downloaded`}
-          </div>
-          <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 2 }}>
-            {downloaded ? `${size} on-device · ${noun} model` : `${size} download · ${t.memory}`}
-          </div>
-        </div>
-        {downloaded ? (
-          <button
-            className="sp-btn sp-btn-ghost sp-btn-sm"
-            onClick={() =>
-              setAi(kind === "speech" ? { speechDownloaded: false } : { llmDownloaded: false })
-            }
-          >
-            Remove
-          </button>
-        ) : (
-          <button
-            className="sp-btn sp-btn-secondary sp-btn-sm"
-            disabled={active}
-            onClick={() => {
-              clearError();
-              void start(kind, tier);
-            }}
-          >
-            <Icons.Arrow size={13} style={{ transform: "rotate(90deg)" }} />{" "}
-            {downloading ? "Downloading…" : `Download ${modelName}`}
-          </button>
-        )}
-      </div>
-      {downloading && (
-        <>
-          <div
-            style={{
-              height: 5,
-              background: "var(--sp-surface-3)",
-              borderRadius: 1199,
-              marginTop: 10,
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                width: `${progress}%`,
-                height: "100%",
-                background: "var(--sp-indigo-600)",
-                transition: "width .2s",
-              }}
-            />
-          </div>
-          <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginTop: 7 }}>
-            Downloading in the background — you can switch sections, but keep this tab open until it
-            finishes.
-          </div>
-        </>
-      )}
-      {error && (
-        <div style={{ fontSize: 13, color: "var(--sp-danger)", marginTop: 10 }}>{error}</div>
-      )}
-    </div>
-  );
-}
-
-/** A setting: its title and description, and the control. With `htmlFor`, the title labels
- *  the control with that id and `${htmlFor}-desc` is the description's id. */
-function Row({
-  title,
-  desc,
-  children,
-  border,
-  htmlFor,
-}: {
-  title: string;
-  desc?: string;
-  children: ReactNode;
-  border?: boolean;
-  htmlFor?: string;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 19,
-        padding: "19px 0",
-        borderTop: border ? "1px solid var(--sp-border)" : undefined,
-      }}
-    >
-      <div style={{ flex: 1 }}>
-        {htmlFor ? (
-          <label htmlFor={htmlFor} style={{ display: "block", fontSize: 16, fontWeight: 600 }}>
-            {title}
-          </label>
-        ) : (
-          <div style={{ fontSize: 16, fontWeight: 600 }}>{title}</div>
-        )}
-        {desc && (
-          <div
-            id={htmlFor ? `${htmlFor}-desc` : undefined}
-            style={{ fontSize: 14, color: "var(--sp-text-3)", marginTop: 2, lineHeight: 1.4 }}
-          >
-            {desc}
-          </div>
-        )}
-      </div>
-      <div style={{ flexShrink: 0 }}>{children}</div>
-    </div>
-  );
-}
-
 const TEMPLATE_TYPES: { type: TicketType; name: string }[] = [
   { type: "bug", name: "Bug report" },
   { type: "feature", name: "Feature / user story" },
@@ -1765,11 +734,12 @@ function SimpleSection({ id }: { id: Section }) {
           >
             <li>No Speqify account and no Speqify server — there is nothing to sign in to.</li>
             <li>Tracker tokens and AI keys are stored only in your browser's local storage.</li>
-            <li>With local models, audio is transcribed on-device and never uploaded.</li>
+            <li>With Voice on this device, your audio is transcribed here and never uploaded.</li>
             <li>
-              With on-device AI, nothing leaves your browser except the issue you create. With a
-              remote AI endpoint, your recorded audio and page context are sent there to transcribe
-              and draft.
+              Who writes the issue decides where your note goes: “In your browser” and “A model
+              server on this computer” write the issue on this computer; “A cloud AI API” sends your
+              note and page details to that API; “Your AI agent” sends your note, screenshots and
+              page details to your agent’s AI provider.
             </li>
           </ul>
         </>

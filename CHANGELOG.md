@@ -6,6 +6,30 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- **Your own AI agent can write the issues.** Pick "Your AI agent" in Settings → Voice & AI
+  and add the Speqify connector (`speqify-mcp`) to Claude Code, Codex, Claude Desktop or any
+  MCP client with the one command Settings shows. Record bugs back to back: each capture
+  waits in the side panel's new agent queue, transcribed in the background. Then ask your
+  agent to file them (`/mcp__speqify__file-bugs` in Claude Code): it reads each note, the page
+  context, the screenshot and frames from the recording, and sends the issue back. You review
+  each draft in Speqify, or let Speqify create the issues right away. Speqify creates them
+  with your own tracker connection, so the agent never gets your tracker token, and the
+  screenshot and recording are attached as usual. The connector only talks to your Speqify,
+  on your computer, with a pairing code.
+- **A speech server on your computer** for transcription: point Speqify at an
+  OpenAI-compatible speech server you run (Speaches, whisper.cpp's server and others) to use
+  full-size Whisper models without sending your voice anywhere.
+- A changelog page on the website: [speqify.app/changelog](https://speqify.app/changelog).
+
+### Changed
+- Settings → Voice & AI is reorganised around two choices: where your voice is transcribed
+  (in your browser, a speech server on your computer, or a cloud API) and who writes the
+  issue (a small model in your browser, a model server on your computer, a cloud API, or your
+  AI agent). Your current setup carries over.
+- Cloud and local speech services now receive the sound of your note alone, as audio, instead
+  of the whole recording.
+
 ## [0.5.0] — 2026-12-12
 
 ### Added

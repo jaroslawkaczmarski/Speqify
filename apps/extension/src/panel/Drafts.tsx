@@ -1,5 +1,6 @@
 import { Icons } from "@speqify/ui";
 import type { DraftRecord } from "./drafts-db";
+import { itemTitle } from "./AgentScreens";
 
 function ago(ts: number): string {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -117,7 +118,7 @@ export function Drafts({
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {d.title}
+                  {itemTitle(d)}
                 </div>
                 <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                   {ago(d.createdAt)}
@@ -128,7 +129,7 @@ export function Drafts({
                 type="button"
                 onClick={() => onResume(d)}
                 className="sp-btn sp-btn-secondary sp-btn-sm"
-                aria-label={`Resume ${d.title}`}
+                aria-label={`Resume ${itemTitle(d)}`}
               >
                 Resume
               </button>
@@ -136,7 +137,7 @@ export function Drafts({
                 type="button"
                 onClick={() => onDelete(d.id)}
                 title="Delete draft"
-                aria-label={`Delete draft ${d.title}`}
+                aria-label={`Delete draft ${itemTitle(d)}`}
                 style={{
                   width: 34,
                   height: 34,

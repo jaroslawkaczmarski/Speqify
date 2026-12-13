@@ -41,7 +41,8 @@ Private by design
 • No Speqify account, no Speqify server, no analytics or telemetry.
 • Your tracker tokens and AI keys stay in your browser.
 • AI runs on your device by default: Whisper for speech, and Chrome's built-in Gemini Nano or a small Qwen model for drafting. Models download only when you choose them in Settings.
-• Prefer a cloud model? Point Speqify at any OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama and others) with your own key.
+• Prefer bigger models? Use a speech or model server you run on your computer (Ollama, LM Studio and others), or any OpenAI-compatible cloud API (OpenAI, OpenRouter and others) with your own key.
+• Or let your own AI agent write the issues: add the Speqify connector to Claude Code, Codex, Claude Desktop or another MCP client, record bugs back to back, and ask your agent to file them. Speqify creates each issue with your own tracker connection after you review it.
 
 Good to know
 • Jira, Linear and GitLab receive the screenshot and recording as attachments. GitHub's API has no attachment upload, so for GitHub they stay in your browser unless you let Speqify commit them to a branch of the repository (Settings → Integrations).
@@ -83,7 +84,7 @@ Paste one line per field (Chrome "Privacy practices", Edge "Privacy").
 | `tabs` | Reads the URL and title of the active tab for the issue and targets the capture, the element picker and the screenshot at that tab. |
 | `scripting` | Adds Speqify's page scripts to tabs that were already open when the extension was installed or updated; manifest content scripts only reach pages loaded afterwards. |
 | `storage` | Keeps the user's settings, tracker connection and templates in local extension storage. |
-| Host access `<all_urls>` | (1) Two content scripts run on every page: one keeps the page's last console errors, uncaught errors and failed network requests in the page's own memory so an issue includes what happened before the panel was opened; the other runs the element and area pickers, records reproduction steps and applies the optional blur during a capture. Nothing leaves the page unless the user starts a capture and files or copies the issue. (2) Speqify calls the user's tracker (Jira, GitHub, Linear, GitLab, including self-hosted instances at any address) and the user's optional AI endpoint directly from the browser; host access exempts these requests from CORS. (3) On-device models are downloaded from Hugging Face when the user asks for them. |
+| Host access `<all_urls>` | (1) Two content scripts run on every page: one keeps the page's last console errors, uncaught errors and failed network requests in the page's own memory so an issue includes what happened before the panel was opened; the other runs the element and area pickers, records reproduction steps and applies the optional blur during a capture. Nothing leaves the page unless the user starts a capture and files or copies the issue. (2) Speqify calls the user's tracker (Jira, GitHub, Linear, GitLab, including self-hosted instances at any address) and the user's optional AI endpoint directly from the browser, and the user's own local agent connector on 127.0.0.1 when agent mode is on; host access exempts these requests from CORS. (3) On-device models are downloaded from Hugging Face when the user asks for them. |
 
 The microphone is not a manifest permission: the browser asks when the user starts a
 recording with the microphone on.

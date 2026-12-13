@@ -8,6 +8,8 @@ export interface ActiveRecorder {
   analyser: AnalyserNode | null;
   /** True if a mic track was acquired. */
   micAvailable: boolean;
+  /** When the first frame was recorded (epoch ms), to match recorded steps to the video. */
+  startedAt: number;
   setMicEnabled: (enabled: boolean) => void;
   /** Returns the recorded webm (screen + mic voiceover), or null. */
   stop: () => Promise<Blob | null>;
@@ -159,6 +161,7 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
   mr.start(1000); // 1s timeslice so an instant stop still flushes a final chunk
+  const startedAt = Date.now();
 
   // User clicked the browser's "Stop sharing".
   displayStream.getVideoTracks()[0]?.addEventListener("ended", () => onEnded?.());
@@ -180,6 +183,7 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     previewStream: useCanvas ? recordStream : displayStream,
     analyser,
     micAvailable: Boolean(micStream),
+    startedAt,
     setMicEnabled: (enabled) => micStream?.getAudioTracks().forEach((t) => (t.enabled = enabled)),
     stop: () =>
       new Promise<Blob | null>((resolve) => {

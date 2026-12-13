@@ -42,11 +42,13 @@ import {
 } from "@/panel/drafts-db";
 import { Shell, type PanelView } from "@/panel/Shell";
 import { Onboarding } from "@/panel/Onboarding";
-import { SourcePicker } from "@/panel/SourcePicker";
+import { Notice, SourcePicker } from "@/panel/SourcePicker";
 import { Recording } from "@/panel/Recording";
 import { applyInclude, Review } from "@/panel/Review";
 import { Drafts } from "@/panel/Drafts";
 import { ArmedConfirm } from "@/panel/ArmedConfirm";
+import { AgentQueue, ConnectionLine, Queued } from "@/panel/AgentScreens";
+import { useAgentMode } from "@/agent/useAgent";
 import {
   Sending,
   Success,
@@ -63,7 +65,15 @@ type FlowState =
   | "transcribing"
   | "review"
   | "sending"
-  | "success";
+  | "success"
+  /** Agent mode: the capture was added to the agent's queue. */
+  | "queued";
+
+/** Apply a change to a saved capture, if it still exists. */
+async function patchDraft(id: string, fn: (d: DraftRecord) => DraftRecord): Promise<void> {
+  const d = (await listDrafts()).find((x) => x.id === id);
+  if (d) await saveDraft(fn(d));
+}
 
 function hostOf(url: string | undefined): string {
   if (!url) return "the page";
@@ -154,15 +164,59 @@ export function App() {
   const maskFailedRef = useRef(false);
   /** From the start of a recording until it is stopped (or fails to start). */
   const recordingRef = useRef(false);
+  /** Agent mode: the capture just added to the queue (end-of-capture screen). */
+  const [queuedId, setQueuedId] = useState<string | null>(null);
+  /** Agent mode: the queue item open in Review (written by the agent), if any. */
+  const queueItemRef = useRef<DraftRecord | null>(null);
+  /** Agent mode: "Write it myself" waits for this capture's transcription to finish. */
+  const [writeMyselfId, setWriteMyselfId] = useState<string | null>(null);
 
   const dest = trackerDisplay(tracker);
   const inFlow = state !== "idle";
+  const agentMode = ai.draftWriter === "agent";
 
   const refreshDrafts = () =>
     void listDrafts()
       .then(setDrafts)
       .catch(() => {});
   useEffect(() => refreshDrafts(), []);
+
+  /** Keep what a created issue's row shows; the recording and page context go, unless the
+   *  recording couldn't be attached (then it's the only copy). */
+  const keepCreated = (rec: DraftRecord, res: SubmitResult, hadVideo: boolean) => {
+    const warn = hadVideo && res.attachmentWarnings?.length ? res.attachmentWarnings.join(" ") : "";
+    return saveDraft({
+      ...rec,
+      title: rec.ticket.title,
+      context: warn ? rec.context : undefined,
+      video: warn ? rec.video : null,
+      audio: null,
+      queue: {
+        state: "created",
+        agent: rec.queue?.agent,
+        issueKey: res.key ?? res.id,
+        issueUrl: res.url,
+        reason: warn || undefined,
+      },
+    }).then(() => Boolean(warn));
+  };
+
+  /** Create the issue for a queued capture as Review would with its defaults (agent mode,
+   *  "Create issues without asking me"). */
+  const fileQueued = async (rec: DraftRecord): Promise<{ url: string; key: string }> => {
+    if (!tracker) throw new Error("No tracker is connected");
+    const video = attachesRecording(tracker) ? rec.video : null;
+    const res = await submitTicket(tracker, { ticket: rec.ticket, context: rec.context, video });
+    await keepCreated(rec, res, Boolean(video));
+    return { url: res.url, key: res.key ?? res.id };
+  };
+
+  const agent = useAgentMode({
+    enabled: hydrated && agentMode,
+    drafts,
+    refresh: refreshDrafts,
+    create: fileQueued,
+  });
   // Probe Chrome's built-in Gemini Nano so drafting can prefer it when present.
   // Re-render once it resolves so the "AI not ready" banner reflects Nano readiness
   // (nanoUsable() is a cached, non-reactive flag otherwise).
@@ -242,7 +296,7 @@ export function App() {
   // Transcribe (if there's audio) → AI-draft (if there's speech) → review. The model
   // never sees the video — only the transcript + page context — so with no speech we
   // fall back to an editable stub rather than letting it hallucinate.
-  const draftFromAudio = async (blob: Blob | null, ctx: CaptureContext) => {
+  const draftFromAudio = async (blob: Blob | null, ctx: CaptureContext | undefined) => {
     setPhase("transcribe");
     setState("transcribing");
     // Read the tracker's labels while transcribing, so the draft picks from them.
@@ -268,6 +322,47 @@ export function App() {
     }
   };
 
+  /** Agent mode: put a finished capture in the agent's queue and show the end-of-capture
+   *  screen. A capture without a voice note is held there until the user leaves the screen, so a
+   *  half-typed note is never sent. */
+  const enqueue = async (
+    ctx: CaptureContext,
+    media: {
+      video: Blob | null;
+      audio: Blob | null;
+      hasAudio: boolean;
+      recordedAt?: number;
+      durationMs?: number;
+    },
+  ) => {
+    const id = newDraftId();
+    const rec: DraftRecord = {
+      id,
+      createdAt: Date.now(),
+      title: "",
+      ticket: stubDraft(ctx),
+      context: ctx,
+      transcript: "",
+      video: media.video,
+      audio: media.audio,
+      recordedAt: media.recordedAt,
+      durationMs: media.durationMs,
+      queue: media.hasAudio ? { state: "transcribing" } : { state: "waiting", held: true },
+    };
+    try {
+      await saveDraft(rec);
+    } catch (e) {
+      // Couldn't store it (quota): don't lose the capture, finish it by hand.
+      setError(e instanceof Error ? e.message : String(e));
+      setDraft(stubDraft(ctx));
+      setState("review");
+      return;
+    }
+    refreshDrafts();
+    setQueuedId(id);
+    setState("queued");
+  };
+
   const onStop = async () => {
     // Null the ref synchronously so a manual Stop racing the track-"ended" handler
     // can't pass the guard twice and run the whole draft flow twice.
@@ -276,6 +371,7 @@ export function App() {
     if (!rec) return;
     recordingRef.current = false;
     flowCancelled.current = false;
+    const durationMs = Date.now() - rec.startedAt;
     const blob = await rec.stop();
     setAnalyser(null);
     setDisplayStream(null);
@@ -289,6 +385,16 @@ export function App() {
     };
     stopSession();
     setContext(ctx);
+    if (agentMode) {
+      await enqueue(ctx, {
+        video: blob,
+        audio: null,
+        hasAudio: recordedAudioRef.current && Boolean(blob),
+        recordedAt: rec.startedAt,
+        durationMs,
+      });
+      return;
+    }
     // No voiceover (mic off/denied) → skip transcription, straight to the form.
     if (!recordedAudioRef.current) {
       setDraft(stubDraft(ctx));
@@ -334,6 +440,10 @@ export function App() {
           /* mic denied/unavailable — fall through to the editable form */
         }
       }
+      if (agentMode) {
+        await enqueue(ctx, { video: null, audio: null, hasAudio: false });
+        return;
+      }
       setDraft(stubDraft(ctx));
       setState("review");
     } catch (e) {
@@ -350,7 +460,12 @@ export function App() {
     voiceNoteRef.current = null;
     setAnalyser(null);
     const blob = vn ? await vn.stop() : null;
-    await draftFromAudio(blob, context ?? (await getContext()));
+    const ctx = context ?? (await getContext());
+    if (agentMode) {
+      await enqueue(ctx, { video: null, audio: blob, hasAudio: Boolean(blob) });
+      return;
+    }
+    await draftFromAudio(blob, ctx);
   };
 
   /** Resolve a crop region for area/element sources (null = user cancelled). */
@@ -452,12 +567,20 @@ export function App() {
   };
 
   const onCancel = () => {
+    if (writeMyselfId) {
+      // Back in the queue for the agent.
+      void patchDraft(writeMyselfId, (d) =>
+        d.queue ? { ...d, queue: { ...d.queue, held: false } } : d,
+      ).then(refreshDrafts);
+      setWriteMyselfId(null);
+    }
     flowCancelled.current = true;
     sendCancelled.current = true;
     stopMedia();
     setArmedCrop(null);
     setState("idle");
     setContext(undefined);
+    queueItemRef.current = null;
   };
 
   const onSend = async () => {
@@ -476,7 +599,14 @@ export function App() {
       // recording. A fresh capture is saved now; a resumed draft simply isn't deleted.
       const keepDraft = Boolean(res.attachmentWarnings?.length && video);
       let kept = false;
-      if (keepDraft) {
+      const queued = agentMode ? queueItemRef.current : null;
+      if (queued) {
+        // Agent mode: the created issue stays listed in the queue.
+        kept = await keepCreated({ ...queued, ticket: draft, context }, res, Boolean(video)).catch(
+          () => false,
+        );
+        agent.say(`Issue created: ${res.key ?? res.id}, ${draft.title}.`);
+      } else if (keepDraft) {
         const id = draftIdRef.current ?? newDraftId();
         draftIdRef.current = id;
         kept = await saveDraft({
@@ -533,9 +663,12 @@ export function App() {
     setDraft(emptyTicket());
     setInclude({ errors: true, network: true, steps: true });
     setIncludeVideo(true);
+    setQueuedId(null);
+    queueItemRef.current = null;
   };
 
   const onDiscard = () => {
+    const toQueue = agentMode && queueItemRef.current !== null;
     // If this was a saved draft being reviewed, remove it on discard.
     if (draftIdRef.current) {
       void deleteDraft(draftIdRef.current)
@@ -544,6 +677,7 @@ export function App() {
       draftIdRef.current = null;
     }
     resetFlow();
+    if (toQueue) setView("queue");
   };
 
   const onSaveDraft = async () => {
@@ -566,7 +700,7 @@ export function App() {
       return;
     }
     resetFlow();
-    setView("drafts");
+    setView(agentMode ? "queue" : "drafts");
   };
 
   const onResumeDraft = (rec: DraftRecord) => {
@@ -583,7 +717,169 @@ export function App() {
     }
     setView("home");
     setState("review");
+    // A capture queued for the agent before the user switched writers, never transcribed:
+    // draft it now with the current writer.
+    const q = rec.queue;
+    const untranscribed =
+      q && (q.state === "transcribing" || q.state === "needsVoice" || q.failure === "transcribe");
+    if (!agentMode && untranscribed && rec.context && (rec.audio || rec.video)) {
+      flowCancelled.current = false;
+      void draftFromAudio(rec.audio ?? rec.video, rec.context);
+    }
   };
+
+  // ── Agent mode: the queue ────────────────────────────────────────────────
+
+  /** Open an item the agent wrote (or whose creation failed) in Review. */
+  const openQueued = (rec: DraftRecord) => {
+    onResumeDraft(rec);
+    queueItemRef.current = rec;
+    if (rec.queue?.failure === "create" && rec.queue.reason) setError(rec.queue.reason);
+  };
+
+  /** "Write it myself": out of the queue, into Review with the stub draft (the transcript as
+   *  its description). A note still being transcribed is waited for first. */
+  const writeMyself = async (id: string, note?: string) => {
+    const found = (await listDrafts()).find((d) => d.id === id);
+    if (!found) return;
+    // The note typed on the end-of-capture screen for a capture without a voice note.
+    const rec =
+      note !== undefined && found.queue?.held ? { ...found, transcript: note.trim() } : found;
+    if (rec.queue?.state === "transcribing") {
+      await saveDraft({ ...rec, queue: { ...rec.queue, held: true } });
+      resetFlow();
+      setWriteMyselfId(id);
+      setPhase("transcribe");
+      setState("transcribing");
+      refreshDrafts();
+      return;
+    }
+    openMyself(rec);
+  };
+  const openMyself = (rec: DraftRecord) => {
+    const plain: DraftRecord = {
+      ...rec,
+      title: rec.title || stubDraft(rec.context, rec.transcript).title,
+      ticket: stubDraft(rec.context, rec.transcript),
+      queue: undefined,
+    };
+    void saveDraft(plain).then(refreshDrafts, () => {});
+    onResumeDraft(plain);
+  };
+  useEffect(() => {
+    if (!writeMyselfId) return;
+    const rec = drafts.find((d) => d.id === writeMyselfId);
+    if (rec?.queue?.state === "transcribing") return;
+    setWriteMyselfId(null);
+    if (rec) openMyself(rec);
+    else resetFlow();
+  }, [writeMyselfId, drafts]);
+
+  const readyItems = drafts
+    .filter((d) => d.queue?.state === "ready")
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const waitingCount = drafts.filter((d) => d.queue?.state === "waiting" && !d.queue.held).length;
+  const attentionCount = drafts.filter(
+    (d) => d.queue?.state === "failed" || d.queue?.state === "needsVoice",
+  ).length;
+  const queueLabel = [
+    "Agent queue",
+    readyItems.length ? `${readyItems.length} ready to review` : "",
+    attentionCount ? `${attentionCount} ${attentionCount === 1 ? "needs" : "need"} attention` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const backToQueue = () => {
+    const item = queueItemRef.current;
+    if (item)
+      void saveDraft({ ...item, title: draft.title, ticket: draft }).then(refreshDrafts, () => {});
+    resetFlow();
+    setView("queue");
+  };
+  const askAgain = () => {
+    const item = queueItemRef.current;
+    if (item)
+      void saveDraft({
+        ...item,
+        title: "",
+        ticket: stubDraft(item.context, item.transcript),
+        queue: { state: "waiting" },
+      }).then(refreshDrafts, () => {});
+    resetFlow();
+    setView("queue");
+  };
+  const sendAgain = (d: DraftRecord) =>
+    void saveDraft({
+      ...d,
+      queue: { state: d.queue?.failure === "transcribe" ? "transcribing" : "waiting" },
+    }).then(refreshDrafts, () => {});
+  // Keeps a created issue whose recording couldn't be attached: it holds the only copy.
+  const clearCreated = () =>
+    void Promise.all(
+      drafts
+        .filter((d) => d.queue?.state === "created" && !(d.queue.reason && d.video))
+        .map((d) => deleteDraft(d.id)),
+    ).then(() => {
+      refreshDrafts();
+      agent.say("Created issues cleared from the list.");
+    });
+  /** Leaving the end-of-capture screen: offer a capture without a voice note to the agent,
+   *  with the note the user typed. Captures with a voice note were never held. */
+  const releaseQueued = (note: string) => {
+    if (!queuedId) return;
+    void patchDraft(queuedId, (d) =>
+      d.queue?.held ? { ...d, transcript: note.trim(), queue: { ...d.queue, held: false } } : d,
+    ).then(refreshDrafts);
+  };
+  /** A created issue whose recording couldn't be attached: hand the user the file. */
+  const saveRecording = (d: DraftRecord) => {
+    if (!d.video) return;
+    const url = URL.createObjectURL(d.video);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `speqify-${(d.queue?.issueKey ?? d.id).replace(/[^\w-]+/g, "")}.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+
+  const agentNotice = (() => {
+    if (!agentMode) return null;
+    const voice = aiReason(ai);
+    if (voice)
+      return {
+        text: voice,
+        link: "Open Voice & AI settings →",
+        onOpen: () => openSettings("voice"),
+      };
+    if (agent.link.kind === "wrongCode")
+      return {
+        text: "Your agent’s Speqify connector uses a different pairing code, so it can’t read your captures.",
+        link: "Fix it in Settings →",
+        onOpen: () => openSettings("voice:agent"),
+      };
+    if (agent.link.kind === "foreign")
+      return {
+        text: `Another program is using port ${ai.agent.port}, so Speqify can’t reach your agent.`,
+        link: "Change the port in Settings →",
+        onOpen: () => openSettings("voice:agent"),
+      };
+    if (!tracker)
+      return {
+        text: "No tracker is connected. Your agent can write the drafts, but Speqify can’t create the issues.",
+        link: "Connect a tracker →",
+        onOpen: () => openSettings("integrations"),
+      };
+    return null;
+  })();
+  const connectionLine = (
+    <ConnectionLine
+      link={agent.link}
+      agentName={agent.agentName}
+      waiting={waitingCount}
+      onOpen={() => openSettings("voice:agent")}
+    />
+  );
 
   const onDeleteDraft = (id: string) => {
     void deleteDraft(id)
@@ -625,7 +921,7 @@ export function App() {
     submit: null,
   });
   shortcutsRef.current = {
-    esc: state !== "idle" && state !== "sending" ? onCancel : null,
+    esc: state !== "idle" && state !== "sending" && state !== "queued" ? onCancel : null,
     submit: state === "review" && dest && draft.title.trim() ? onSend : null,
   };
   useEffect(() => {
@@ -658,22 +954,63 @@ export function App() {
   const mm = String(Math.floor(elapsed / 60));
   const ss = String(elapsed % 60).padStart(2, "0");
 
+  const savedDrafts = drafts.filter((d) => d.queue?.state !== "created");
+
   return (
-    <Shell>
+    <Shell status={agent.announcement}>
       {!inFlow && view === "home" && (
         <SourcePicker
           onStart={onStart}
           onCancel={close}
-          onDrafts={() => setView("drafts")}
+          onDrafts={() => setView(agentMode ? "queue" : "drafts")}
           onSettings={openSettings}
-          draftsCount={drafts.length}
+          draftsCount={savedDrafts.length}
           error={error}
           aiNotReady={aiReady(ai) ? null : aiReason(ai)}
+          agent={
+            agentMode
+              ? {
+                  badge: readyItems.length + attentionCount,
+                  label: queueLabel,
+                  connection: connectionLine,
+                  notice: agentNotice,
+                }
+              : undefined
+          }
+        />
+      )}
+      {!inFlow && view === "queue" && (
+        <AgentQueue
+          items={drafts}
+          link={agent.link}
+          agentName={agent.agentName}
+          connection={connectionLine}
+          notice={
+            agentNotice && (
+              <Notice
+                text={agentNotice.text}
+                link={agentNotice.link}
+                onClick={agentNotice.onOpen}
+              />
+            )
+          }
+          onReview={openQueued}
+          onOpenIssue={(url) => void browser.tabs.create({ url })}
+          onDelete={(d) => onDeleteDraft(d.id)}
+          onSendAgain={sendAgain}
+          onWriteMyself={(d) => void writeMyself(d.id)}
+          onResume={onResumeDraft}
+          onClearCreated={clearCreated}
+          onSaveRecording={saveRecording}
+          onOpenVoiceSettings={() => openSettings("voice")}
+          onSettings={() => openSettings()}
+          onCapture={() => setView("home")}
+          onBack={() => setView("home")}
         />
       )}
       {!inFlow && view === "drafts" && (
         <Drafts
-          drafts={drafts}
+          drafts={savedDrafts}
           onResume={onResumeDraft}
           onDelete={onDeleteDraft}
           onBack={() => setView("home")}
@@ -714,6 +1051,32 @@ export function App() {
             />
           )}
           {state === "transcribing" && <Transcribing phase={phase} onCancel={onCancel} />}
+          {state === "queued" && (
+            <Queued
+              item={drafts.find((d) => d.id === queuedId) ?? null}
+              waitingCount={
+                drafts.filter((d) =>
+                  ["transcribing", "needsVoice", "waiting", "writing"].includes(
+                    d.queue?.state ?? "",
+                  ),
+                ).length
+              }
+              link={agent.link}
+              agentName={agent.agentName}
+              error={error}
+              onNote={releaseQueued}
+              onNext={() => {
+                resetFlow();
+                void onStart();
+              }}
+              onDone={() => {
+                resetFlow();
+                setView("queue");
+              }}
+              onWriteMyself={(note) => queuedId && void writeMyself(queuedId, note)}
+              onOpenSettings={() => openSettings("voice:agent")}
+            />
+          )}
           {state === "review" && (
             <>
               {error && (
@@ -740,6 +1103,15 @@ export function App() {
                 onSaveDraft={onSaveDraft}
                 destination={dest}
                 onSettings={openSettings}
+                fromQueue={
+                  agentMode && queueItemRef.current
+                    ? {
+                        agent: queueItemRef.current.queue?.agent ?? null,
+                        onBackToQueue: backToQueue,
+                        onAskAgain: askAgain,
+                      }
+                    : undefined
+                }
                 recordingUrl={videoUrl}
                 videoSupported={tracker ? attachesRecording(tracker) : false}
                 screenshotSupported={tracker ? attachesScreenshot(tracker) : false}
@@ -774,6 +1146,21 @@ export function App() {
               keptAsDraft={keptAsDraft}
               notes={result.labelWarnings}
               onNew={resetFlow}
+              queue={
+                agentMode && queueItemRef.current
+                  ? {
+                      readyLeft: readyItems.filter((d) => d.id !== queueItemRef.current?.id).length,
+                      onNextReady: () => {
+                        const next = readyItems.find((d) => d.id !== queueItemRef.current?.id);
+                        if (next) openQueued(next);
+                      },
+                      onQueue: () => {
+                        resetFlow();
+                        setView("queue");
+                      },
+                    }
+                  : undefined
+              }
             />
           )}
         </div>

@@ -5,6 +5,30 @@ import type { CaptureContext, Ticket } from "@speqify/core";
  * chrome.storage) because it holds the recorded video Blob, which is too large
  * for chrome.storage.local's quota.
  */
+/** Where a capture queued for the user's AI agent stands (docs/design/agent-mode/spec.md, 5.1). */
+export type QueueState =
+  | "transcribing"
+  | "needsVoice"
+  | "waiting"
+  | "writing"
+  | "ready"
+  | "creating"
+  | "created"
+  | "failed";
+
+export interface QueueItem {
+  state: QueueState;
+  /** The agent that wrote the draft, as it names itself ("Claude Code"). */
+  agent?: string;
+  /** What went wrong, for "failed". */
+  failure?: "agent" | "invalid" | "transcribe" | "create";
+  reason?: string;
+  issueKey?: string;
+  issueUrl?: string;
+  /** Kept back while the user types a note for it on the end-of-capture screen. */
+  held?: boolean;
+}
+
 export interface DraftRecord {
   id: string;
   createdAt: number;
@@ -14,6 +38,15 @@ export interface DraftRecord {
   transcript: string;
   /** The recorded screen+voice webm, if any. */
   video: Blob | null;
+  /** Set while the capture is in the agent's queue; plain saved drafts have none. */
+  queue?: QueueItem;
+  /** A screenshot's voice note, kept until it is transcribed (a recording's sound is in `video`). */
+  audio?: Blob | null;
+  /** The language Whisper heard in the note. */
+  noteLang?: string;
+  /** When the recording started and how long it ran, to take frames at the steps' moments. */
+  recordedAt?: number;
+  durationMs?: number;
 }
 
 const DB_NAME = "speqify";

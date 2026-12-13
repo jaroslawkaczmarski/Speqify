@@ -13,13 +13,23 @@ tracker tokens and AI keys live only in `chrome.storage.local`.
 
 **AI is local-first.** The default runs entirely on-device with Transformers.js / ONNX Runtime Web
 (Whisper for speech-to-text + a small Qwen3 instruct model — 0.6B/1.7B ONNX — for drafting; nothing downloads until
-the user opts into a tier in Settings). The alternative is a **remote OpenAI-compatible endpoint**
-the user supplies as a URL + key (OpenAI, OpenRouter, Ollama, or any compatible gateway): drafting
-via `/chat/completions`, optional transcription via `/audio/transcriptions`. In local mode,
-drafting prefers **Chrome's built-in Gemini Nano** (Prompt API, `src/ai/chrome-ai.ts`) when the
-browser reports it available, and falls back to the downloaded Qwen model; transcription always
-uses Whisper or the remote endpoint. There is no separate hosted Anthropic/Google provider path —
-use OpenRouter for hosted Claude/Gemini.
+the user opts into a tier in Settings). The store picks each half separately (`ai.voiceSource`:
+`browser | localServer | cloud`; `ai.draftWriter`: `browser | localServer | cloud | agent`);
+`localServer` and `cloud` are OpenAI-compatible endpoints the user supplies (drafting via
+`/chat/completions`, transcription via `/audio/transcriptions`, sent as 16 kHz WAV, not the
+video). In browser mode, drafting prefers **Chrome's built-in Gemini Nano** (Prompt API,
+`src/ai/chrome-ai.ts`) when the browser reports it available, and falls back to the downloaded
+Qwen model. There is no separate hosted Anthropic/Google provider path — use OpenRouter for
+hosted Claude/Gemini.
+
+**Agent mode** (`draftWriter: "agent"`, design in `docs/design/agent-mode/spec.md`): the user's
+own AI agent writes the issues. Captures go to a queue (IndexedDB drafts with a `queue` field)
+and are transcribed in the background; `apps/connector` (`speqify-mcp`, an MCP stdio server the
+user adds to Claude Code / Codex / any MCP client) also listens on `127.0.0.1:47600`, and the open
+side panel long-polls it (`src/agent/channel.ts`, pairing code + extension-origin check) to answer
+`list_bugs` / `get_bug` / `submit_issue` (`src/agent/host.ts`, `report.ts`). Speqify, not the
+agent, creates the issue with its own tracker adapters; page text given to the agent is fenced
+as untrusted evidence.
 
 **Stack:** pnpm 9.15 + Turborepo · Node ≥22 · TypeScript (strict) · React 19 · WXT (extension) ·
 Vite (landing) · Zustand · Tailwind v4 · Vitest.
@@ -29,11 +39,12 @@ Vite (landing) · Zustand · Tailwind v4 · Vitest.
 | Path | Role | Framework |
 |---|---|---|
 | `apps/extension` | The MV3 extension — background, side panel, options, content scripts | WXT + React |
-| `apps/landing` | Marketing site | Vite + React |
+| `apps/connector` | `speqify-mcp`: the MCP server an AI agent runs to read queued captures and send issues back (esbuild bundle, `dist/speqify-mcp.mjs`) | plain TS |
+| `apps/landing` | Marketing site (+ `changelog.mjs`: `CHANGELOG.md` → `/changelog`) | Vite + React |
 | `packages/core` | Domain logic: `Ticket`/Zod schema, capture context types (incl. `ReproStep`), AI text helpers (`buildContextDigest`, `extractJson`, `describeStep` — NOT a model client), tracker adapters (github/jira/linear/gitlab) with screenshot/recording attachments (`attachesScreenshot`/`attachesRecording`; GitHub commits them to a `speqify-attachments` branch, opt-in per connection), and each tracker's label list (`listLabels`; `pickLabels` keeps a draft to labels the tracker has). Only dep is `zod`. Has the Vitest tests. | plain TS |
 | `packages/ui` | Shared icons + Tailwind design tokens (`tokens.css`) | React |
 
-Dependency flow: `extension → core + ui`, `landing → ui`, `core` is standalone.
+Dependency flow: `extension → core + ui`, `landing → ui`, `core` and `connector` are standalone.
 
 ## Commands
 

@@ -22,14 +22,34 @@ web app, capture what's wrong, and it drafts a clean ticket and submits it to
 ## AI — local-first, bring your own
 
 Transcription and drafting default to running **entirely on your device**; reach for a
-cloud endpoint only if you want to.
+cloud endpoint only if you want to. Settings → Voice & AI picks each half separately.
 
-- **On-device (default):** Whisper (speech→text) + a small Qwen3 model (drafting) via
+**Voice (speech → text):**
+
+- **In your browser (default):** Whisper via
   [Transformers.js](https://github.com/huggingface/transformers.js) / ONNX Runtime Web
   (WebGPU). Offline, no key — nothing leaves the browser.
-- **Chrome built-in AI:** uses on-device **Gemini Nano** for drafting where available.
-- **Any OpenAI-compatible endpoint:** OpenAI directly, **OpenRouter** (for hosted Claude
-  or Gemini), or a local server (Ollama, LM Studio, llama.cpp). You supply the URL + key.
+- **A speech server on your computer:** any OpenAI-compatible `/audio/transcriptions` server
+  you run (Speaches, whisper.cpp's server, LocalAI…), with full-size models such as Whisper
+  large-v3. Nothing leaves your computer.
+- **A cloud API:** OpenAI's or any compatible transcription endpoint, with your key. Speqify
+  sends the sound alone, as audio, never the video.
+
+**Who writes the issue:**
+
+- **A small model in your browser (default):** a Qwen3 model via Transformers.js, or Chrome's
+  built-in **Gemini Nano** where available.
+- **A model server on your computer:** Ollama, LM Studio, llama.cpp or any OpenAI-compatible
+  server.
+- **A cloud API:** OpenAI directly, **OpenRouter** (for hosted Claude or Gemini), or any
+  OpenAI-compatible endpoint. You supply the URL + key.
+- **Your own AI agent:** Claude Code, Codex, Claude Desktop or any MCP client writes the
+  issues through the Speqify connector ([`apps/connector`](./apps/connector)). Record bugs back
+  to back; each waits in the panel's agent queue until you ask your agent to file them
+  (`/mcp__speqify__file-bugs` in Claude Code). The agent reads the transcript, the page context, the
+  screenshot and frames from the recording, and sends the issue back; Speqify creates it with
+  your own tracker connection, so the agent never sees your tracker token. You review each
+  draft, or let Speqify create it right away.
 
 Captured context is redacted — URL query strings stripped, common token shapes scrubbed —
 before it's sent to a remote model or embedded in an issue.
@@ -45,6 +65,7 @@ proxy server required.
 ```
 apps/
   extension/   # The MV3 browser extension — WXT + React 19 + Tailwind v4
+  connector/   # speqify-mcp: the MCP server an AI agent uses to write issues from captures
   landing/     # Marketing site — Vite + React
 packages/
   core/        # Ticket schema (zod), capture-context types, AI text helpers + redaction, tracker adapters

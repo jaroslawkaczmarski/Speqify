@@ -401,6 +401,7 @@ export function Success({
   keptAsDraft,
   notes,
   onNew,
+  queue,
 }: {
   kind: TrackerKind;
   name: string;
@@ -415,6 +416,8 @@ export function Success({
   /** Other things the tracker couldn't set (labels): the issue itself is complete. */
   notes?: string[];
   onNew: () => void;
+  /** In agent mode: where to go next in the agent queue. */
+  queue?: { readyLeft: number; onNextReady: () => void; onQueue: () => void };
 }) {
   const L = LOGO[kind];
   const open = () => url && window.open(url, "_blank", "noopener");
@@ -467,7 +470,11 @@ export function Success({
             }}
           >
             {warnings.join(" ")}
-            {keptAsDraft ? " The capture was kept in your drafts." : ""}
+            {keptAsDraft
+              ? queue
+                ? " The recording is kept in the agent queue."
+                : " The capture was kept in your drafts."
+              : ""}
           </div>
         )}
         {notes && notes.length > 0 && (
@@ -540,13 +547,45 @@ export function Success({
         </div>
       </div>
 
-      <button
-        onClick={onNew}
-        className="sp-btn sp-btn-primary"
-        style={{ width: "100%", justifyContent: "center" }}
-      >
-        <Icons.Plus size={17} /> Capture another
-      </button>
+      {queue ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <button
+            onClick={queue.readyLeft > 0 ? queue.onNextReady : queue.onQueue}
+            className="sp-btn sp-btn-primary"
+            style={{ width: "100%", justifyContent: "center" }}
+          >
+            {queue.readyLeft > 0
+              ? `Review the next one (${queue.readyLeft} left)`
+              : "Back to the queue"}
+          </button>
+          <div style={{ display: "flex", gap: 10 }}>
+            {queue.readyLeft > 0 && (
+              <button
+                onClick={queue.onQueue}
+                className="sp-btn sp-btn-secondary sp-btn-sm"
+                style={{ flex: 1, justifyContent: "center" }}
+              >
+                Back to the queue
+              </button>
+            )}
+            <button
+              onClick={onNew}
+              className="sp-btn sp-btn-secondary sp-btn-sm"
+              style={{ flex: 1, justifyContent: "center" }}
+            >
+              <Icons.Plus size={15} /> Capture another
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={onNew}
+          className="sp-btn sp-btn-primary"
+          style={{ width: "100%", justifyContent: "center" }}
+        >
+          <Icons.Plus size={17} /> Capture another
+        </button>
+      )}
     </div>
   );
 }

@@ -57,7 +57,10 @@ export const Icons = {
     />
   ),
   Stop: (p: IconProps) => (
-    <Icon {...p} d={<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />} />
+    <Icon
+      {...p}
+      d={<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />}
+    />
   ),
   Play: (p: IconProps) => <Icon {...p} d="M7 5l12 7-12 7V5z" fill="currentColor" stroke={0} />,
   Send: (p: IconProps) => <Icon {...p} d="M5 12l14-7-5 16-3-7-6-2z" />,
@@ -134,7 +137,10 @@ export const Icons = {
   Crop: (p: IconProps) => <Icon {...p} d="M6 2v16h16M2 6h16v16" />,
   Edit: (p: IconProps) => <Icon {...p} d="M4 20h4l10-10-4-4L4 16v4zM13 6l4 4" />,
   Trash: (p: IconProps) => (
-    <Icon {...p} d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13" />
+    <Icon
+      {...p}
+      d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"
+    />
   ),
   Copy: (p: IconProps) => (
     <Icon
@@ -181,6 +187,23 @@ export const Icons = {
         </>
       }
     />
+  ),
+  List: (p: IconProps) => <Icon {...p} d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
+  Clock: (p: IconProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </>
+      }
+    />
+  ),
+  Alert: (p: IconProps) => <Icon {...p} d="M12 3l10 18H2L12 3zM12 10v5M12 18h.01" />,
+  Back: (p: IconProps) => <Icon {...p} d="M19 12H5M11 6l-6 6 6 6" />,
+  External: (p: IconProps) => (
+    <Icon {...p} d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
   ),
 };
 

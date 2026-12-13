@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Speqify · Agent mode · design mockup</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="../../../packages/ui/src/tokens.css" />
+    <style>
+      /* Mockup scaffolding (not product UI) */
+      body { margin: 0; background: #d9d7d3; font-family: system-ui, sans-serif; color: #1c1917; }
+      .mk-doc { padding: 32px 32px 80px; }
+      .mk-title { font-size: 24px; font-weight: 700; margin: 0 0 4px; }
+      .mk-lead { font-size: 14px; color: #44403c; max-width: 900px; line-height: 1.5; margin: 0 0 8px; }
+      .mk-h { font-size: 18px; font-weight: 700; margin: 48px 0 4px; }
+      .mk-row { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; margin-top: 16px; }
+      .mk-frame > .mk-cap { font-size: 13px; font-weight: 600; color: #292524; margin: 0 0 8px; max-width: 380px; line-height: 1.35; }
+      .mk-frame.wide > .mk-cap { max-width: 864px; }
+      .mk-cap small { display: block; font-weight: 400; color: #44403c; }
+      .mk-panel { width: 380px; height: 760px; background: var(--sp-bg); border: 1px solid #a8a29e; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--sp-shadow-2); }
+      .mk-panel.short { height: auto; }
+      .mk-page { width: 1240px; background: var(--sp-bg); border: 1px solid #a8a29e; border-radius: 6px; overflow: hidden; display: flex; box-shadow: var(--sp-shadow-2); }
+      .mk-part { width: 864px; background: var(--sp-bg); border: 1px solid #a8a29e; border-radius: 6px; padding: 20px; box-shadow: var(--sp-shadow-2); }
+
+      /* Product UI: existing patterns expressed as classes for the mockup */
+      .sp h1, .sp h2, .sp h3, .sp p { margin: 0; }
+      .sp code, .mono { font-family: var(--sp-mono); }
+      .muted { color: var(--sp-text-3); }
+      .i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .i.s { width: 14px; height: 14px; } .i.l { width: 20px; height: 20px; }
+      .spin { animation: sp-spin 1.2s linear infinite; }
+
+      /* Settings shell */
+      .nav { width: 264px; flex-shrink: 0; background: var(--sp-surface); border-right: 1px solid var(--sp-border); padding: 24px 14px; }
+      .nav .wm { font-weight: 700; font-size: 20px; padding: 0 10px 19px; color: var(--sp-indigo-700); }
+      .nav .cap { font-size: 13px; font-weight: 600; color: var(--sp-text-3); text-transform: uppercase; letter-spacing: .06em; padding: 10px 12px 5px; }
+      .nav button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 7px; border: none; background: transparent; color: var(--sp-text-2); font-size: 16px; font-weight: 500; text-align: left; margin-bottom: 2px; }
+      .nav button[aria-current] { background: var(--sp-indigo-50); color: var(--sp-indigo-700); font-weight: 600; }
+      .content { flex: 1; min-width: 0; }
+      .topbar { display: flex; justify-content: flex-end; padding: 14px 29px; border-bottom: 1px solid var(--sp-border); }
+      .inner { padding: 34px 48px 58px; max-width: 960px; }
+      .inner > .col { max-width: 864px; }
+      .h1 { font-size: 26px; font-weight: 650; letter-spacing: -.01em; }
+      .h1sub { font-size: 16px; color: var(--sp-text-3); margin-top: 5px; line-height: 1.45; }
+
+      /* ModelCard */
+      .card { background: var(--sp-surface); border: 1px solid var(--sp-border); border-radius: 12px; overflow: hidden; margin-top: 17px; }
+      .card-h { display: flex; align-items: center; gap: 12px; padding: 14px 19px; border-bottom: 1px solid var(--sp-border); }
+      .card-ic { width: 34px; height: 34px; border-radius: 9px; background: var(--sp-indigo-50); color: var(--sp-indigo-600); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .card-h h2 { font-size: 16px; font-weight: 650; }
+      .card-h .flow { font-size: 13px; color: var(--sp-text-3); }
+      .card-b { padding: 14px 19px 19px; }
+      .step-n { font-size: 12px; font-weight: 700; color: var(--sp-indigo-700); background: var(--sp-indigo-50); border: 1px solid var(--sp-indigo-100); border-radius: 999px; padding: 2px 9px; margin-left: auto; white-space: nowrap; }
+
+      /* Option tiles (LocalQuality pattern) */
+      .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .tile { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; padding: 14px; border-radius: 10px; background: var(--sp-surface); border: 1px solid var(--sp-border); font: inherit; color: inherit; cursor: pointer; }
+      .tile[aria-pressed="true"] { background: var(--sp-indigo-50); border-color: var(--sp-indigo-300); }
+      .tile .t { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; }
+      .tile .t .i { color: var(--sp-indigo-600); }
+      .tile .ex { font-size: 13px; color: var(--sp-text-3); margin-top: 3px; line-height: 1.4; }
+      .tile dl { margin: 10px 0 0; display: grid; grid-template-columns: 58px 1fr; gap: 3px 8px; font-size: 13px; line-height: 1.4; }
+      .tile dt { color: var(--sp-text-3); } .tile dd { margin: 0; color: var(--sp-text-2); }
+      .chip-xs { height: 20px; font-size: 11px; padding: 0 7px; }
+      .tile .state { margin-left: auto; }
+
+      /* Presets, labels, fields */
+      .lbl { display: block; font-size: 13px; font-weight: 600; color: var(--sp-text-2); margin: 0 0 7px; }
+      .presets { display: grid; gap: 7px; margin-bottom: 14px; }
+      .preset { padding: 12px 10px; background: var(--sp-surface); border: 1px solid var(--sp-border); border-radius: 10px; font: inherit; font-size: 14px; font-weight: 600; color: var(--sp-text); cursor: pointer; }
+      .preset[aria-pressed="true"] { background: var(--sp-indigo-50); border-color: var(--sp-indigo-200); color: var(--sp-indigo-700); }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      .hint { font-size: 13px; color: var(--sp-text-3); margin-top: 5px; line-height: 1.45; }
+      .monoin { font-family: var(--sp-mono); font-size: 14px; }
+
+      /* Status box (LocalStatus pattern) */
+      .status { display: flex; align-items: center; gap: 14px; padding: 14px 17px; background: var(--sp-surface-2); border: 1px solid var(--sp-border); border-radius: 12px; }
+      .status .ic { width: 41px; height: 41px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--sp-surface-3); color: var(--sp-text-3); }
+      .status.ok .ic { background: var(--sp-success-bg); color: var(--sp-success); }
+      .status.warn { background: var(--sp-warn-bg); border-color: #fde68a; } .status.warn .ic { background: #fff; color: var(--sp-warn); }
+      .status .tt { font-size: 15px; font-weight: 600; } .status .ss { font-size: 13px; color: var(--sp-text-2); margin-top: 2px; line-height: 1.45; }
+      .status > div:nth-child(2) { flex: 1; min-width: 0; }
+
+      /* Numbered steps */
+      .steps { list-style: none; margin: 17px 0 0; padding: 0; }
+      .steps > li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 17px 0; border-top: 1px solid var(--sp-border); }
+      .steps .n { width: 28px; height: 28px; border-radius: 999px; background: var(--sp-indigo-600); color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+      .steps h4 { font-size: 15px; font-weight: 650; line-height: 28px; }
+      .steps p { font-size: 14px; color: var(--sp-text-3); line-height: 1.5; margin-top: 2px; }
+      .cmd { display: flex; align-items: stretch; gap: 8px; margin-top: 10px; }
+      .cmd pre { flex: 1; min-width: 0; margin: 0; padding: 11px 14px; background: #1c1917; color: #f5f5f4; border-radius: 10px; font-family: var(--sp-mono); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+      .cmd pre b { color: #c7d2fe; font-weight: 600; }
+      .pair { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--sp-border); border-radius: 10px; background: var(--sp-surface-2); flex-wrap: wrap; }
+      .pair .code { font-family: var(--sp-mono); font-size: 20px; font-weight: 600; letter-spacing: .08em; }
+      .confirm { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--sp-warn-bg); border: 1px solid #fde68a; color: #7c2d12; font-size: 14px; line-height: 1.45; }
+      .confirm .acts { display: flex; gap: 8px; margin-top: 10px; }
+
+      .rows { background: var(--sp-surface); border: 1px solid var(--sp-border); border-radius: 12px; padding: 5px 19px; }
+      .row { display: flex; align-items: center; gap: 19px; padding: 19px 0; }
+      .row + .row { border-top: 1px solid var(--sp-border); }
+      .row .rt { font-size: 16px; font-weight: 600; } .row .rd { font-size: 14px; color: var(--sp-text-3); margin-top: 2px; line-height: 1.4; }
+      .row > div:first-child { flex: 1; }
+      .tog { width: 46px; height: 26px; border-radius: 999px; background: var(--sp-border-2); border: none; position: relative; padding: 0; flex-shrink: 0; }
+      .tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+      .tog[aria-checked="true"] { background: var(--sp-indigo-600); } .tog[aria-checked="true"]::after { left: 22px; }
+      .tog:disabled { opacity: .5; }
+      .sub-h { font-size: 16px; font-weight: 600; margin: 28px 0 10px !important; }
+      .note { padding: 14px 17px; border-radius: 12px; background: var(--sp-indigo-50); border: 1px solid var(--sp-indigo-100); font-size: 14px; line-height: 1.5; color: var(--sp-text-2); }
+      .note b { color: var(--sp-indigo-800); }
+      .sees { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      .sees h3, .sees .sh { font-size: 14px; font-weight: 650; display: flex; gap: 7px; align-items: center; }
+      .sees ul { margin: 7px 0 0; padding-left: 20px; font-size: 14px; color: var(--sp-text-2); line-height: 1.55; }
+      details.dis { border-top: 1px solid var(--sp-border); }
+      details.dis summary { list-style: none; cursor: pointer; padding: 14px 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+      details.dis summary::before { content: "›"; display: inline-block; width: 12px; font-size: 18px; line-height: 1; color: var(--sp-text-3); }
+      details.dis[open] summary::before { transform: rotate(90deg); }
+      details.dis .db { padding: 0 0 14px 20px; font-size: 14px; color: var(--sp-text-2); line-height: 1.55; }
+      details.dis .db ol, details.dis .db ul { margin: 4px 0 0; padding-left: 20px; }
+
+      /* Side panel */
+      .p-scroll { flex: 1; overflow: hidden; padding: 19px; }
+      .p-h1 { font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+      .p-sub { font-size: 15px; color: var(--sp-text-3); margin-top: 5px; line-height: 1.4; }
+      .p-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+      .p-head > div:first-child { flex: 1; min-width: 0; }
+      .navbtn { width: 38px; height: 38px; border-radius: 9px; background: var(--sp-surface); border: 1px solid var(--sp-border); color: var(--sp-text-2); display: inline-flex; align-items: center; justify-content: center; position: relative; flex-shrink: 0; }
+      .badge { position: absolute; top: -6px; right: -6px; background: var(--sp-indigo-600); color: #fff; font-size: 11px; font-weight: 700; min-width: 18px; height: 18px; border-radius: 999px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--sp-bg); }
+      .conn { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; font: inherit; font-size: 14px; line-height: 1.4; margin-bottom: 12px; border: 1px solid var(--sp-border); background: var(--sp-surface); color: var(--sp-text-2); }
+      .conn .dot { width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; border: 2px solid var(--sp-text-4); }
+      .conn.ok { background: var(--sp-success-bg); border-color: #bbf7d0; color: #14532d; } .conn.ok .dot { background: var(--sp-success); border-color: var(--sp-success); }
+      .conn b { font-weight: 650; } .conn .go { margin-left: auto; font-weight: 650; text-decoration: underline; white-space: nowrap; }
+      .banner { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 12px 14px; border-radius: 10px; background: #fef3c7; border: 1px solid #f59e0b; color: #7c2d12; font: inherit; font-size: 14px; line-height: 1.45; margin-bottom: 12px; }
+      .banner .i { color: #b45309; margin-top: 2px; } .banner u { font-weight: 700; white-space: nowrap; }
+      .banner.err { background: var(--sp-danger-bg); border-color: #fecaca; color: #7f1d1d; } .banner.err .i { color: var(--sp-danger); }
+      .type2 { display: flex; gap: 10px; } .type2 > div { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--sp-border); background: var(--sp-surface); font-size: 15px; font-weight: 600; }
+      .type2 > div.on { background: var(--sp-indigo-50); border-color: var(--sp-indigo-300); color: var(--sp-indigo-700); }
+      .type2 small { display: block; font-weight: 400; font-size: 13px; color: var(--sp-text-3); }
+      .ghostblock { height: 150px; margin-top: 12px; border: 1px dashed var(--sp-border-2); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--sp-text-3); text-align: center; padding: 10px; }
+      .p-foot { padding: 14px; border-top: 1px solid var(--sp-border); background: var(--sp-surface); display: flex; flex-direction: column; gap: 10px; }
+      .p-foot .two { display: flex; gap: 10px; } .p-foot .two > * { flex: 1; justify-content: center; }
+      .full { width: 100%; justify-content: center; }
+      .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 17px; padding: 24px; }
+      .bigic { width: 67px; height: 67px; border-radius: 999px; background: var(--sp-success-bg); color: var(--sp-success); display: flex; align-items: center; justify-content: center; }
+      .bigic .i { width: 34px; height: 34px; stroke-width: 2.4; }
+      .grp { font-size: 13px; font-weight: 650; color: var(--sp-text-2); text-transform: uppercase; letter-spacing: .05em; margin: 16px 0 7px; display: flex; align-items: center; }
+      .grp button { margin-left: auto; background: none; border: none; font: inherit; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--sp-indigo-700); font-weight: 600; text-decoration: underline; padding: 0; }
+      .q { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+      .q li { display: flex; align-items: center; gap: 10px; padding: 11px 12px; background: var(--sp-surface); border: 1px solid var(--sp-border); border-radius: 12px; }
+      .q .th { width: 44px; height: 34px; border-radius: 7px; background: #0e0c0a; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .q .th.shot { background: var(--sp-surface-3); color: var(--sp-text-3); }
+      .q .m { flex: 1; min-width: 0; }
+      .q .ti { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .q .st { font-size: 13px; color: var(--sp-text-3); display: flex; align-items: center; gap: 5px; margin-top: 1px; }
+      .q .st.ready { color: var(--sp-indigo-700); font-weight: 600; } .q .st.done { color: var(--sp-success); font-weight: 600; } .q .st.fail { color: var(--sp-danger); font-weight: 600; }
+      .q .why { font-size: 13px; color: var(--sp-text-2); margin-top: 2px; line-height: 1.35; white-space: normal; }
+      .icbtn { width: 34px; height: 34px; border-radius: 7px; background: transparent; border: none; color: var(--sp-text-3); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .tip { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--sp-indigo-50); border: 1px solid var(--sp-indigo-100); font-size: 14px; line-height: 1.4; color: var(--sp-text-2); }
+      .tip code { font-size: 13px; background: #fff; border: 1px solid var(--sp-indigo-100); border-radius: 5px; padding: 1px 5px; color: var(--sp-indigo-800); white-space: nowrap; }
+      .tip > span { flex: 1; }
+      .item { width: 100%; padding: 14px; background: var(--sp-surface-2); border-radius: 12px; border: 1px solid var(--sp-border); display: flex; align-items: center; gap: 12px; text-align: left; }
+      .rv-strip { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--sp-border); background: var(--sp-surface); }
+      .rv-strip .who { margin-left: auto; }
+      .fl { font-size: 13px; font-weight: 600; color: var(--sp-text-2); margin: 14px 0 6px; }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></symbol>
+        <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 012-2h9" /></symbol>
+        <symbol id="cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></symbol>
+        <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></symbol>
+        <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></symbol>
+        <symbol id="layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5" /></symbol>
+        <symbol id="term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9l3 3-3 3M13 15h4" /></symbol>
+        <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16v4M17 18h4" /></symbol>
+        <symbol id="wave" viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></symbol>
+        <symbol id="play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" /></symbol>
+        <symbol id="img" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 6" /></symbol>
+        <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+        <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+        <symbol id="warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.5" /></symbol>
+        <symbol id="load" viewBox="0 0 24 24"><path d="M12 3a9 9 0 109 9" /></symbol>
+        <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></symbol>
+        <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.5M4 12h.5M4 18h.5" /></symbol>
+        <symbol id="send" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></symbol>
+        <symbol id="edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" /></symbol>
+      </defs>
+    </svg>
+
+    <div class="mk-doc">
+      <h1 class="mk-title">Speqify · “Your AI agent writes the issues” · mockup</h1>
+      <p class="mk-lead">
+        Static mockup for <code>docs/design/agent-mode/spec.md</code>. Grey captions are notes for the engineer, not product
+        UI. Every state has its own frame; nothing here is interactive except the native disclosures. The example command,
+        pairing code, port and command name are placeholders defined once in the spec (section 2).
+      </p>
+
+      <!-- ═══════════════ A. SETTINGS ═══════════════ -->
+      <h2 class="mk-h">A + B · Settings → Voice &amp; AI, “Your AI agent” selected, connected</h2>
+      <div class="mk-row">
+        <div class="mk-frame wide">
+          <div class="mk-page sp">
+            <nav class="nav" aria-label="Settings">
+              <div class="wm">Speqify</div>
+              <div class="cap">Settings</div>
+              <button type="button">Integrations</button>
+              <button type="button" aria-current="page">Voice &amp; AI</button>
+              <button type="button">Templates</button>
+              <button type="button">Shortcuts</button>
+              <button type="button">Privacy</button>
+              <button type="button">About</button>
+            </nav>
+            <div class="content">
+              <div class="topbar">
+                <button class="sp-btn sp-btn-secondary sp-btn-sm"><svg class="i s"><use href="#x" /></svg> Close settings</button>
+              </div>
+              <div class="inner">
+                <div class="col">
+                  <h1 class="h1">Voice &amp; AI</h1>
+                  <div class="h1sub">
+                    A capture becomes an issue in two steps. First Speqify turns your voice into text. Then something writes the
+                    issue from that text and the page details. Choose each step below.
+                  </div>
+
+                  <!-- Voice card (unchanged apart from the step label and summary) -->
+                  <div class="card">
+                    <div class="card-h">
+                      <div class="card-ic"><svg class="i"><use href="#wave" /></svg></div>
+                      <div>
+                        <h2>Voice</h2>
+                        <div class="flow">speech → text · transcribes your recording</div>
+                      </div>
+                      <span class="step-n">Step 1</span>
+                    </div>
+                    <div class="card-b">
+                      <div class="presets" style="grid-template-columns: 1fr 1fr; margin-bottom: 12px">
+                        <button class="preset" aria-pressed="true">Local Whisper</button>
+                        <button class="preset" aria-pressed="false">Use an API</button>
+                      </div>
+                      <div class="status ok">
+                        <div class="ic"><svg class="i l"><use href="#check" /></svg></div>
+                        <div>
+                          <div class="tt">Whisper base installed</div>
+                          <div class="ss">~0.2 GB on-device · speech → text model</div>
+                        </div>
+                        <button class="sp-btn sp-btn-ghost sp-btn-sm">Remove</button>
+                      </div>
+                      <div class="hint" style="margin-top: 10px">(Existing card: model size picker and download controls stay as they are.)</div>
+                    </div>
+                  </div>
+
+                  <!-- Writer card -->
+                  <div class="card">
+                    <div class="card-h">
+                      <div class="card-ic"><svg class="i"><use href="#spark" /></svg></div>
+                      <div>
+                        <h2>Who writes the issue?</h2>
+                        <div class="flow">text → issue · writes the title, description, type &amp; labels</div>
+                      </div>
+                      <span class="step-n">Step 2</span>
+                    </div>
+                    <div class="card-b">
+                      <div class="tiles" role="group" aria-label="Who writes the issue?">
+                        <button class="tile" aria-pressed="false">
+                          <div class="t"><svg class="i"><use href="#lock" /></svg> In your browser <span class="sp-chip sp-chip-success chip-xs state">Ready</span></div>
+                          <div class="ex">A small model that runs inside this browser.</div>
+                          <dl>
+                            <dt>Privacy</dt><dd>The issue is written on this computer.</dd>
+                            <dt>Quality</dt><dd>Basic. Can miss the issue type or the translation.</dd>
+                            <dt>Speed</dt><dd>Seconds to a minute, depending on your computer.</dd>
+                            <dt>Cost</dt><dd>Free.</dd>
+                            <dt>Setup</dt><dd>One download, or none with Chrome’s built-in model.</dd>
+                          </dl>
+                        </button>
+                        <button class="tile" aria-pressed="false">
+                          <div class="t"><svg class="i"><use href="#layers" /></svg> A model server on this computer <span class="sp-chip chip-xs state">Not set up</span></div>
+                          <div class="ex">Ollama, LM Studio or another server you run yourself.</div>
+                          <dl>
+                            <dt>Privacy</dt><dd>The issue is written on this computer.</dd>
+                            <dt>Quality</dt><dd>As good as the model you load.</dd>
+                            <dt>Speed</dt><dd>Depends on the model and your computer.</dd>
+                            <dt>Cost</dt><dd>Free.</dd>
+                            <dt>Setup</dt><dd>Install a server, then paste its address.</dd>
+                          </dl>
+                        </button>
+                        <button class="tile" aria-pressed="false">
+                          <div class="t"><svg class="i"><use href="#globe" /></svg> A cloud AI API <span class="sp-chip chip-xs state">Not set up</span></div>
+                          <div class="ex">OpenAI, OpenRouter or a compatible API, with your own key.</div>
+                          <dl>
+                            <dt>Privacy</dt><dd>Your note and page details go to that provider.</dd>
+                            <dt>Quality</dt><dd>High.</dd>
+                            <dt>Speed</dt><dd>A few seconds.</dd>
+                            <dt>Cost</dt><dd>You pay the provider per use.</dd>
+                            <dt>Setup</dt><dd>Paste an API key.</dd>
+                          </dl>
+                        </button>
+                        <button class="tile" aria-pressed="true">
+                          <div class="t"><svg class="i"><use href="#term" /></svg> Your AI agent <span class="sp-chip sp-chip-indigo chip-xs state">Selected</span></div>
+                          <div class="ex">Claude Code, Codex, Claude Desktop or another MCP client.</div>
+                          <dl>
+                            <dt>Privacy</dt><dd>Your note, screenshot and frames go to your agent’s AI provider.</dd>
+                            <dt>Quality</dt><dd>Highest. Follows your templates closely.</dd>
+                            <dt>Speed</dt><dd>Not instant. Written in batches, when you ask your agent.</dd>
+                            <dt>Cost</dt><dd>Uses the AI plan you already have.</dd>
+                            <dt>Setup</dt><dd>One command. The Speqify panel stays open.</dd>
+                          </dl>
+                        </button>
+                      </div>
+
+                      <!-- Agent setup -->
+                      <h3 style="font-size: 16px; font-weight: 650; margin-top: 22px">Set up your AI agent</h3>
+                      <p class="hint" style="font-size: 14px; margin-top: 3px">
+                        You record bugs one after another. They wait in a queue. When you ask your agent, it writes an issue for
+                        each one and sends it back here for you to review.
+                      </p>
+
+                      <div class="status ok" role="status" style="margin-top: 14px">
+                        <div class="ic"><svg class="i l"><use href="#check" /></svg></div>
+                        <div>
+                          <div class="tt">Connected to Claude Code</div>
+                          <div class="ss">3 captures are waiting for it.</div>
+                        </div>
+                      </div>
+
+                      <ol class="steps">
+                        <li>
+                          <div class="n" aria-hidden="true">1</div>
+                          <div>
+                            <h4>Add the Speqify connector to your agent</h4>
+                            <p>Do this once. Pick your agent, then run the command in a terminal.</p>
+                            <div class="presets" style="grid-template-columns: repeat(4, 1fr); margin: 10px 0 0" role="group" aria-label="Your agent">
+                              <button class="preset" aria-pressed="true">Claude Code</button>
+                              <button class="preset" aria-pressed="false">Codex</button>
+                              <button class="preset" aria-pressed="false">Claude Desktop</button>
+                              <button class="preset" aria-pressed="false">Other</button>
+                            </div>
+                            <div class="cmd">
+                              <pre>claude mcp add speqify -- npx -y speqify-mcp --pair <b>7F3K-Q9WD</b></pre>
+                              <button class="sp-btn sp-btn-secondary sp-btn-sm" style="height: auto"><svg class="i s"><use href="#copy" /></svg> Copy</button>
+                            </div>
+                            <div class="pair">
+                              <div>
+                                <div class="lbl" style="margin: 0">Pairing code</div>
+                                <div class="code" aria-label="7 F 3 K, Q 9 W D">7F3K-Q9WD</div>
+                              </div>
+                              <div class="hint" style="flex: 1; min-width: 220px; margin: 0">
+                                Already part of the command above. Only a connector started with this code can talk to Speqify.
+                              </div>
+                              <button class="sp-btn sp-btn-secondary sp-btn-sm">Make a new code</button>
+                            </div>
+                            <p class="hint">Needs Node.js 20 or newer on this computer.</p>
+                          </div>
+                        </li>
+                        <li>
+                          <div class="n" aria-hidden="true">2</div>
+                          <div>
+                            <h4>Start your agent and keep the Speqify panel open</h4>
+                            <p>
+                              Speqify connects from the side panel, on this computer only. When the panel is closed, your agent can’t
+                              reach your captures.
+                            </p>
+                          </div>
+                        </li>
+                        <li>
+                          <div class="n" aria-hidden="true">3</div>
+                          <div>
+                            <h4>Capture your bugs</h4>
+                            <p>Record and talk as usual. After each capture, choose Next bug to start the next one right away.</p>
+                          </div>
+                        </li>
+                        <li>
+                          <div class="n" aria-hidden="true">4</div>
+                          <div>
+                            <h4>Ask your agent to write the issues</h4>
+                            <p>In Claude Code, run this command:</p>
+                            <div class="cmd">
+                              <pre>/mcp__speqify__file-bugs</pre>
+                              <button class="sp-btn sp-btn-secondary sp-btn-sm" style="height: auto"><svg class="i s"><use href="#copy" /></svg> Copy</button>
+                            </div>
+                          </div>
+                        </li>
+                        <li>
+                          <div class="n" aria-hidden="true">5</div>
+                          <div>
+                            <h4>Review and create</h4>
+                            <p>
+                              Each draft comes back to the panel as “Ready to review”. Open it, check it and click Create issue. Speqify
+                              creates the issue itself and attaches the screenshot and recording.
+                            </p>
+                          </div>
+                        </li>
+                      </ol>
+                    </div>
+                  </div>
+
+                  <h2 class="sub-h">Agent options</h2>
+                  <div class="rows">
+                    <div class="row">
+                      <div>
+                        <div class="rt">Create issues without asking me</div>
+                        <div class="rd">
+                          Speqify creates each issue in GitHub Issues · acme/web as soon as your agent sends the draft, and gives
+                          your agent the link. You don’t review the draft first.
+                        </div>
+                      </div>
+                      <button class="tog" role="switch" aria-checked="false" aria-label="Create issues without asking me"></button>
+                    </div>
+                  </div>
+
+                  <h2 class="sub-h">What your agent sees</h2>
+                  <div class="note">
+                    <div class="sees">
+                      <div>
+                        <h3><svg class="i s"><use href="#arrow" /></svg> Sent to your agent, for each capture</h3>
+                        <ul>
+                          <li>The text of your voice note</li>
+                          <li>The screenshot, or a few still frames from the recording</li>
+                          <li>Reproduction steps, console errors and failed network requests</li>
+                          <li>The page address and title</li>
+                          <li>Your issue templates, your tracker’s label names and your language setting</li>
+                        </ul>
+                      </div>
+                      <div>
+                        <h3><svg class="i s"><use href="#lock" /></svg> Not sent to your agent</h3>
+                        <ul>
+                          <li>Your recorded voice</li>
+                          <li>The full video (Speqify attaches it to the issue itself)</li>
+                          <li>Your tracker token and AI keys</li>
+                          <li>Captures you saved as drafts without queueing them</li>
+                        </ul>
+                      </div>
+                    </div>
+                    <p style="margin-top: 12px">
+                      Your agent sends what it reads to its AI provider (for example Anthropic or OpenAI), under your plan’s terms.
+                      <b>Blur personal data</b> (Settings → Privacy) is applied before anything leaves the panel.
+                    </p>
+                  </div>
+
+                  <h2 class="sub-h">Help</h2>
+                  <div class="rows" style="padding: 0 19px">
+                    <details class="dis" style="border-top: none">
+                      <summary>It says “Waiting for your agent”</summary>
+                      <div class="db">
+                        <ol>
+                          <li>Check that your agent is running. The connector only runs while the agent does.</li>
+                          <li>In Claude Code, run <code>/mcp</code> and check that <code>speqify</code> is listed as connected.</li>
+                          <li>Check that the Speqify panel is open in this browser.</li>
+                          <li>If you made a new pairing code, add the new command to your agent again.</li>
+                        </ol>
+                      </div>
+                    </details>
+                    <details class="dis">
+                      <summary>I closed the Speqify panel</summary>
+                      <div class="db">Open it again (Alt+S). Your queue is saved. Captures the agent was writing go back to “Waiting for the agent”; ask your agent to run the command again.</div>
+                    </details>
+                    <details class="dis">
+                      <summary>My agent says the port is already in use</summary>
+                      <div class="db">The connector may already be running in another agent window, for example a second Claude Code session or Claude Desktop. Only one of them can use the port: close the other window, or ask that agent instead. If no other agent is running, another program has port 47600: open Advanced below, choose another port, then copy the command again and add it to your agent.</div>
+                    </details>
+                    <details class="dis" open>
+                      <summary>Advanced</summary>
+                      <div class="db">
+                        <label class="lbl" for="port">Connector port</label>
+                        <div style="display: flex; gap: 10px; align-items: center">
+                          <input id="port" class="sp-input monoin" style="width: 120px; height: 38px; padding: 0 12px" value="47600" inputmode="numeric" aria-describedby="port-h" />
+                          <button class="sp-btn sp-btn-ghost sp-btn-sm">Reset to 47600</button>
+                        </div>
+                        <div class="hint" id="port-h">
+                          Speqify talks to the connector at 127.0.0.1 on this port. If you change it, the command in step 1 changes too:
+                          add it to your agent again.
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  <h2 class="sub-h">Microphone</h2>
+                  <div class="hint">(Existing Microphone card, unchanged.)</div>
+                  <h2 class="sub-h">Behaviour</h2>
+                  <div class="rows">
+                    <div class="row">
+                      <div>
+                        <div class="rt">Detected language</div>
+                        <div class="rd">(unchanged)</div>
+                      </div>
+                      <select class="sp-input" style="width: 192px; height: 38px; padding: 0 12px"><option>Auto-detect</option></select>
+                    </div>
+                    <div class="row">
+                      <div>
+                        <div class="rt">Write issues in</div>
+                        <div class="rd">The issue is written in this language, whatever language you spoke. Your agent gets this as an instruction.</div>
+                      </div>
+                      <select class="sp-input" style="width: 192px; height: 38px; padding: 0 12px"><option>English</option></select>
+                    </div>
+                    <div class="row">
+                      <div>
+                        <div class="rt">Auto-suggest labels &amp; type</div>
+                        <div class="rd">The writer picks the type and labels your tracker already has. Always editable before you create the issue.</div>
+                      </div>
+                      <button class="tog" role="switch" aria-checked="true" aria-label="Auto-suggest labels &amp; type"></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings parts -->
+      <h2 class="mk-h">B · Agent setup card: other states (card content only, 864 px)</h2>
+      <div class="mk-row">
+        <div class="mk-frame wide">
+          <p class="mk-cap">B1 · Connection status strip, every state <small>One strip at the top of the setup; role="status". Text + icon, never colour alone.</small></p>
+          <div class="mk-part sp" style="display: flex; flex-direction: column; gap: 10px">
+            <div class="status">
+              <div class="ic"><svg class="i l"><use href="#clock" /></svg></div>
+              <div><div class="tt">Not set up yet</div><div class="ss">Follow the steps below. This turns green when your agent connects.</div></div>
+            </div>
+            <div class="status">
+              <div class="ic"><svg class="i l"><use href="#term" /></svg></div>
+              <div><div class="tt">Open the Speqify panel to connect</div><div class="ss">Speqify connects to your agent from the side panel, and the panel is closed.</div></div>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm">Open the panel</button>
+            </div>
+            <div class="status">
+              <div class="ic"><svg class="i l spin"><use href="#load" /></svg></div>
+              <div><div class="tt">Waiting for your agent</div><div class="ss">Start your agent. Speqify checks 127.0.0.1:47600 every few seconds while the panel is open.</div></div>
+            </div>
+            <div class="status ok">
+              <div class="ic"><svg class="i l"><use href="#check" /></svg></div>
+              <div><div class="tt">Connected to Claude Code</div><div class="ss">No captures are waiting.</div></div>
+            </div>
+            <div class="status warn">
+              <div class="ic"><svg class="i l"><use href="#warn" /></svg></div>
+              <div><div class="tt">The pairing code doesn’t match</div><div class="ss">A Speqify connector is running, but it was started with a different code. Copy the command in step 1 and add it to your agent again.</div></div>
+            </div>
+            <div class="status warn">
+              <div class="ic"><svg class="i l"><use href="#warn" /></svg></div>
+              <div><div class="tt">Another program is using port 47600</div><div class="ss">Something answered on that port, but it isn’t the Speqify connector. Choose another port under Advanced.</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame wide">
+          <p class="mk-cap">B2 · Step 1 for the other agents <small>Only the command block, its sentence and step 4’s sentence change with the picker.</small></p>
+          <div class="mk-part sp">
+            <div class="presets" style="grid-template-columns: repeat(4, 1fr); margin: 0">
+              <button class="preset" aria-pressed="false">Claude Code</button><button class="preset" aria-pressed="true">Codex</button>
+              <button class="preset" aria-pressed="false">Claude Desktop</button><button class="preset" aria-pressed="false">Other</button>
+            </div>
+            <div class="cmd">
+              <pre>codex mcp add speqify -- npx -y speqify-mcp --pair <b>7F3K-Q9WD</b></pre>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm" style="height: auto"><svg class="i s"><use href="#copy" /></svg> Copy</button>
+            </div>
+            <p class="hint">Step 4 for Codex: “In Codex, ask: <b>File my Speqify bugs</b>”.</p>
+
+            <div class="presets" style="grid-template-columns: repeat(4, 1fr); margin: 22px 0 0">
+              <button class="preset" aria-pressed="false">Claude Code</button><button class="preset" aria-pressed="false">Codex</button>
+              <button class="preset" aria-pressed="true">Claude Desktop</button><button class="preset" aria-pressed="false">Other</button>
+            </div>
+            <p class="hint" style="font-size: 14px; margin-top: 10px">
+              In Claude Desktop, open Settings → Developer → Edit Config. Add this to <code>claude_desktop_config.json</code>, then restart Claude Desktop.
+            </p>
+            <div class="cmd">
+              <pre>{
+  "mcpServers": {
+    "speqify": {
+      "command": "npx",
+      "args": ["-y", "speqify-mcp", "--pair", "<b>7F3K-Q9WD</b>"]
+    }
+  }
+}</pre>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm" style="height: 34px"><svg class="i s"><use href="#check" /></svg> Copied</button>
+            </div>
+            <p class="hint">If the file already has an <code>mcpServers</code> block, add only the <code>"speqify"</code> entry to it.</p>
+
+            <div class="presets" style="grid-template-columns: repeat(4, 1fr); margin: 22px 0 0">
+              <button class="preset" aria-pressed="false">Claude Code</button><button class="preset" aria-pressed="false">Codex</button>
+              <button class="preset" aria-pressed="false">Claude Desktop</button><button class="preset" aria-pressed="true">Other</button>
+            </div>
+            <p class="hint" style="font-size: 14px; margin-top: 10px">Add a local (stdio) MCP server named <code>speqify</code> that runs this command:</p>
+            <div class="cmd">
+              <pre>npx -y speqify-mcp --pair <b>7F3K-Q9WD</b></pre>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm" style="height: auto"><svg class="i s"><use href="#copy" /></svg> Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame wide">
+          <p class="mk-cap">B3 · Inline confirmations and the disabled option</p>
+          <div class="mk-part sp">
+            <div class="pair" style="margin: 0">
+              <div><div class="lbl" style="margin: 0">Pairing code</div><div class="code">7F3K-Q9WD</div></div>
+              <div style="flex: 1"></div>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm" aria-expanded="true">Make a new code</button>
+            </div>
+            <div class="confirm" role="group" aria-label="Make a new pairing code?">
+              <b>Make a new pairing code?</b> Your agent is disconnected until you add the new command to it. Your queue is kept.
+              <div class="acts">
+                <button class="sp-btn sp-btn-primary sp-btn-sm">Make a new code</button>
+                <button class="sp-btn sp-btn-secondary sp-btn-sm">Keep this code</button>
+              </div>
+            </div>
+
+            <div class="rows" style="margin-top: 22px">
+              <div class="row">
+                <div>
+                  <div class="rt">Create issues without asking me</div>
+                  <div class="rd">Speqify creates each issue in GitHub Issues · acme/web as soon as your agent sends the draft, and gives your agent the link. You don’t review the draft first.</div>
+                  <div class="confirm" role="group" aria-label="Create issues without a review?">
+                    <b>Create issues without a review?</b> Everything your agent writes goes straight to GitHub Issues · acme/web, where your team can see it.
+                    <div class="acts">
+                      <button class="sp-btn sp-btn-primary sp-btn-sm">Turn on</button>
+                      <button class="sp-btn sp-btn-secondary sp-btn-sm">Cancel</button>
+                    </div>
+                  </div>
+                </div>
+                <button class="tog" role="switch" aria-checked="false" aria-label="Create issues without asking me"></button>
+              </div>
+            </div>
+
+            <div class="rows" style="margin-top: 14px">
+              <div class="row">
+                <div>
+                  <div class="rt">Create issues without asking me</div>
+                  <div class="rd">Connect a tracker first. Speqify has nowhere to create issues yet. <u style="color: var(--sp-indigo-700); font-weight: 600">Open Integrations</u></div>
+                </div>
+                <button class="tog" role="switch" aria-checked="false" disabled aria-label="Create issues without asking me"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h2 class="mk-h">A · What the other three options show when selected (card content only)</h2>
+      <div class="mk-row">
+        <div class="mk-frame wide">
+          <p class="mk-cap">A2 · “In your browser” selected <small>Existing content: Gemini Nano “ready” box, or the Qwen download box.</small></p>
+          <div class="mk-part sp">
+            <div class="status ok">
+              <div class="ic"><svg class="i l"><use href="#check" /></svg></div>
+              <div><div class="tt">Chrome Gemini Nano is ready</div><div class="ss">Issues are written by Chrome’s built-in model on this computer. Nothing to download.</div></div>
+            </div>
+            <p class="mk-cap" style="margin: 14px 0 6px; font-weight: 400">or, without Gemini Nano:</p>
+            <div class="status">
+              <div class="ic"><svg class="i l"><use href="#layers" /></svg></div>
+              <div><div class="tt">Qwen3 1.7B not downloaded</div><div class="ss">~1.3 GB download · ~2.5 GB RAM · WebGPU recommended</div></div>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm">Download Qwen3 1.7B</button>
+            </div>
+          </div>
+        </div>
+        <div class="mk-frame wide">
+          <p class="mk-cap">A3 · “A model server on this computer” selected <small>RemoteForm with local presets; the API key is optional and behind a disclosure. An address that is not on this computer gets a warning line (spec 3.4).</small></p>
+          <div class="mk-part sp">
+            <span class="lbl">Server</span>
+            <div class="presets" style="grid-template-columns: repeat(3, 1fr)">
+              <button class="preset" aria-pressed="true">Ollama</button><button class="preset" aria-pressed="false">LM Studio</button><button class="preset" aria-pressed="false">Other</button>
+            </div>
+            <div class="hint" style="margin: -7px 0 14px">
+              Ollama turns browser extensions away unless it is started with <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code>. Use a model you have pulled (<code>ollama list</code>).
+            </div>
+            <div class="grid2">
+              <div><label class="lbl" for="ls-url">Server address</label><input id="ls-url" class="sp-input monoin" value="http://localhost:11434/v1" /></div>
+              <div><label class="lbl" for="ls-model">Model</label><input id="ls-model" class="sp-input monoin" value="llama3.1" /></div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 12px; margin-top: 14px">
+              <button class="sp-btn sp-btn-secondary sp-btn-sm">Test connection</button>
+              <span class="hint" style="margin: 0; color: var(--sp-success); font-weight: 600" role="status"><svg class="i s" style="vertical-align: -2px"><use href="#check" /></svg> The server answered. Model “llama3.1” is available.</span>
+            </div>
+            <details class="dis" style="margin-top: 14px"><summary>My server needs an API key</summary><div class="db">(API key field, same as the cloud form.)</div></details>
+          </div>
+        </div>
+        <div class="mk-frame wide">
+          <p class="mk-cap">A4 · “A cloud AI API” selected <small>Existing RemoteForm, presets OpenAI / OpenRouter / Other.</small></p>
+          <div class="mk-part sp">
+            <span class="lbl">Provider</span>
+            <div class="presets" style="grid-template-columns: repeat(3, 1fr)">
+              <button class="preset" aria-pressed="false">OpenAI</button><button class="preset" aria-pressed="true">OpenRouter</button><button class="preset" aria-pressed="false">Other</button>
+            </div>
+            <div class="grid2">
+              <div><label class="lbl" for="c-url">Endpoint URL</label><input id="c-url" class="sp-input monoin" value="https://openrouter.ai/api/v1" /></div>
+              <div><label class="lbl" for="c-model">Model</label><input id="c-model" class="sp-input monoin" value="anthropic/claude-3.5-haiku" /></div>
+              <div style="grid-column: 1 / -1">
+                <label class="lbl" for="c-key">API key</label><input id="c-key" class="sp-input monoin" type="password" value="sk-or-xxxxxxxxxxxx" />
+                <div class="hint">Stored only in your browser. Sent only to this endpoint.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mk-frame wide">
+          <p class="mk-cap">A5 · Agent selected, but the Voice model is missing <small>Shown directly under the four tiles, above “Set up your AI agent”.</small></p>
+          <div class="mk-part sp">
+            <div class="status warn" role="status">
+              <div class="ic"><svg class="i l"><use href="#wave" /></svg></div>
+              <div><div class="tt">Your agent can’t hear audio</div><div class="ss">Speqify turns your voice into text first (step 1, Voice), and the Voice model isn’t downloaded yet.</div></div>
+              <button class="sp-btn sp-btn-secondary sp-btn-sm">Download Whisper base</button>
+            </div>
+            <p class="mk-cap" style="margin: 14px 0 6px; font-weight: 400">When Voice is ready, the same place shows one quiet line:</p>
+            <p class="hint" style="font-size: 14px"><svg class="i s" style="vertical-align: -2px; color: var(--sp-success)"><use href="#check" /></svg> Your agent can’t hear audio, so Speqify still turns your voice into text first (step 1: Whisper base, on this computer).</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════════════ C. SIDE PANEL ═══════════════ -->
+      <h2 class="mk-h">C · Side panel in agent mode (380 px)</h2>
+      <div class="mk-row">
+        <div class="mk-frame">
+          <p class="mk-cap">C1 · Capture home, connected <small>New: the connection line and the queue button (replaces the Drafts button’s icon and name).</small></p>
+          <div class="mk-panel sp">
+            <div class="p-scroll">
+              <div class="p-head">
+                <div>
+                  <h1 class="p-h1">What do you want to capture?</h1>
+                  <div class="p-sub">Pick a source, choose your options, then start the recording.</div>
+                </div>
+                <button class="navbtn" aria-label="Agent queue, 2 ready to review, 1 needs attention" title="Agent queue"><svg class="i l"><use href="#list" /></svg><span class="badge" aria-hidden="true">3</span></button>
+                <button class="navbtn" aria-label="Settings" title="Settings"><svg class="i l"><use href="#cog" /></svg></button>
+              </div>
+              <button class="conn ok"><span class="dot"></span><span>Connected to <b>Claude Code</b> · 3 waiting</span></button>
+              <div class="type2">
+                <div>Screenshot<small>One still frame</small></div>
+                <div class="on">Recording<small>Screen + voice</small></div>
+              </div>
+              <div class="ghostblock">Existing source picker and capture options (unchanged)</div>
+            </div>
+            <div class="p-foot">
+              <button class="sp-btn sp-btn-primary full">Start recording</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame">
+          <p class="mk-cap">C2 · End of a capture <small>Replaces the Transcribing → Review wait. Transcription runs in the background.</small></p>
+          <div class="mk-panel sp">
+            <div class="center">
+              <div class="bigic"><svg class="i"><use href="#check" /></svg></div>
+              <div>
+                <h1 style="font-size: 19px; font-weight: 600" aria-live="polite">Added to the agent’s queue</h1>
+                <div class="p-sub">4 captures are waiting for your agent.</div>
+              </div>
+              <div class="item">
+                <div class="q" style="display: contents"><div class="th"><svg class="i"><use href="#play" /></svg></div></div>
+                <div style="flex: 1; min-width: 0">
+                  <div style="font-size: 15px; font-weight: 600">Capture on app.acme.test</div>
+                  <div style="font-size: 13px; color: var(--sp-text-3); display: flex; gap: 5px; align-items: center"><svg class="i s spin"><use href="#load" /></svg> 0:42 · Transcribing your note…</div>
+                </div>
+              </div>
+              <div class="tip" style="text-align: left; width: 100%">
+                <span>When you’re done, run <code>/mcp__speqify__file-bugs</code> in Claude Code.</span>
+              </div>
+            </div>
+            <div class="p-foot">
+              <button class="sp-btn sp-btn-primary full"><svg class="i"><use href="#plus" /></svg> Next bug</button>
+              <div class="two">
+                <button class="sp-btn sp-btn-secondary sp-btn-sm">Done, show the queue</button>
+                <button class="sp-btn sp-btn-ghost sp-btn-sm">Write it myself</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame">
+          <p class="mk-cap">C3 · Agent queue, every status <small>Grouped by what the user has to do. One polite live region announces changes (not shown).</small></p>
+          <div class="mk-panel sp" style="height: 1090px">
+            <div class="p-scroll">
+              <div class="p-head" style="margin-bottom: 10px">
+                <div><h1 class="p-h1">Agent queue</h1></div>
+                <button class="navbtn" aria-label="Settings" title="Settings"><svg class="i l"><use href="#cog" /></svg></button>
+              </div>
+              <button class="conn ok"><span class="dot"></span><span>Connected to <b>Claude Code</b></span></button>
+              <div class="tip">
+                <span>2 captures are waiting. In Claude Code, run <code>/mcp__speqify__file-bugs</code></span>
+                <button class="icbtn" aria-label="Copy the command" title="Copy the command"><svg class="i"><use href="#copy" /></svg></button>
+              </div>
+
+              <h2 class="grp">Ready to review · 2</h2>
+              <ul class="q">
+                <li>
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m"><div class="ti">Checkout total ignores the discount code</div><div class="st ready"><svg class="i s"><use href="#edit" /></svg> Ready to review · Bug</div></div>
+                  <button class="sp-btn sp-btn-primary sp-btn-sm" aria-label="Review: Checkout total ignores the discount code">Review</button>
+                </li>
+                <li>
+                  <div class="th shot"><svg class="i"><use href="#img" /></svg></div>
+                  <div class="m"><div class="ti">Add an “Export CSV” button to Orders</div><div class="st ready"><svg class="i s"><use href="#edit" /></svg> Ready to review · Feature</div></div>
+                  <button class="sp-btn sp-btn-primary sp-btn-sm">Review</button>
+                </li>
+              </ul>
+
+              <h2 class="grp">In progress · 4</h2>
+              <ul class="q">
+                <li>
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m"><div class="ti">“The avatar upload spins forever when…”</div><div class="st"><svg class="i s spin"><use href="#load" /></svg> Agent is writing…</div></div>
+                  <button class="icbtn" aria-label="Delete capture: The avatar upload spins forever when…"><svg class="i"><use href="#trash" /></svg></button>
+                </li>
+                <li>
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m"><div class="ti">“Sorting by date puts the newest last”</div><div class="st"><svg class="i s"><use href="#clock" /></svg> Waiting for the agent</div></div>
+                  <button class="icbtn" aria-label="Delete capture"><svg class="i"><use href="#trash" /></svg></button>
+                </li>
+                <li>
+                  <div class="th shot"><svg class="i"><use href="#img" /></svg></div>
+                  <div class="m"><div class="ti">Capture on app.acme.test</div><div class="st"><svg class="i s"><use href="#clock" /></svg> Waiting for the agent · no voice note</div></div>
+                  <button class="icbtn" aria-label="Delete capture"><svg class="i"><use href="#trash" /></svg></button>
+                </li>
+                <li>
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m"><div class="ti">Capture on app.acme.test</div><div class="st"><svg class="i s spin"><use href="#load" /></svg> Transcribing your note…</div></div>
+                  <button class="icbtn" aria-label="Delete capture"><svg class="i"><use href="#trash" /></svg></button>
+                </li>
+              </ul>
+
+              <h2 class="grp">Needs attention · 1</h2>
+              <ul class="q">
+                <li style="align-items: flex-start">
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m">
+                    <div class="ti">“Login page flashes white in dark mode”</div>
+                    <div class="st fail"><svg class="i s"><use href="#warn" /></svg> Failed</div>
+                    <div class="why">Your agent stopped before it sent a draft.</div>
+                    <div style="display: flex; gap: 8px; margin-top: 8px">
+                      <button class="sp-btn sp-btn-secondary sp-btn-sm">Send again</button>
+                      <button class="sp-btn sp-btn-ghost sp-btn-sm">Write it myself</button>
+                    </div>
+                  </div>
+                  <button class="icbtn" aria-label="Delete capture"><svg class="i"><use href="#trash" /></svg></button>
+                </li>
+              </ul>
+
+              <h2 class="grp">Created · 2 <button type="button">Clear list</button></h2>
+              <ul class="q">
+                <li>
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m"><div class="ti">Search ignores accented letters</div><div class="st done"><svg class="i s"><use href="#check" /></svg> Created · #412</div></div>
+                  <button class="sp-btn sp-btn-secondary sp-btn-sm" aria-label="Open issue #412: Search ignores accented letters">Open</button>
+                </li>
+                <li>
+                  <div class="th shot"><svg class="i"><use href="#img" /></svg></div>
+                  <div class="m"><div class="ti">Footer overlaps the cookie banner</div><div class="st done"><svg class="i s"><use href="#check" /></svg> Created · #411</div></div>
+                  <button class="sp-btn sp-btn-secondary sp-btn-sm">Open</button>
+                </li>
+              </ul>
+
+              <h2 class="grp">Saved drafts · 1</h2>
+              <ul class="q">
+                <li>
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m"><div class="ti">Profile page: wrong time zone</div><div class="st">2 d ago · video · not sent to the agent</div></div>
+                  <button class="sp-btn sp-btn-secondary sp-btn-sm">Resume</button>
+                </li>
+              </ul>
+            </div>
+            <div class="p-foot">
+              <button class="sp-btn sp-btn-secondary full">Back to capture</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame">
+          <p class="mk-cap">C4 · Empty queue, agent not connected <small>Not connected is neutral, not an error: captures simply wait.</small></p>
+          <div class="mk-panel sp">
+            <div class="p-scroll" style="display: flex; flex-direction: column">
+              <div class="p-head" style="margin-bottom: 10px">
+                <div><h1 class="p-h1">Agent queue</h1></div>
+                <button class="navbtn" aria-label="Settings"><svg class="i l"><use href="#cog" /></svg></button>
+              </div>
+              <button class="conn"><span class="dot"></span><span>Agent not connected</span><span class="go">Set up</span></button>
+              <div class="center" style="padding: 0">
+                <h2 style="font-size: 17px; font-weight: 600">Nothing in the queue</h2>
+                <div class="p-sub" style="max-width: 290px; margin: 0">
+                  Captures you record wait here until your agent writes the issues. You can record now and start your agent later.
+                </div>
+                <button class="sp-btn sp-btn-primary sp-btn-sm">Capture a bug</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mk-row">
+        <div class="mk-frame">
+          <p class="mk-cap">C5 · Review, opened from the queue <small>Existing Review screen plus one strip at the top. Fields below are the existing ones.</small></p>
+          <div class="mk-panel sp">
+            <div class="rv-strip">
+              <button class="sp-btn sp-btn-ghost sp-btn-sm" style="padding: 0 8px"><svg class="i s" style="transform: rotate(180deg)"><use href="#arrow" /></svg> Queue</button>
+              <span class="sp-chip sp-chip-indigo who"><svg class="i s"><use href="#term" /></svg> Written by Claude Code</span>
+            </div>
+            <div class="p-scroll" style="padding-top: 12px">
+              <div class="item" style="padding: 12px">
+                <div class="q" style="display: contents"><div class="th" style="width: 67px; height: 48px"><svg class="i"><use href="#play" /></svg></div></div>
+                <div><div style="font-size: 14px; font-weight: 600">Screen recording</div><div style="font-size: 13px; color: var(--sp-text-3)">Click to replay</div></div>
+              </div>
+              <div class="fl">Title</div>
+              <input class="sp-input" value="Checkout total ignores the discount code" />
+              <div class="fl">Description</div>
+              <textarea class="sp-textarea" rows="7">## What happened
+Applying SAVE10 at checkout shows “Code applied”, but the total stays at €49.00.
+
+## Steps to reproduce
+1. Add any item to the cart
+2. Open /checkout and enter SAVE10
+3. Click Apply</textarea>
+              <div class="fl">Labels</div>
+              <span class="sp-chip">bug</span> <span class="sp-chip">checkout</span>
+              <div class="ghostblock" style="height: 60px">Type, captured context, destination (unchanged)</div>
+            </div>
+            <div class="p-foot">
+              <button class="sp-btn sp-btn-primary full"><svg class="i"><use href="#send" /></svg> Create issue</button>
+              <div class="two">
+                <button class="sp-btn sp-btn-ghost sp-btn-sm"><svg class="i s"><use href="#trash" /></svg> Discard</button>
+                <button class="sp-btn sp-btn-secondary sp-btn-sm">Ask the agent again</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame">
+          <p class="mk-cap">C6 · Issue created, more drafts waiting <small>Existing Success screen; the primary button leads to the next draft.</small></p>
+          <div class="mk-panel sp">
+            <div class="center">
+              <div class="bigic"><svg class="i"><use href="#check" /></svg></div>
+              <div>
+                <h1 style="font-size: 19px; font-weight: 600">Issue created</h1>
+                <div class="p-sub">Sent to GitHub Issues · acme/web</div>
+              </div>
+              <div class="item">
+                <div style="flex: 1; min-width: 0">
+                  <div class="mono" style="font-size: 13px; color: var(--sp-text-3)">#413</div>
+                  <div style="font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Checkout total ignores the discount code</div>
+                </div>
+                <svg class="i muted"><use href="#arrow" /></svg>
+              </div>
+              <div style="display: flex; gap: 10px; width: 100%">
+                <button class="sp-btn sp-btn-secondary" style="flex: 1; justify-content: center"><svg class="i"><use href="#copy" /></svg> Copy link</button>
+                <button class="sp-btn sp-btn-secondary" style="flex: 1; justify-content: center"><svg class="i"><use href="#arrow" /></svg> Open</button>
+              </div>
+            </div>
+            <div class="p-foot">
+              <button class="sp-btn sp-btn-primary full">Review the next one (1 left)</button>
+              <div class="two">
+                <button class="sp-btn sp-btn-secondary sp-btn-sm">Back to the queue</button>
+                <button class="sp-btn sp-btn-ghost sp-btn-sm"><svg class="i s"><use href="#plus" /></svg> Capture another</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame">
+          <p class="mk-cap">C7 · Connection line and banners, every state <small>On Capture home and on the queue: the connection line first, then at most one warning banner (highest in this list wins).</small></p>
+          <div class="mk-panel sp short">
+            <div class="p-scroll">
+              <p class="mk-cap" style="font-weight: 400; margin-bottom: 6px">Connection line (always shown in agent mode)</p>
+              <button class="conn ok"><span class="dot"></span><span>Connected to <b>Claude Code</b> · 3 waiting</span></button>
+              <button class="conn"><span class="dot"></span><span>Agent not connected · captures will wait</span><span class="go">Set up</span></button>
+
+              <p class="mk-cap" style="font-weight: 400; margin: 10px 0 6px">1 · Voice model not downloaded (existing banner and text)</p>
+              <button class="banner"><svg class="i"><use href="#cog" /></svg><span>Download the local Voice model in Settings → Voice &amp; AI so your recording can be transcribed. <u>Open Voice &amp; AI settings →</u></span></button>
+
+              <p class="mk-cap" style="font-weight: 400; margin: 10px 0 6px">2 · Connector reachable, wrong pairing code</p>
+              <button class="banner"><svg class="i"><use href="#warn" /></svg><span>Your agent’s Speqify connector uses a different pairing code, so it can’t read your captures. <u>Fix it in Settings →</u></span></button>
+
+              <p class="mk-cap" style="font-weight: 400; margin: 10px 0 6px">3 · Port answered, but not by the connector</p>
+              <button class="banner"><svg class="i"><use href="#warn" /></svg><span>Another program is using port 47600, so Speqify can’t reach your agent. <u>Change the port in Settings →</u></span></button>
+
+              <p class="mk-cap" style="font-weight: 400; margin: 10px 0 6px">4 · No tracker connected</p>
+              <button class="banner"><svg class="i"><use href="#warn" /></svg><span>No tracker is connected. Your agent can write the drafts, but Speqify can’t create the issues. <u>Connect a tracker →</u></span></button>
+
+              <p class="mk-cap" style="font-weight: 400; margin: 10px 0 6px">Queue rows for the matching item states</p>
+              <ul class="q">
+                <li style="align-items: flex-start">
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m">
+                    <div class="ti">Capture on app.acme.test</div>
+                    <div class="st fail"><svg class="i s"><use href="#warn" /></svg> Can’t transcribe yet</div>
+                    <div class="why">The Voice model isn’t downloaded. This capture continues by itself once it is.</div>
+                    <div style="margin-top: 8px"><button class="sp-btn sp-btn-secondary sp-btn-sm">Open Voice &amp; AI settings</button></div>
+                  </div>
+                </li>
+                <li style="align-items: flex-start">
+                  <div class="th"><svg class="i"><use href="#play" /></svg></div>
+                  <div class="m">
+                    <div class="ti">Search ignores accented letters</div>
+                    <div class="st fail"><svg class="i s"><use href="#warn" /></svg> Couldn’t create the issue</div>
+                    <div class="why">GitHub answered: 401 Bad credentials. The draft is kept.</div>
+                    <div style="margin-top: 8px"><button class="sp-btn sp-btn-secondary sp-btn-sm">Review</button></div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="mk-frame">
+          <p class="mk-cap">C8 · End of a capture with no voice note <small>Mic off or a silent recording: offer a typed note; the agent still gets the frames, steps and errors.</small></p>
+          <div class="mk-panel sp">
+            <div class="center" style="justify-content: flex-start; padding-top: 48px">
+              <div class="bigic"><svg class="i"><use href="#check" /></svg></div>
+              <div>
+                <h1 style="font-size: 19px; font-weight: 600">Added to the agent’s queue</h1>
+                <div class="p-sub">No voice note was recorded.</div>
+              </div>
+              <div style="width: 100%; text-align: left">
+                <label class="lbl" for="note">Add a note for your agent (optional)</label>
+                <textarea id="note" class="sp-textarea" rows="4" placeholder="What went wrong? What did you expect?"></textarea>
+                <div class="hint">Without a note, your agent writes the issue from the screenshot, the steps and the errors only.</div>
+              </div>
+              <button class="conn" style="margin: 0"><span class="dot"></span><span>Agent not connected · captures will wait</span><span class="go">Set up</span></button>
+            </div>
+            <div class="p-foot">
+              <button class="sp-btn sp-btn-primary full"><svg class="i"><use href="#plus" /></svg> Next bug</button>
+              <div class="two">
+                <button class="sp-btn sp-btn-secondary sp-btn-sm">Done, show the queue</button>
+                <button class="sp-btn sp-btn-ghost sp-btn-sm">Write it myself</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
