@@ -113,7 +113,7 @@ const html = `<!doctype html>
     <meta property="og:title" content="Speqify changelog" />
     <meta property="og:description" content="What changed in each version of Speqify." />
     <meta property="og:url" content="${SITE}/changelog" />
-    <meta property="og:image" content="${SITE}/og.svg" />
+    <meta property="og:image" content="${SITE}/og.png" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
       :root { --indigo: #4f46e5; --text: #1c1917; --text-2: #44403c; --text-3: #6b6560; --bg: #fafaf9; --border: #e7e5e4; }

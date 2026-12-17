@@ -11,7 +11,7 @@ export const FAQ = [
   },
   {
     q: "Which browsers do you support?",
-    a: "Chromium browsers (Chrome, Edge, Brave, Arc, Opera) today, plus a Firefox build (Firefox 140 or later). Safari is planned.",
+    a: "Chrome, Edge, Brave, and Arc install Speqify from the Chrome Web Store, and Firefox 140 or later from Firefox Add-ons. Opera works too, from the package on GitHub that you load yourself. Safari is planned.",
   },
   {
     q: "Can I use Speqify on internal apps?",

@@ -33,10 +33,11 @@ Speqify is a developer tool for turning a bug you see on a web page into an issu
 ## Install
 
 - [Speqify in the Chrome Web Store](https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop): for Chrome, Edge, Brave, and Arc; the store keeps it up to date
-- [Latest release on GitHub](https://github.com/jaroslawkaczmarski/Speqify/releases/latest): packages for Chrome, Firefox 140+ (temporary add-on until the addons.mozilla.org listing), and Opera (experimental), loaded by hand
+- [Speqify on Firefox Add-ons](https://addons.mozilla.org/firefox/addon/speqify/): for Firefox 140 and later; Firefox keeps it up to date
+- [Latest release on GitHub](https://github.com/jaroslawkaczmarski/Speqify/releases/latest): packages for Chrome, Firefox, and Opera (experimental), loaded by hand
 - [Install instructions](https://speqify.app/#install): steps for each browser
 
-Safari is planned. Firefox and Edge store listings are on their way.
+Safari is planned. Edge installs Speqify from the Chrome Web Store until its own Edge Add-ons listing is approved.
 
 ## Pages
 

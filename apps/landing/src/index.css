@@ -48,3 +48,86 @@ html {
   outline: 3px solid var(--sp-indigo-500);
   outline-offset: 2px;
 }
+
+/* Hero tour (Tour.tsx): stacked screenshots that cross-fade, a step rail whose
+   active bar fills while the tour plays, and a play/pause control. */
+.sp-tour-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.sp-tour-img.is-active {
+  opacity: 1;
+}
+.sp-tour-img.is-moving {
+  transform: scale(1.012);
+  transition: opacity 0.6s ease, transform 0.9s ease;
+}
+.sp-tour-img.is-moving.is-active {
+  transform: none;
+}
+.sp-tour-step {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  margin: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 24px;
+  color: inherit;
+}
+.sp-tour-step:focus-visible,
+.sp-tour-ctl:focus-visible {
+  outline: 3px solid var(--sp-indigo-500);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.sp-tour-track {
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--sp-border);
+  overflow: hidden;
+}
+.sp-tour-fill {
+  display: block;
+  height: 100%;
+  background: var(--sp-indigo-600);
+  transform-origin: left center;
+}
+@keyframes sp-tour-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.sp-tour-ctl {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-radius: 99px;
+  border: 1px solid var(--sp-border-2);
+  background: var(--sp-surface);
+  color: var(--sp-text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sp-tour-ctl:hover {
+  color: var(--sp-text);
+}
