@@ -17,7 +17,8 @@ every store are in [`listing.md`](./listing.md).
 >
 > **Where it's listed (2026-12-17):** Chrome Web Store, public since 0.4.0
 > (<https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop>, item id
-> `gcjngkjjehgkdnlnmmanmbghggplfcop`); 0.6.0 is uploaded by hand. AMO: public since 0.6.0
+> `gcjngkjjehgkdnlnmmanmbghggplfcop`); 0.6.0 is uploaded by hand (the listing still served 0.4.0 on
+> 2026-12-17). AMO: public since 0.6.0
 > (<https://addons.mozilla.org/firefox/addon/speqify/>, checked 2026-12-17). Edge: draft with the 0.4.0 package, waiting
 > for Microsoft's publisher verification. Opera: not submitted yet. GitHub Releases: v0.6.0.
 >

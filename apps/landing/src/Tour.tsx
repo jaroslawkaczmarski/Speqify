@@ -21,7 +21,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     img: "recording",
     title: "Show it and say it",
-    text: "Reproduce the bug while you talk. Customer details stay blurred, and every click, error, and failed request is noted.",
+    text: "Reproduce the bug while you talk. With “Blur personal data” on, customer details stay blurred. Every click, error, and failed request is noted.",
     alt: "Speqify recording the page with the microphone live; the customer's name, email, and phone number are blurred.",
   },
   {
@@ -80,14 +80,15 @@ export function Tour({ compact }: { compact: boolean }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
-  const root = useRef<HTMLElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setPlaying(!reduced), [reduced]);
 
   useEffect(() => {
-    const el = root.current;
+    const el = frameRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return setVisible(true);
-    const io = new IntersectionObserver(([e]) => setVisible(!!e?.isIntersecting));
+    // Play only while a good part of the picture is on screen.
+    const io = new IntersectionObserver(([e]) => setVisible(!!e?.isIntersecting), { threshold: 0.3 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -111,12 +112,12 @@ export function Tour({ compact }: { compact: boolean }) {
 
   return (
     <section
-      ref={root}
       aria-roledescription="carousel"
       aria-label="How Speqify works, step by step"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      // Keyboard focus holds the step; a mouse click focuses a button too, but must not.
+      onFocus={(e) => setFocused(e.target.matches(":focus-visible"))}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
       }}
@@ -179,7 +180,7 @@ export function Tour({ compact }: { compact: boolean }) {
         )}
         {step.text}
       </p>
-      <div style={frame}>
+      <div ref={frameRef} style={frame}>
         {/* A plain browser bar, so the picture reads as a page with Speqify beside it. */}
         <div
           style={{
@@ -218,7 +219,10 @@ export function Tour({ compact }: { compact: boolean }) {
           </div>
           <button
             type="button"
-            onClick={() => setPlaying((p) => !p)}
+            onClick={() => {
+              setFocused(false);
+              setPlaying((p) => !p);
+            }}
             aria-label={playing ? "Pause the tour" : "Play the tour"}
             className="sp-tour-ctl"
           >

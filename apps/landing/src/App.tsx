@@ -45,21 +45,24 @@ interface InstallLink {
   href: string;
 }
 
-const CHROME_INSTALL: InstallLink = { label: "Add to Chrome — it's free", href: CHROME_STORE_URL };
+const INSTALL_SECTION: InstallLink = { label: "Install — it's free", href: INSTALL_HREF };
 
-/** The store for the visitor's browser. Edge, Brave and Arc install from the Chrome
- *  Web Store; Opera and phones go to the install section. */
+/** The store for the visitor's browser: Firefox Add-ons, or the Chrome Web Store for
+ *  Chrome, Edge, Brave and Arc. Anything else (Opera, Safari, phones) gets the install
+ *  section. */
 function installLinkFor(ua: string): InstallLink {
-  if (/Android|iPhone|iPad|Mobile/i.test(ua)) return { label: "Install — it's free", href: INSTALL_HREF };
+  if (/Android|iPhone|iPad|Mobile/i.test(ua)) return INSTALL_SECTION;
   if (/Firefox\//.test(ua)) return { label: "Add to Firefox — it's free", href: FIREFOX_STORE_URL };
-  if (/OPR\//.test(ua)) return { label: "Install in Opera — it's free", href: INSTALL_HREF };
+  if (/OPR\//.test(ua)) return INSTALL_SECTION;
   if (/Edg\//.test(ua)) return { label: "Add to Edge — it's free", href: CHROME_STORE_URL };
-  return CHROME_INSTALL;
+  if (/Chrome\//.test(ua)) return { label: "Add to Chrome — it's free", href: CHROME_STORE_URL };
+  return INSTALL_SECTION;
 }
 
-/** The install button's target. Prerendered for Chrome, then fixed up after hydration. */
+/** The install button's target. Prerendered as the install section, then pointed at
+ *  the visitor's store after hydration. */
 function useInstallLink(): InstallLink {
-  const [link, setLink] = useState(CHROME_INSTALL);
+  const [link, setLink] = useState(INSTALL_SECTION);
   useEffect(() => setLink(installLinkFor(navigator.userAgent)), []);
   return link;
 }
@@ -370,13 +373,13 @@ function Demo() {
           </div>
         </div>
         <img
-          src="/screenshots/tour-context-1280.webp"
-          srcSet="/screenshots/tour-context-1280.webp 1280w, /screenshots/tour-context-2560.webp 2560w"
+          src="/screenshots/tour-recording-1280.webp"
+          srcSet="/screenshots/tour-recording-1280.webp 1280w, /screenshots/tour-recording-2560.webp 2560w"
           sizes="(max-width: 1024px) 100vw, 760px"
           width={1280}
           height={800}
           loading="lazy"
-          alt="Speqify's review screen after a recording: two console errors, the failed request with HTTP 500, and the steps taken on the page, ready to send to Jira."
+          alt="Speqify recording a web page with the microphone live; the customer's name, email, and phone number are blurred."
           style={{ display: "block", width: "100%", height: "auto", borderRadius: 19, boxShadow: "0 30px 80px rgba(0,0,0,0.4)" }}
         />
       </div>
