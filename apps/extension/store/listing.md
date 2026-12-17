@@ -53,19 +53,20 @@ Free and open source under the MIT licence.
 
 ## Screenshots
 
-Real UI, 1280×800, in `screenshots/`: a made-up admin page (`admin.acme.example`) with the
-side panel beside it, and an issue drafted on-device by the Fast tier from a narrated
-recording. `02` comes from a real tab capture with the 0.4.0 build (its live preview is the
-recording itself); the others from the 0.3.0 build, whose panel looks the same. Chrome takes up
-to 5; 1280×800 is accepted by every store:
+Real UI of the 0.6.0 build, 1280×800, in `screenshots/`: a made-up admin page
+(`admin.acme.example`) with the side panel beside it, following one bug from capture to a
+created Jira issue. They are the landing's hero tour pictures, made by
+`apps/landing/scripts/tour/shoot.mjs` + `stitch.py` (the transcript and the draft are scripted
+answers, so retake them after visible panel changes). Chrome takes up to 5; 1280×800 is accepted
+by every store. Upload them in this order, with these captions:
 
-| File | Shows |
+| File | Caption |
 |---|---|
-| `01-capture-1280x800.png` | The side panel next to a web app, ready to capture |
-| `02-recording-1280x800.png` | Recording with "Blur personal data" on |
-| `03-review-1280x800.png` | The drafted issue, ready to create |
-| `04-context-1280x800.png` | Captured page context and "Copy as prompt for a coding agent" |
-| `05-settings-1280x800.png` | On-device AI settings |
+| `01-capture-1280x800.png` | Pick what to capture: a screenshot, a tab, an area or an element |
+| `02-recording-1280x800.png` | Show the bug and say what's wrong, with personal data blurred |
+| `03-review-1280x800.png` | Review the drafted issue before it's created |
+| `04-context-1280x800.png` | Console errors, failed requests and repro steps are attached |
+| `05-created-1280x800.png` | The issue is created in your tracker |
 
 Other assets: `icon-128.png` (Chrome Web Store icon, 128×128: 96×96 artwork with transparent
 padding, as Chrome asks), `logo-300.png` (Edge logo, 300×300), `promo-small-440x280.png`
