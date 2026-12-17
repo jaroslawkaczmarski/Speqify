@@ -9,7 +9,7 @@ import { useSettings } from "@/store";
 /** Speqify's GitHub App, for "Sign in with GitHub" (device flow, no client secret). Its user
  *  tokens reach only the repositories the user installed the app on. */
 export const GITHUB_APP = {
-  clientId: "",
+  clientId: "Iv23li1FadHLAZUD392m",
   slug: "speqify",
 };
 

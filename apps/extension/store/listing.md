@@ -34,6 +34,7 @@ What you get
 • Talk instead of typing: your voice note is transcribed and turned into a structured draft.
 • Page context comes with it: the page address, console errors and warnings, uncaught errors, failed network requests, and the steps you took (clicks, typing, scrolling, navigation).
 • Ticket templates per issue type, automatic labels picked from the ones your tracker already has, and an option to write the ticket in another language than the one you spoke.
+• GitHub: sign in with GitHub, choose which repositories Speqify may use, and pick the repository for each issue from a list.
 • Copy the ticket as a prompt for a coding agent such as Claude Code, Cursor or Codex.
 • Optional: blur personal fields, email addresses and phone numbers on the page while you capture (best-effort).
 

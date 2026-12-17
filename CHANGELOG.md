@@ -6,6 +6,20 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+- **Sign in with GitHub.** Settings → Integrations → GitHub Issues now signs you in with
+  GitHub instead of asking for a token: enter the code GitHub shows, choose which
+  repositories Speqify may use, and pick one from a list. Speqify's GitHub App can reach only
+  those repositories (issues, plus their files for the optional attachments); the sign-in
+  stays in your browser and renews itself. A personal access token still works.
+- **Pick the repository per issue.** The review screen's destination has **Change**: send an
+  issue to another of your repositories without going to Settings. Speqify remembers the
+  choice for the next issue, and the draft keeps only labels the new repository has.
+
+### Changed
+- Switching the destination from the review screen turns off "Create issues without asking
+  me" in agent mode, as switching trackers in Settings already did.
+
 ## [0.6.0] — 2026-12-13
 
 ### Added
