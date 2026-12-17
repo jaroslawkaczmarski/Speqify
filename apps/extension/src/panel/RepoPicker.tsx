@@ -86,7 +86,7 @@ export function RepoPicker({
           id={`${id}-q`}
           className="sp-input"
           type="search"
-          placeholder="Find a repository, or type owner/repo"
+          placeholder="Find, or type owner/repo"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           style={{ flex: 1 }}
