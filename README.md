@@ -121,8 +121,10 @@ pnpm -r typecheck     # typecheck all · pnpm lint (oxlint) · pnpm --filter @sp
 ## Installing a release
 
 Chrome, Edge, Brave and Arc: install Speqify from the
-[Chrome Web Store](https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop),
-which keeps it up to date. The Firefox and Edge store listings are on their way.
+[Chrome Web Store](https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop).
+Firefox 140+: install it from
+[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/speqify/). Both stores keep it up to
+date. The Edge Add-ons listing is on its way.
 
 Each version tag also publishes ready-to-load packages on the
 [latest release](https://github.com/jaroslawkaczmarski/Speqify/releases/latest):

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Acme Admin · Maria Lopez</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.4 "Inter", "Segoe UI", system-ui, sans-serif; background: #f3f4f6; color: #111827; }
+      header { height: 56px; background: #111827; color: #fff; display: flex; align-items: center; gap: 28px; padding: 0 28px; }
+      header b { font-size: 18px; margin-right: 8px; }
+      header a { color: #9ca3af; text-decoration: none; }
+      header a.on { color: #fff; }
+      main { padding: 28px 32px; }
+      .crumb { color: #6b7280; font-size: 13px; }
+      h1 { font-size: 25px; margin: 10px 0 22px; }
+      .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 22px 24px; max-width: 780px; }
+      .row { display: grid; grid-template-columns: 164px 1fr; align-items: center; margin-bottom: 12px; }
+      label { font-weight: 600; font-size: 13px; color: #374151; }
+      input, select { font: inherit; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 7px; width: 100%; background: #fff; }
+      .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+      button { font: inherit; font-weight: 600; padding: 9px 20px; border-radius: 7px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; }
+      button.primary { background: #2563eb; color: #fff; border-color: #2563eb; min-width: 96px; }
+      .err { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 7px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
+      .foot { color: #6b7280; font-size: 13px; margin-top: 18px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>Acme Admin</b>
+      <a href="#">Dashboard</a><a href="#" class="on">Customers</a><a href="#">Orders</a><a href="#">Invoices</a><a href="#">Settings</a>
+    </header>
+    <main>
+      <div class="crumb">Customers / 1042</div>
+      <h1>Maria Lopez</h1>
+      <form class="card" id="f">
+        <div class="row"><label for="name">Full name</label><input id="name" autocomplete="name" value="Maria Lopez" /></div>
+        <div class="row"><label for="email">Email</label><input id="email" type="email" value="maria.lopez@example.com" /></div>
+        <div class="row"><label for="phone">Phone</label><input id="phone" type="tel" value="+1 415 555 0134" /></div>
+        <div class="row"><label for="company">Company</label><input id="company" value="Lopez Design Studio" /></div>
+        <div class="row"><label for="plan">Plan</label><select id="plan"><option>Team</option><option>Business</option></select></div>
+        <div class="actions"><button type="button">Cancel</button><button type="submit" class="primary" id="save">Save</button></div>
+        <div class="err" id="err">Something went wrong. Your changes were not saved.</div>
+      </form>
+      <div class="foot">Customer since 2023 · Account manager: support@acme.example · +1 415 555 0100</div>
+    </main>
+    <script>
+      document.getElementById("f").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const save = document.getElementById("save");
+        save.textContent = "Saving…";
+        const res = await fetch("/api/customers/1042", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ phone: document.getElementById("phone").value }),
+        });
+        if (!res.ok) console.error(`Failed to save customer 1042: HTTP ${res.status}`);
+        const data = await res.json();
+        save.textContent = "Save";
+        document.getElementById("err").style.display = "block";
+        // The bug: the handler reads a field the error response doesn't have.
+        console.log("saved", data.customer.id);
+      });
+    </script>
+  </body>
+</html>

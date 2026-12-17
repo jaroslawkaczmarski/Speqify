@@ -32,3 +32,4 @@ Thumbs.db
 
 # JetBrains IDE config (machine-specific)
 .idea/
+apps/landing/scripts/tour/out/
