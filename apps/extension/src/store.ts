@@ -284,7 +284,15 @@ export const useSettings = create<SettingsState>()(
       },
       templates: defaultTemplates(),
       setOnboarded: (onboarded) => set({ onboarded }),
-      setTracker: (tracker) => set({ tracker }),
+      // "Create issues without asking me" was confirmed for one destination, so removing the
+      // tracker or switching to another one (another repository included) turns it off (agent
+      // mode spec 4.5). A renewed token keeps the destination and the setting.
+      setTracker: (tracker) =>
+        set((s) =>
+          s.ai.agent.autoCreate && !sameDestination(s.tracker, tracker)
+            ? { tracker, ai: { ...s.ai, agent: { ...s.ai.agent, autoCreate: false } } }
+            : { tracker },
+        ),
       setAi: (patch) => set((s) => ({ ai: { ...s.ai, ...patch } })),
       setCapture: (patch) => set((s) => ({ capture: { ...s.capture, ...patch } })),
       setTemplate: (type, body) => set((s) => ({ templates: { ...s.templates, [type]: body } })),
@@ -341,6 +349,10 @@ try {
   });
 } catch {
   /* not running as an extension */
+}
+
+function sameDestination(a: TrackerConfig | null, b: TrackerConfig | null): boolean {
+  return JSON.stringify(trackerDisplay(a)) === JSON.stringify(trackerDisplay(b));
 }
 
 /** Friendly name + sub-label for a configured tracker, used in Review destination. */

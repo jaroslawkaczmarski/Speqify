@@ -4,6 +4,7 @@ import { composeAgentPrompt, composeMarkdown } from "./trackers/format.js";
 import { composeAdf } from "./trackers/adf.js";
 import { attachesScreenshot } from "./trackers/media.js";
 import { submitGithub } from "./trackers/github.js";
+import { listGithubRepos, pollDeviceFlow } from "./trackers/github-auth.js";
 import { listLabels } from "./trackers/index.js";
 import { pickLabels } from "./trackers/labels.js";
 import { submitLinear } from "./trackers/linear.js";
@@ -320,6 +321,96 @@ describe("tracker labels", () => {
     expect(res.labelWarnings).toEqual([
       `Linear has no label named "area", "made-up" in this team, so it wasn't set.`,
       `"Regression" wasn't set: Linear takes one label from each label group.`,
+    ]);
+  });
+});
+
+describe("GitHub sign-in", () => {
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  afterEach(() => vi.unstubAllGlobals());
+  const code = {
+    deviceCode: "dc",
+    userCode: "ABCD-1234",
+    verificationUri: "https://github.com/login/device",
+    expiresAt: Date.now() + 900_000,
+    interval: 5,
+  };
+
+  it("waits while the code isn't entered, slows down when asked, then takes the token", async () => {
+    const answers = [
+      { error: "authorization_pending" },
+      { error: "slow_down", interval: 10 },
+      { access_token: "ghu_1", refresh_token: "ghr_1", expires_in: 28800 },
+    ];
+    const bodies: Record<string, string>[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return reply(answers.shift());
+    });
+    const waits: number[] = [];
+    const tok = await pollDeviceFlow("cid", code, undefined, async (ms) => {
+      waits.push(ms);
+    });
+    expect(waits).toEqual([5000, 5000, 10000]);
+    expect(bodies[0]).toEqual({
+      client_id: "cid",
+      device_code: "dc",
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    });
+    expect(tok.token).toBe("ghu_1");
+    expect(tok.refreshToken).toBe("ghr_1");
+    expect(tok.expiresAt).toBeGreaterThan(Date.now());
+  });
+
+  it("stops when the user turns it down", async () => {
+    vi.stubGlobal("fetch", async () => reply({ error: "access_denied" }));
+    await expect(pollDeviceFlow("cid", code, undefined, async () => {})).rejects.toThrow(
+      /cancelled/,
+    );
+  });
+
+  it("lists the app's repositories with issues, newest first, without archived ones", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/user/installations?")) return reply({ installations: [{ id: 1 }] });
+      if (url.includes("/user/installations/1/repositories"))
+        return reply({
+          repositories: [
+            {
+              name: "old",
+              full_name: "a/old",
+              owner: { login: "a" },
+              private: false,
+              pushed_at: "2025-01-01",
+            },
+            {
+              name: "new",
+              full_name: "a/new",
+              owner: { login: "a" },
+              private: true,
+              pushed_at: "2026-01-01",
+            },
+            {
+              name: "gone",
+              full_name: "a/gone",
+              owner: { login: "a" },
+              private: false,
+              archived: true,
+            },
+            {
+              name: "wiki",
+              full_name: "a/wiki",
+              owner: { login: "a" },
+              private: false,
+              has_issues: false,
+            },
+          ],
+        });
+      return reply({}, 404);
+    });
+    expect(await listGithubRepos({ token: "ghu_1", auth: "app" })).toEqual([
+      { owner: "a", repo: "new", private: true },
+      { owner: "a", repo: "old", private: false },
     ]);
   });
 });

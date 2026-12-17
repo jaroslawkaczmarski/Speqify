@@ -141,7 +141,7 @@ No account is needed to install or use Speqify, and there are no Speqify test cr
 1. Open any web page and click the Speqify toolbar button (or press Alt+S) to open the side panel. In Firefox it opens in the browser's sidebar. In Opera, open Speqify from its icon in the sidebar; Opera lets extensions open their sidebar only that way, so there is no toolbar button or Alt+S there.
 2. Choose "Screenshot" and take one, or start a recording; the browser asks which surface to share and, if the microphone is on, for microphone access.
 3. After you stop, Speqify shows an editable draft with the captured page context.
-4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a tracker in Settings → Integrations, for example a GitHub personal access token with access to a test repository.
+4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a tracker in Settings → Integrations, for example "Sign in with GitHub" (or a GitHub personal access token) with access to a test repository.
 
 On-device AI is opt-in: Settings → Voice & AI → download a model; nothing downloads before that. Without a model, the draft is filled from the page context and stays editable. Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the page's main world that records the page's own console errors and failed requests into a buffer in page memory. Nothing leaves the browser until the user creates an issue, or drafts one with a remote AI endpoint they set up.
 

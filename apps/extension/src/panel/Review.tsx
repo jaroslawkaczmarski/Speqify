@@ -16,6 +16,7 @@ import {
   type TicketType,
   type TrackerKind,
 } from "@speqify/core";
+import { RepoSwitch } from "./RepoSwitch";
 
 export type IncludeFlags = { errors: boolean; network: boolean; steps: boolean };
 
@@ -811,6 +812,7 @@ export function Review({
                   style={{
                     display: "flex",
                     alignItems: "center",
+                    flexWrap: "wrap",
                     gap: 12,
                     padding: "12px 14px",
                     borderRadius: 10,
@@ -823,9 +825,13 @@ export function Review({
                     <div style={{ fontSize: 15, fontWeight: 600 }}>{destination.name}</div>
                     <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{destination.sub}</div>
                   </div>
-                  <span className="sp-chip sp-chip-success" style={{ height: 24, fontSize: 13 }}>
-                    <Icons.Check size={12} stroke={2.4} /> From settings
-                  </span>
+                  {destination.kind === "github" ? (
+                    <RepoSwitch draft={draft} onChange={onChange} />
+                  ) : (
+                    <span className="sp-chip sp-chip-success" style={{ height: 24, fontSize: 13 }}>
+                      <Icons.Check size={12} stroke={2.4} /> From settings
+                    </span>
+                  )}
                 </div>
               );
             })()

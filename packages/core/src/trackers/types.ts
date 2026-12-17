@@ -5,9 +5,18 @@ export type TrackerKind = "github" | "jira" | "linear" | "gitlab";
 
 export interface GithubConfig {
   kind: "github";
+  /** A personal access token, or the user token from "Sign in with GitHub" (`auth: "app"`). */
   token: string;
   owner: string;
   repo: string;
+  /** "app": signed in with Speqify's GitHub App (device flow); absent: a personal access token. */
+  auth?: "app";
+  /** The signed-in GitHub user, shown in Settings. */
+  login?: string;
+  /** Renews an expiring app token (see github-auth.ts). */
+  refreshToken?: string;
+  /** When `token` expires, in ms since the epoch. */
+  expiresAt?: number;
   /** Commit the screenshot and recording to a branch of the repository and link them from the
    *  issue (GitHub's API has no attachment upload). Off by default: it writes to the repository
    *  and needs a token with Contents: Read and write. */

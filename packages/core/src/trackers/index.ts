@@ -9,6 +9,17 @@ export { composeAgentPrompt, composeMarkdown } from "./format.js";
 export { composeAdf } from "./adf.js";
 export { attachesRecording, attachesScreenshot, extFromMime } from "./media.js";
 export { GITHUB_MEDIA_BRANCH } from "./github.js";
+export {
+  githubLogin,
+  githubTokenStale,
+  listGithubRepos,
+  pollDeviceFlow,
+  refreshGithubToken,
+  startDeviceFlow,
+  type DeviceCode,
+  type GithubRepo,
+  type GithubToken,
+} from "./github-auth.js";
 export { MAX_LABELS, pickLabels } from "./labels.js";
 
 /** The labels the tracker already has, by name, so a draft can stick to them. */
