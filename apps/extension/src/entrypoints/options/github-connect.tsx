@@ -15,6 +15,7 @@ import {
   GITHUB_APP_INSTALL_URL,
   freshTracker,
   githubSignInAvailable,
+  withLatestToken,
 } from "@/lib/github-app";
 import { RepoPicker, type RepoRef } from "@/panel/RepoPicker";
 import { Label } from "./ui";
@@ -241,7 +242,7 @@ export function GithubConnect({
         <button
           className="sp-btn sp-btn-primary"
           disabled={!cfg}
-          onClick={() => cfg && onSave(cfg)}
+          onClick={() => cfg && void withLatestToken(cfg).then(onSave)}
         >
           <Icons.Check size={16} /> Save &amp; connect
         </button>

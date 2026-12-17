@@ -37,9 +37,29 @@ export async function freshTracker(tracker: TrackerConfig): Promise<TrackerConfi
     if (own) useSettings.getState().setTracker({ ...own, ...renewed });
     return { ...tracker, ...renewed };
   };
+  return withTokenLock(renew);
+}
+
+/** The connection with the newest token of the same sign-in: the panel may have renewed it
+ *  (spending the refresh token this copy holds) while Settings had it open. */
+export async function withLatestToken(cfg: GithubConfig): Promise<GithubConfig> {
+  if (cfg.auth !== "app") return cfg;
+  return withTokenLock(async () => {
+    await useSettings.persist.rehydrate();
+    const saved = useSettings.getState().tracker;
+    return saved?.kind === "github" &&
+      saved.auth === "app" &&
+      saved.login === cfg.login &&
+      (saved.expiresAt ?? 0) > (cfg.expiresAt ?? 0)
+      ? { ...cfg, ...tokenOf(saved) }
+      : cfg;
+  });
+}
+
+function withTokenLock<T>(fn: () => Promise<T>): Promise<T> {
   return typeof navigator !== "undefined" && navigator.locks
-    ? navigator.locks.request("speqify-github-token", renew)
-    : renew();
+    ? navigator.locks.request("speqify-github-token", fn)
+    : fn();
 }
 
 function tokenOf(c: GithubConfig): Pick<GithubConfig, "token" | "refreshToken" | "expiresAt"> {
