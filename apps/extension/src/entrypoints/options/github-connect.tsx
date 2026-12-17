@@ -48,7 +48,10 @@ export function GithubConnect({
     initial ? { owner: initial.owner, repo: initial.repo } : null,
   );
   const [uploadMedia, setUploadMedia] = useState(Boolean(initial?.uploadMedia));
-  const [usePat, setUsePat] = useState(() => !githubSignInAvailable || initial?.auth !== "app");
+  const [usePat, setUsePat] = useState(
+    // Sign-in first, unless the saved connection uses a token.
+    () => !githubSignInAvailable || (initial !== undefined && initial.auth !== "app"),
+  );
   const [patDraft, setPatDraft] = useState("");
   const authRef = useRef(auth);
   authRef.current = auth;

@@ -191,6 +191,69 @@ test("settings", async ({ context, serviceWorker, extensionId }) => {
   }
 });
 
+test("settings: GitHub sign-in and the repository list", async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  await saveSettings(serviceWorker, { capture: baseCapture });
+  // GitHub answered by the test: the code is "entered" on the second poll.
+  let polls = 0;
+  await context.route("https://github.com/login/device/code", (r) =>
+    r.fulfill({
+      json: {
+        device_code: "dc",
+        user_code: "WDJB-MJHT",
+        verification_uri: "https://github.com/login/device",
+        expires_in: 900,
+        interval: 1,
+      },
+    }),
+  );
+  await context.route("https://github.com/login/oauth/access_token", (r) =>
+    r.fulfill({
+      json:
+        ++polls < 2
+          ? { error: "authorization_pending" }
+          : { access_token: "ghu_t", refresh_token: "ghr_t", expires_in: 28800 },
+    }),
+  );
+  await context.route("https://github.com/login/device", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<title>GitHub</title>" }),
+  );
+  await context.route("https://api.github.com/**", (r) => {
+    const url = r.request().url();
+    if (url.endsWith("/user")) return r.fulfill({ json: { login: "octocat" } });
+    if (url.includes("/user/installations?"))
+      return r.fulfill({ json: { installations: [{ id: 1 }] } });
+    if (url.includes("/user/installations/1/repositories"))
+      return r.fulfill({
+        json: {
+          repositories: [
+            { name: "web", full_name: "acme/web", owner: { login: "acme" }, private: true },
+            { name: "docs", full_name: "acme/docs", owner: { login: "acme" }, private: false },
+          ],
+        },
+      });
+    return r.fulfill({ status: 404, json: {} });
+  });
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html#integrations`);
+  await options.getByRole("button", { name: /GitHub Issues/ }).click();
+  await expect(
+    options.getByRole("button", { name: "Sign in with GitHub", exact: true }),
+  ).toBeVisible();
+  await check(options, "github: sign in");
+  await options.getByRole("button", { name: "Sign in with GitHub", exact: true }).click();
+  await expect(options.getByText("WDJB-MJHT")).toBeVisible();
+  await check(options, "github: the code to enter");
+  await expect(options.getByText("Signed in as octocat")).toBeVisible({ timeout: 15_000 });
+  await options.getByRole("radio", { name: /acme\/web/ }).check();
+  await check(options, "github: the repository list");
+  await options.getByRole("button", { name: /Save & connect/ }).click();
+  await expect(options.getByText(/acme\/web · signed in as octocat/)).toBeVisible();
+});
+
 /** Voice & AI settings in today's shape. Both `voiceSource` and `draftWriter` must be present,
  *  or the store reads the blob as an older shape and resets the choices. */
 const voiceAi = {
