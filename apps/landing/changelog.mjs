@@ -100,6 +100,25 @@ const body = versions
   })
   .join("\n");
 
+const DESCRIPTION =
+  "What changed in each version of Speqify, the browser extension that turns a screen recording and a spoken note into an issue.";
+
+// The page is an article dated by the list itself: published with the first version, modified with the latest.
+const dates = versions.map((v) => v.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "")).sort();
+const organization = { "@type": "Organization", "@id": `${SITE}/#organization`, name: "Speqify", url: `${SITE}/` };
+const jsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "Article",
+  headline: "Speqify changelog",
+  description: DESCRIPTION,
+  inLanguage: "en",
+  ...(dates.length ? { datePublished: dates[0], dateModified: dates.at(-1) } : {}),
+  image: `${SITE}/og.png`,
+  mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE}/changelog`, url: `${SITE}/changelog` },
+  author: organization,
+  publisher: organization,
+}).replace(/</g, "\\u003c");
+
 const html = `<!doctype html>
 <html lang="en">
   <head>
@@ -107,13 +126,18 @@ const html = `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Speqify changelog: what's new in each version</title>
     <link rel="canonical" href="${SITE}/changelog" />
-    <meta name="description" content="What changed in each version of Speqify, the browser extension that turns a screen recording and a spoken note into an issue." />
+    <meta name="description" content="${DESCRIPTION}" />
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Speqify" />
     <meta property="og:title" content="Speqify changelog" />
     <meta property="og:description" content="What changed in each version of Speqify." />
     <meta property="og:url" content="${SITE}/changelog" />
     <meta property="og:image" content="${SITE}/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Speqify changelog" />
+    <meta name="twitter:description" content="What changed in each version of Speqify." />
+    <meta name="twitter:image" content="${SITE}/og.png" />
+    <script type="application/ld+json">${jsonLd}</script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
       :root { --indigo: #4f46e5; --text: #1c1917; --text-2: #44403c; --text-3: #6b6560; --bg: #fafaf9; --border: #e7e5e4; }
