@@ -19,7 +19,7 @@ export const FAQ = [
   },
   {
     q: "Where do my tracker keys live?",
-    a: "Only in your browser's local storage. There is no Speqify account and no server; your tracker token is only ever sent to your tracker, with the issues you create.",
+    a: "Only in your browser's local storage. There is no Speqify account and no server; your tracker token (or your GitHub sign-in) is only ever sent to your tracker, with the issues you create.",
   },
   {
     q: "Do I need an account?",

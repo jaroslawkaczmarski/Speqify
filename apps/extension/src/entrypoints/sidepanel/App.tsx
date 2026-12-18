@@ -23,6 +23,7 @@ import {
 } from "@/capture-client";
 import { parseMaskSelectors } from "@/lib/mask";
 import { aiReady, aiReason, draftReady, draftTicket, transcribeAudio } from "@/ai";
+import { freshTracker } from "@/lib/github-app";
 import { trackerLabels } from "@/lib/tracker-labels";
 import { probeNano } from "@/ai/chrome-ai";
 import {
@@ -206,7 +207,11 @@ export function App() {
   const fileQueued = async (rec: DraftRecord): Promise<{ url: string; key: string }> => {
     if (!tracker) throw new Error("No tracker is connected");
     const video = attachesRecording(tracker) ? rec.video : null;
-    const res = await submitTicket(tracker, { ticket: rec.ticket, context: rec.context, video });
+    const res = await submitTicket(await freshTracker(tracker), {
+      ticket: rec.ticket,
+      context: rec.context,
+      video,
+    });
     await keepCreated(rec, res, Boolean(video));
     return { url: res.url, key: res.key ?? res.id };
   };
@@ -593,7 +598,11 @@ export function App() {
       const ctx = applyInclude(context, include);
       // Attach the recording only when kept (checkbox) and the tracker can host it.
       const video = includeVideo && attachesRecording(tracker) ? videoBlobRef.current : null;
-      const res = await submitTicket(tracker, { ticket: draft, context: ctx, video });
+      const res = await submitTicket(await freshTracker(tracker), {
+        ticket: draft,
+        context: ctx,
+        video,
+      });
       if (sendCancelled.current) return;
       // If an attachment failed, keep the capture as a draft: it holds the only copy of the
       // recording. A fresh capture is saved now; a resumed draft simply isn't deleted.

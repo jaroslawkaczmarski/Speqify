@@ -34,6 +34,7 @@ What you get
 • Talk instead of typing: your voice note is transcribed and turned into a structured draft.
 • Page context comes with it: the page address, console errors and warnings, uncaught errors, failed network requests, and the steps you took (clicks, typing, scrolling, navigation).
 • Ticket templates per issue type, automatic labels picked from the ones your tracker already has, and an option to write the ticket in another language than the one you spoke.
+• GitHub: sign in with GitHub, choose which repositories Speqify may use, and pick the repository for each issue from a list.
 • Copy the ticket as a prompt for a coding agent such as Claude Code, Cursor or Codex.
 • Optional: blur personal fields, email addresses and phone numbers on the page while you capture (best-effort).
 
@@ -53,19 +54,20 @@ Free and open source under the MIT licence.
 
 ## Screenshots
 
-Real UI, 1280×800, in `screenshots/`: a made-up admin page (`admin.acme.example`) with the
-side panel beside it, and an issue drafted on-device by the Fast tier from a narrated
-recording. `02` comes from a real tab capture with the 0.4.0 build (its live preview is the
-recording itself); the others from the 0.3.0 build, whose panel looks the same. Chrome takes up
-to 5; 1280×800 is accepted by every store:
+Real UI of the 0.6.0 build, 1280×800, in `screenshots/`: a made-up admin page
+(`admin.acme.example`) with the side panel beside it, following one bug from capture to a
+created Jira issue. They are the landing's hero tour pictures, made by
+`apps/landing/scripts/tour/shoot.mjs` + `stitch.py` (the transcript and the draft are scripted
+answers, so retake them after visible panel changes). Chrome takes up to 5; 1280×800 is accepted
+by every store. Upload them in this order, with these captions:
 
-| File | Shows |
+| File | Caption |
 |---|---|
-| `01-capture-1280x800.png` | The side panel next to a web app, ready to capture |
-| `02-recording-1280x800.png` | Recording with "Blur personal data" on |
-| `03-review-1280x800.png` | The drafted issue, ready to create |
-| `04-context-1280x800.png` | Captured page context and "Copy as prompt for a coding agent" |
-| `05-settings-1280x800.png` | On-device AI settings |
+| `01-capture-1280x800.png` | Pick what to capture: a screenshot, a tab, an area or an element |
+| `02-recording-1280x800.png` | Show the bug and say what's wrong, with personal data blurred |
+| `03-review-1280x800.png` | Review the drafted issue before it's created |
+| `04-context-1280x800.png` | Console errors, failed requests and repro steps are attached |
+| `05-created-1280x800.png` | The issue is created in your tracker |
 
 Other assets: `icon-128.png` (Chrome Web Store icon, 128×128: 96×96 artwork with transparent
 padding, as Chrome asks), `logo-300.png` (Edge logo, 300×300), `promo-small-440x280.png`
@@ -140,7 +142,7 @@ No account is needed to install or use Speqify, and there are no Speqify test cr
 1. Open any web page and click the Speqify toolbar button (or press Alt+S) to open the side panel. In Firefox it opens in the browser's sidebar. In Opera, open Speqify from its icon in the sidebar; Opera lets extensions open their sidebar only that way, so there is no toolbar button or Alt+S there.
 2. Choose "Screenshot" and take one, or start a recording; the browser asks which surface to share and, if the microphone is on, for microphone access.
 3. After you stop, Speqify shows an editable draft with the captured page context.
-4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a tracker in Settings → Integrations, for example a GitHub personal access token with access to a test repository.
+4. "Copy as prompt for a coding agent" works without any tracker. To create an issue, add a tracker in Settings → Integrations, for example "Sign in with GitHub" (or a GitHub personal access token) with access to a test repository.
 
 On-device AI is opt-in: Settings → Voice & AI → download a model; nothing downloads before that. Without a model, the draft is filled from the page context and stays editable. Two content scripts run on all pages: an isolated one (pickers, steps, blur) and one in the page's main world that records the page's own console errors and failed requests into a buffer in page memory. Nothing leaves the browser until the user creates an issue, or drafts one with a remote AI endpoint they set up.
 

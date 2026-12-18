@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Icons, SpeqifyLogo, SpeqifyWordmark, Trackers } from "@speqify/ui";
+import { githubSignInAvailable } from "@/lib/github-app";
 import { trackerDisplay, useSettings } from "@/store";
 
 function ProgressDots({ step, total }: { step: number; total: number }) {
@@ -196,8 +197,10 @@ export function Onboarding({
                 Connect your tracker
               </h1>
               <div style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5 }}>
-                Paste your own API token in Settings. Credentials stay in your browser — Speqify has
-                no account.
+                {githubSignInAvailable
+                  ? "Sign in with GitHub, or paste your own API token, in Settings."
+                  : "Paste your own API token in Settings."}{" "}
+                Credentials stay in your browser — Speqify has no account.
               </div>
               <div style={{ marginTop: 22, display: "flex", flexWrap: "wrap", gap: 10 }}>
                 {(["Jira", "GitHub", "Linear", "GitLab"] as const).map((k) => {

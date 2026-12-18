@@ -1,18 +1,14 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { browser } from "#imports";
 import { Icons, SpeqifyWordmark, Trackers, type TrackerLogoName } from "@speqify/ui";
-import {
-  GITHUB_MEDIA_BRANCH,
-  type TicketType,
-  type TrackerConfig,
-  type TrackerKind,
-} from "@speqify/core";
-import { trackerDisplay, useSettings } from "@/store";
+import { type TicketType, type TrackerConfig, type TrackerKind } from "@speqify/core";
+import { useSettings } from "@/store";
 import { OPEN_HINT, SHORTCUTS } from "@/lib/shortcuts";
 import { parseMaskSelectors } from "@/lib/mask";
 import { Toggle } from "@/panel/controls";
 import { Announcer, Label, Row, SectionHeading } from "./ui";
 import { VoiceSection, type SettingsTarget } from "./voice-ai";
+import { GithubConnect } from "./github-connect";
 
 type Section = "integrations" | "voice" | "templates" | "shortcuts" | "privacy" | "about";
 
@@ -229,7 +225,9 @@ function subOf(t: TrackerConfig): string {
     case "jira":
       return `${t.site} · ${t.projectKey}`;
     case "github":
-      return `${t.owner}/${t.repo}`;
+      return t.auth === "app" && t.login
+        ? `${t.owner}/${t.repo} · signed in as ${t.login}`
+        : `${t.owner}/${t.repo}`;
     case "linear":
       return t.teamId;
     case "gitlab":
@@ -238,14 +236,7 @@ function subOf(t: TrackerConfig): string {
 }
 
 function IntegrationsSection() {
-  const { tracker, setTracker, ai, setAi } = useSettings();
-  // "Create issues without asking me" was confirmed for one destination, so removing the
-  // tracker or connecting a different one turns it off (spec 4.5).
-  const replaceTracker = (next: TrackerConfig | null) => {
-    const same = JSON.stringify(trackerDisplay(next)) === JSON.stringify(trackerDisplay(tracker));
-    if (ai.agent.autoCreate && !same) setAi({ agent: { ...ai.agent, autoCreate: false } });
-    setTracker(next);
-  };
+  const { tracker, setTracker: replaceTracker } = useSettings();
   const [connecting, setConnecting] = useState<TrackerKind | null>(null);
 
   const others = (Object.keys(TRACKER_META) as TrackerKind[]).filter((k) => k !== tracker?.kind);
@@ -357,7 +348,17 @@ function IntegrationsSection() {
         </div>
       </div>
 
-      {connecting && (
+      {connecting === "github" && (
+        <GithubConnect
+          initial={tracker?.kind === "github" ? tracker : undefined}
+          onCancel={() => setConnecting(null)}
+          onSave={(cfg) => {
+            replaceTracker(cfg);
+            setConnecting(null);
+          }}
+        />
+      )}
+      {connecting && connecting !== "github" && (
         <ConnectForm
           kind={connecting}
           initial={tracker?.kind === connecting ? tracker : undefined}
@@ -376,19 +377,12 @@ function field(f: Record<string, string>, k: string) {
   return (f[k] ?? "").trim();
 }
 
-function buildConfig(kind: TrackerKind, f: Record<string, string>): TrackerConfig | null {
+/** Trackers connected with the plain form; GitHub has its own (github-connect.tsx). */
+type FormKind = Exclude<TrackerKind, "github">;
+
+function buildConfig(kind: FormKind, f: Record<string, string>): TrackerConfig | null {
   const v = (k: string) => field(f, k);
   switch (kind) {
-    case "github":
-      return v("owner") && v("repo") && v("token")
-        ? {
-            kind,
-            owner: v("owner"),
-            repo: v("repo"),
-            token: v("token"),
-            ...(v("uploadMedia") ? { uploadMedia: true } : {}),
-          }
-        : null;
     case "jira":
       return v("site") && v("email") && v("token") && v("projectKey")
         ? {
@@ -413,12 +407,7 @@ function toFields(t: TrackerConfig | undefined): Record<string, string> {
   if (!t) return {};
   switch (t.kind) {
     case "github":
-      return {
-        owner: t.owner,
-        repo: t.repo,
-        token: t.token,
-        uploadMedia: t.uploadMedia ? "1" : "",
-      };
+      return {};
     case "jira":
       return {
         site: t.site,
@@ -435,25 +424,9 @@ function toFields(t: TrackerConfig | undefined): Record<string, string> {
 }
 
 const FIELDS: Record<
-  TrackerKind,
-  { key: string; label: string; hint?: string; password?: boolean; checkbox?: boolean }[]
+  FormKind,
+  { key: string; label: string; hint?: string; password?: boolean }[]
 > = {
-  github: [
-    { key: "owner", label: "Owner", hint: "octocat" },
-    { key: "repo", label: "Repository", hint: "hello-world" },
-    {
-      key: "token",
-      label: "Token",
-      hint: "Fine-grained PAT · Issues: Read and write (attachments also need Contents: Read and write)",
-      password: true,
-    },
-    {
-      key: "uploadMedia",
-      label: `Attach screenshots and recordings by committing them to the "${GITHUB_MEDIA_BRANCH}" branch`,
-      hint: "GitHub's API can't attach files to an issue, so Speqify commits them to a branch of this repository and links them from the issue. Anyone who can read the repository can open them (everyone, in a public repository), and they stay after the issue is closed.",
-      checkbox: true,
-    },
-  ],
   jira: [
     { key: "site", label: "Site", hint: "your-team (→ your-team.atlassian.net)" },
     { key: "email", label: "Email" },
@@ -478,7 +451,7 @@ function ConnectForm({
   onSave,
   onCancel,
 }: {
-  kind: TrackerKind;
+  kind: FormKind;
   initial?: TrackerConfig;
   onSave: (cfg: TrackerConfig) => void;
   onCancel: () => void;
@@ -504,66 +477,33 @@ function ConnectForm({
         <h2 style={{ margin: 0, fontSize: 18, fontWeight: 650 }}>Connect {meta.name}</h2>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-        {FIELDS[kind].map((fd) =>
-          fd.checkbox ? (
-            <div key={fd.key} style={{ gridColumn: "1 / -1" }}>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 8,
-                  fontSize: 14,
-                  cursor: "pointer",
-                }}
+        {FIELDS[kind].map((fd) => (
+          <div
+            key={fd.key}
+            style={{
+              gridColumn: fd.key === "token" || fd.key === "apiKey" ? "1 / -1" : undefined,
+            }}
+          >
+            <Label htmlFor={`${formId}-${fd.key}`}>{fd.label}</Label>
+            <input
+              id={`${formId}-${fd.key}`}
+              aria-describedby={fd.hint ? `${formId}-${fd.key}-hint` : undefined}
+              className="sp-input"
+              type={fd.password ? "password" : "text"}
+              value={f[fd.key] ?? ""}
+              placeholder={fd.hint}
+              onChange={(e) => setF((prev) => ({ ...prev, [fd.key]: e.target.value }))}
+            />
+            {fd.hint && (
+              <div
+                id={`${formId}-${fd.key}-hint`}
+                style={{ fontSize: 13, color: "var(--sp-text-4)", marginTop: 5 }}
               >
-                <input
-                  type="checkbox"
-                  style={{ marginTop: 3 }}
-                  aria-describedby={fd.hint ? `${formId}-${fd.key}-hint` : undefined}
-                  checked={Boolean(f[fd.key])}
-                  onChange={(e) =>
-                    setF((prev) => ({ ...prev, [fd.key]: e.target.checked ? "1" : "" }))
-                  }
-                />
-                <span>{fd.label}</span>
-              </label>
-              {fd.hint && (
-                <div
-                  id={`${formId}-${fd.key}-hint`}
-                  style={{ fontSize: 13, color: "var(--sp-text-4)", marginTop: 5, paddingLeft: 24 }}
-                >
-                  {fd.hint}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div
-              key={fd.key}
-              style={{
-                gridColumn: fd.key === "token" || fd.key === "apiKey" ? "1 / -1" : undefined,
-              }}
-            >
-              <Label htmlFor={`${formId}-${fd.key}`}>{fd.label}</Label>
-              <input
-                id={`${formId}-${fd.key}`}
-                aria-describedby={fd.hint ? `${formId}-${fd.key}-hint` : undefined}
-                className="sp-input"
-                type={fd.password ? "password" : "text"}
-                value={f[fd.key] ?? ""}
-                placeholder={fd.hint}
-                onChange={(e) => setF((prev) => ({ ...prev, [fd.key]: e.target.value }))}
-              />
-              {fd.hint && (
-                <div
-                  id={`${formId}-${fd.key}-hint`}
-                  style={{ fontSize: 13, color: "var(--sp-text-4)", marginTop: 5 }}
-                >
-                  {fd.hint}
-                </div>
-              )}
-            </div>
-          ),
-        )}
+                {fd.hint}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
       <div style={{ display: "flex", gap: 10, marginTop: 19 }}>
         <button className="sp-btn sp-btn-secondary" onClick={onCancel}>
