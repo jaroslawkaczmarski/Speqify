@@ -20,7 +20,7 @@ every store are in [`listing.md`](./listing.md).
 > `gcjngkjjehgkdnlnmmanmbghggplfcop`); 0.6.0 is uploaded by hand (the listing still served 0.4.0 on
 > 2026-12-17). AMO: public since 0.6.0
 > (<https://addons.mozilla.org/firefox/addon/speqify/>, checked 2026-12-17). Edge: draft with the 0.4.0 package, waiting
-> for Microsoft's publisher verification. Opera: not submitted yet. GitHub Releases: v0.6.0.
+> for Microsoft's publisher verification. Opera: not submitted yet. GitHub Releases: v0.7.0 (2026-12-18).
 >
 > **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
 > attaches `speqify-chrome.zip`, `speqify-firefox.zip`, `speqify-opera.zip` and

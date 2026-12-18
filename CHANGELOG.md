@@ -6,6 +6,8 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-18
+
 ### Added
 - **Sign in with GitHub.** Settings → Integrations → GitHub Issues now signs you in with
   GitHub instead of asking for a token: enter the code GitHub shows, choose which

@@ -19,7 +19,7 @@ Speqify is a developer tool for turning a bug you see on a web page into an issu
 ## Supported trackers
 
 - Jira (Jira Cloud)
-- GitHub Issues (public and private repositories)
+- GitHub Issues (public and private repositories; sign in with GitHub and pick the repository from a list, or use a token)
 - Linear (workspace API)
 - GitLab Issues (gitlab.com and self-hosted)
 
