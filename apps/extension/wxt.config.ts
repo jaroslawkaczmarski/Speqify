@@ -23,6 +23,11 @@ export default defineConfig({
       "**/.turbo/**",
       "**/.wxt/**",
       "**/.git/**",
+      // Gitignored output the build regenerates (`pnpm assets`) or local scratch: ORT's
+      // ~9 MB of wasm, the icon set and the landing tour's raw shots.
+      "apps/extension/public/ort/**",
+      "apps/extension/public/icon/**",
+      "apps/landing/scripts/tour/out/**",
     ],
   },
   // ORT's wasm is served same-origin from public/ort (copy-ort.mjs) and ORT is pointed
