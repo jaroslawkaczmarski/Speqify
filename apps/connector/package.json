@@ -1,6 +1,6 @@
 {
   "name": "speqify-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lets your own AI agent (Claude Code, Codex, Claude Desktop or any MCP client) write issues from the bug reports you record with the Speqify browser extension.",
   "license": "MIT",
   "type": "module",

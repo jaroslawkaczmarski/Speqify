@@ -6,6 +6,8 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-23
+
 ### Added
 - **Captures save themselves.** Every capture is kept in Drafts from the moment it's made, a
   recording while it's still running. Close the panel by accident, and the next time you open
