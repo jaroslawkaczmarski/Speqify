@@ -84,7 +84,7 @@ jobs:
             echo "Step-by-step instructions: https://speqify.app/#install"
             echo
             echo "- **Chrome, Edge, Brave, Arc:** \`speqify-chrome.zip\`"
-            echo "- **Firefox:** \`speqify-firefox.zip\` (temporary add-on until a signed build is on addons.mozilla.org)"
+            echo "- **Firefox:** https://addons.mozilla.org/firefox/addon/speqify/, or \`speqify-firefox.zip\` as a temporary add-on"
             echo "- **Opera:** \`speqify-opera.zip\`"
             echo "- \`speqify-sources.zip\` is the reproducible source bundle for store review."
           } > release/NOTES.md
