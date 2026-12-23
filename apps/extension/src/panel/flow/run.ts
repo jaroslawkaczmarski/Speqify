@@ -5,6 +5,7 @@ import {
   type SubmitResult,
   type Ticket,
 } from "@speqify/core";
+import type { LiveTranscript } from "@/ai/live";
 import type { CaptureSession } from "@/capture-client";
 import {
   appendPiece,
@@ -43,6 +44,8 @@ export class Run {
   session: CaptureSession | null = null;
   recorder: ActiveRecorder | null = null;
   voiceNote: VoiceNote | null = null;
+  /** The note, transcribed while it's being recorded. */
+  live: LiveTranscript | null = null;
   /** A page opened during the recording couldn't be blurred: the recording must stop. */
   maskFailed = false;
   /** The recording was stopped, not only being set up. */
@@ -86,6 +89,8 @@ export class Run {
   /** Release the screen, the microphone and the page. The saved copy stays. */
   end(): void {
     this.ended.abort();
+    this.live?.cancel();
+    this.live = null;
     this.recorder?.cancel();
     this.recorder = null;
     this.voiceNote?.cancel();

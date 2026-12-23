@@ -209,6 +209,31 @@ export function buildDraftUser(
     .join("\n");
 }
 
+/** What can be read of an answer that is still being written. */
+export interface DraftSoFar {
+  type?: TicketType;
+  title: string;
+  description: string;
+}
+
+export function draftSoFar(answer: string): DraftSoFar {
+  const read = (key: string): string => {
+    const written =
+      new RegExp(`"${key}"\\s*:\\s*"([^"\\\\]*(?:\\\\.[^"\\\\]*)*)`).exec(answer)?.[1] ?? "";
+    try {
+      // Small models also break lines inside a string, which JSON doesn't allow.
+      return JSON.parse(`"${written.replace(/\\u[\da-f]{0,3}$/i, "").replace(/\n/g, "\\n")}"`);
+    } catch {
+      return "";
+    }
+  };
+  return {
+    type: TicketTypeSchema.safeParse(read("type")).data,
+    title: read("title"),
+    description: read("description"),
+  };
+}
+
 /** Turn the model's answer into a ticket. An answer that can't be read, or that was cut off
  *  before its description, gives a ticket built from the note itself, so a bad answer can't
  *  lose what the user said. */

@@ -8,20 +8,26 @@ import {
 import { draftEndpoint, voiceEndpoint, type AiConfig, type RemoteEndpoint } from "@/store";
 import {
   DRAFT_KEYS,
+  PROMPT_LABELS,
   buildDraftSystem,
   buildDraftUser,
   draftSchema,
+  draftSoFar,
   promptLabels,
   ticketFromAnswer,
   type DraftOptions,
+  type DraftSoFar,
 } from "./prompt";
 import type { Transcript } from "./engine";
-import { blobToPcm16k, loadLocal, localGenerate, localTranscribe } from "./local";
+import { LiveTranscript } from "./live";
+import { blobToPcm16k, loadLocal, localGenerate, localPrepare, localTranscribe } from "./local";
+import { localModels, writerDownloaded } from "./models";
 import { nanoGenerate, nanoSpeaks, nanoUsable, probeNano } from "./chrome-ai";
 import { remoteChat, remoteTranscribe } from "./remote";
 
 export type { LoadProgress } from "./local";
 export type { Transcript } from "./engine";
+export type { DraftSoFar } from "./prompt";
 export { loadLocal, requestPersistentStorage } from "./local";
 
 /** A remote endpoint can run once it has a URL + model and either a key or is localhost. */
@@ -42,13 +48,13 @@ export function draftReady(ai: AiConfig): boolean {
   if (ai.draftWriter === "agent") return true;
   const remote = draftEndpoint(ai);
   if (remote) return remoteUsable(remote);
-  return ai.llmDownloaded || (ai.browserWriter !== "qwen" && nanoUsable());
+  return writerDownloaded(ai) || (ai.browserWriter !== "qwen" && nanoUsable());
 }
 
 /** Which of the two models in the browser writes an issue from a note in `noteLang`. */
 function browserWriter(ai: AiConfig, noteLang?: string): "nano" | "qwen" {
   if (!nanoUsable() || ai.browserWriter === "qwen") return "qwen";
-  if (ai.browserWriter === "nano" || !ai.llmDownloaded) return "nano";
+  if (ai.browserWriter === "nano" || !writerDownloaded(ai)) return "nano";
   const ticketLang = targetLanguage(ai) ?? noteLang;
   return nanoSpeaks(noteLang) && nanoSpeaks(ticketLang) ? "nano" : "qwen";
 }
@@ -57,20 +63,46 @@ function browserWriter(ai: AiConfig, noteLang?: string): "nano" | "qwen" {
 const targetLanguage = (ai: AiConfig) =>
   ["", "off", "auto"].includes(ai.translateTo) ? undefined : ai.translateTo;
 
-/** Load the downloaded models this capture will need while the user is still talking: it takes
- *  seconds, which would otherwise pass after Stop. */
-export function warmUp(ai: AiConfig): void {
+/** Load the downloaded models this capture will need while the user is still talking, and have the
+ *  drafting one read the part of its prompt that is known already: it takes seconds, which would
+ *  otherwise pass after Stop. `labels` are the tracker's, when the draft is to pick from them. */
+export function warmUp(ai: AiConfig, labels: Promise<string[] | undefined>): void {
   const needAsr = ai.voiceSource === "browser" && ai.speechDownloaded;
   const spoken = ai.detectedLang === "auto" ? undefined : ai.detectedLang;
   const needLlm =
-    ai.draftWriter === "browser" && ai.llmDownloaded && browserWriter(ai, spoken) === "qwen";
+    ai.draftWriter === "browser" && writerDownloaded(ai) && browserWriter(ai, spoken) === "qwen";
   const load = async () => {
-    if (needAsr) await loadLocal(ai.localTier, undefined, { needAsr: true, needLlm: false });
-    if (needLlm) await loadLocal(ai.localTier, undefined, { needAsr: false, needLlm: true });
+    if (needAsr) await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false });
+    if (!needLlm) return;
+    await loadLocal(localModels(ai), undefined, { needAsr: false, needLlm: true });
+    const offered = await labels;
+    await localPrepare(
+      buildDraftSystem({
+        translateTo: ai.translateTo,
+        noteLang: spoken,
+        autoLabels: ai.autoLabels,
+        // Out of more labels than this, the note decides which ones the model sees.
+        labels: offered && offered.length > PROMPT_LABELS ? [] : offered,
+        brief: true,
+      }),
+    );
   };
   // The same load runs again when it's needed, and says what's wrong then.
   load().catch((e: unknown) => console.warn("[speqify] Couldn't load the models early", e));
 }
+
+/** Transcribes a note while it's being recorded, when Whisper runs in this browser. Never through
+ *  a server or an API: until Stop the user can still throw the note away. */
+export function listen(ai: AiConfig): LiveTranscript | null {
+  return ai.voiceSource === "browser" && ai.speechDownloaded ? whisper(ai) : null;
+}
+
+const whisper = (ai: AiConfig) =>
+  new LiveTranscript(async (pcm, lang) => {
+    // Speech model only — the drafting model loads at draft time, if local.
+    await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false });
+    return localTranscribe(pcm, lang);
+  }, ai.detectedLang);
 
 /** Both halves ready — drives the "set up AI" banner on the capture screen. */
 export function aiReady(ai: AiConfig): boolean {
@@ -102,8 +134,8 @@ export function aiReason(ai: AiConfig): string | null {
   }
 }
 
-/** Settle as soon as `signal` aborts, for work that can't be interrupted (a model running on this
- *  computer): its result is then ignored. */
+/** Settle as soon as `signal` aborts, for work that takes a while to stop or can't be stopped (a
+ *  model running on this computer): its result is then ignored. */
 async function until<T>(signal: AbortSignal | undefined, work: Promise<T>): Promise<T> {
   signal?.throwIfAborted();
   if (!signal) return work;
@@ -136,10 +168,12 @@ export async function transcribeAudio(
   signal?.throwIfAborted();
   const remote = voiceEndpoint(ai);
   if (!remote) {
-    // Speech model only — the drafting model loads at draft time, if local.
-    const load = loadLocal(ai.localTier, undefined, { needAsr: true, needLlm: false });
-    await until(signal, load);
-    return await until(signal, localTranscribe(pcm, ai.detectedLang));
+    const note = whisper(ai);
+    signal?.addEventListener("abort", () => note.cancel(), { once: true });
+    const second = 16_000;
+    for (let at = 0; at < pcm.length; at += second / 20)
+      note.hear(pcm.slice(at, at + second / 20), second);
+    return (await until(signal, note.finish())) ?? { text: "" };
   }
   // Send the sound alone: a recording is a video, and the speech service has no use for the
   // picture (it is also far bigger than the 25 MB OpenAI takes).
@@ -154,13 +188,15 @@ export interface DraftInput {
   /** Pictures of the page as data URLs, asked for only when the user lets the writer see them. */
   pictures?: () => Promise<string[]>;
   signal?: AbortSignal;
+  /** The draft as it's being written, from the downloaded model: on the processor it takes long. */
+  onProgress?: (draft: DraftSoFar) => void;
 }
 
 /** Turn a transcribed note (+ context) into a structured ticket via the configured AI model. */
 export async function draftTicket(
   ai: AiConfig,
   note: Transcript,
-  { context, templates, labels, pictures: getPictures, signal }: DraftInput = {},
+  { context, templates, labels, pictures: getPictures, signal, onProgress }: DraftInput = {},
 ): Promise<Ticket> {
   if (ai.draftWriter === "agent") throw new Error("Your AI agent writes this issue, not Speqify.");
   const transcript = note.text;
@@ -201,13 +237,18 @@ export async function draftTicket(
       });
     } else {
       // Drafting model only — don't re-load Whisper here.
-      const load = loadLocal(ai.localTier, undefined, { needAsr: false, needLlm: true });
+      const load = loadLocal(localModels(ai), undefined, { needAsr: false, needLlm: true });
       await until(signal, load);
       const o = { ...opts, brief: true };
       // Stop once the ticket's fields are written instead of letting the model ramble on.
       raw = await until(
         signal,
-        localGenerate(system(o), user(o), { stopAfterKeys: DRAFT_KEYS }),
+        localGenerate(
+          system(o),
+          user(o),
+          { stopAfterKeys: DRAFT_KEYS },
+          { signal, onText: (text) => onProgress?.(draftSoFar(text)) },
+        ),
       );
     }
   }

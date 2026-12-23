@@ -3,7 +3,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as transformers from "@huggingface/transformers";
 import type { CaptureContext, TicketType } from "@speqify/core";
-import { DRAFT_TOKENS, generateWith, type AnyPipeline } from "../src/ai/engine";
 import { TIER_MODELS } from "../src/ai/models";
 import {
   DRAFT_KEYS,
@@ -12,13 +11,15 @@ import {
   ticketFromAnswer,
   type DraftOptions,
 } from "../src/ai/prompt";
+import { DRAFT_TOKENS, Writer, type TextPipeline } from "../src/ai/writer";
 
 // How well the on-device drafting model turns sample notes into tickets: whether it writes a
 // draft at all, before the token budget runs out, and in which language, with which type and
 // the note's facts. It asks the way Speqify asks the downloaded models: the brief prompt,
 // without the ticket templates.
 // Opt-in (E2E_DRAFT=1): it downloads the drafting model of each tier in E2E_DRAFT_TIERS
-// (default "light", ~0.6 GB; "light,medium" adds ~1.4 GB) into .output/hf-cache.
+// (default "light", ~0.9 GB; "light,medium" adds ~2.1 GB) into .output/hf-cache. "quick" is the
+// 8-bit build of the light model (~0.6 GB), Settings' "Quicker drafts".
 // To try other models before choosing one, name them instead: E2E_DRAFT_MODELS takes Hugging
 // Face ids, separated by commas.
 //
@@ -384,26 +385,29 @@ function languageOf(text: string): Lang {
 }
 
 const listed = (value: string) => value.split(",").map((t) => t.trim());
-const models: { tier: string; id: string }[] = process.env.E2E_DRAFT_MODELS
+const models: { tier: string; id: string; quick?: boolean }[] = process.env.E2E_DRAFT_MODELS
   ? listed(process.env.E2E_DRAFT_MODELS).map((id) => ({ tier: id.split("/").pop()!, id }))
   : listed(process.env.E2E_DRAFT_TIERS || "light").map((tier) => ({
       tier,
-      id: TIER_MODELS[tier as keyof typeof TIER_MODELS].llm,
+      id: TIER_MODELS[(tier === "quick" ? "light" : tier) as keyof typeof TIER_MODELS].llm,
+      quick: tier === "quick",
     }));
 
-for (const { tier, id } of models) {
+for (const { tier, id, quick } of models) {
   test.describe(`${tier} drafting model`, () => {
-    let pipe: AnyPipeline;
+    let pipe: TextPipeline;
+    let writer: Writer;
 
     test.beforeAll(async () => {
       test.setTimeout(30 * 60_000);
       const env = transformers.env as unknown as { cacheDir: string; allowRemoteModels: boolean };
       env.cacheDir = CACHE;
       env.allowRemoteModels = true;
-      pipe = (await transformers.pipeline("text-generation", id, {
-        dtype: "q4",
+      pipe = await transformers.pipeline("text-generation", id, {
+        dtype: quick ? "q8" : "q4",
         device: "cpu",
-      })) as unknown as AnyPipeline;
+      });
+      writer = new Writer(pipe, { emptyThinking: quick });
     });
 
     for (const c of CASES) {
@@ -418,10 +422,12 @@ for (const { tier, id } of models) {
         };
         const system = buildDraftSystem(opts);
         const user = buildDraftUser(c.note, c.ctx, opts);
+        // As while recording, when the language of the note isn't known yet.
+        await writer.prepare(buildDraftSystem({ ...opts, noteLang: undefined }));
         const started = Date.now();
-        const raw = await generateWith(pipe, system, user, { stopAfterKeys: DRAFT_KEYS });
+        const raw = await writer.write(system, user, { stopAfterKeys: DRAFT_KEYS });
         const seconds = Math.round((Date.now() - started) / 100) / 10;
-        const tokenizer = pipe.tokenizer as { encode(text: string): number[] };
+        const { tokenizer } = pipe;
         const tokens = tokenizer.encode(raw).length;
         const promptTokens = tokenizer.encode(`${system}\n${user}`).length;
         const ticket = ticketFromAnswer(raw, c.note, opts);

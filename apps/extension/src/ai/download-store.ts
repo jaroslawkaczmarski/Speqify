@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { loadLocal, requestPersistentStorage, type LoadProgress } from "@/ai";
-import { useSettings, type LocalTier } from "@/store";
+import { useSettings } from "@/store";
+import { localModels, TIER_MODELS } from "./models";
 
 /** Which local model a download is fetching. */
 export type DownloadKind = "speech" | "llm";
@@ -16,7 +17,7 @@ interface DownloadState {
   active: boolean;
   progress: number;
   error: string | null;
-  start: (kind: DownloadKind, tier: LocalTier) => Promise<void>;
+  start: (kind: DownloadKind) => Promise<void>;
   clearError: () => void;
 }
 
@@ -26,20 +27,26 @@ export const useLocalDownload = create<DownloadState>((set, get) => ({
   progress: 0,
   error: null,
   clearError: () => set({ error: null }),
-  start: async (kind, tier) => {
+  start: async (kind) => {
     if (get().active) return; // already downloading — ignore duplicate clicks
     set({ active: true, kind, progress: 0, error: null });
+    const models = localModels(useSettings.getState().ai);
     // Keep the downloaded model from being cleared with other site data; don't wait for the answer.
     void requestPersistentStorage();
     try {
       await loadLocal(
-        tier,
+        models,
         (p: LoadProgress) => {
           if (typeof p.progress === "number") set({ progress: Math.min(100, Math.round(p.progress)) });
         },
         kind === "speech" ? { needAsr: true, needLlm: false } : { needAsr: false, needLlm: true },
       );
-      useSettings.getState().setAi(kind === "speech" ? { speechDownloaded: true } : { llmDownloaded: true });
+      // Another size may have been picked meanwhile, whose model isn't there yet.
+      const { ai, setAi } = useSettings.getState();
+      const wanted = TIER_MODELS[ai.localTier];
+      if (kind === "speech") setAi({ speechDownloaded: ai.speechDownloaded || wanted.stt === models.stt });
+      else if (models.quick) setAi({ quickDownloaded: true });
+      else setAi({ llmDownloaded: ai.llmDownloaded || wanted.llm === models.llm });
       set({ active: false, progress: 100, kind: null });
     } catch (e) {
       set({ active: false, kind: null, error: e instanceof Error ? e.message : String(e) });

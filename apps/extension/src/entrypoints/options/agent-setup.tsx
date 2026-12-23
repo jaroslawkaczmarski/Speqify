@@ -421,7 +421,7 @@ function VoiceReminder({ ai }: { ai: AiConfig }) {
             disabled={active}
             onClick={() => {
               clearError();
-              void start("speech", ai.localTier);
+              void start("speech");
             }}
           >
             {/* Progress shows in the Voice card; this box is a live region, so no percentages. */}

@@ -109,7 +109,7 @@ run by hand: `.githooks/pre-push`). Do not run checks after every change or add 
 small addition; run them when shipping (`/ship`), or one focused test when diagnosing a bug.
 Before a release, also run by hand: `podman compose run --rm audit`, the browser tests
 (`podman compose run --rm e2e`, plus `E2E_WHISPER=1` when transcription changed and
-`E2E_DRAFT=1 E2E_DRAFT_TIERS=light,medium` when the drafting prompt or model changed), and a
+`E2E_DRAFT=1 E2E_DRAFT_TIERS=light,quick,medium` when the drafting prompt or model changed), and a
 smoke test of the built extension in the host browser (real share dialog, microphone, WebGPU,
 tracker). For Firefox, build with `pnpm ext:build:firefox` in the container, then run
 `node apps/extension/scripts/firefox-check.mjs` on the host: a dependency-free WebDriver BiDi
@@ -153,8 +153,15 @@ pixels, not on recorded frames.
   The e2e fixtures are served from a plain-http, non-localhost host on purpose: content-script
   code must work outside secure contexts (no `crypto.randomUUID`).
 - **AI layer (`src/ai/`)** is the real model client (core has none): `local.ts` (Transformers.js
-  Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `chrome-ai.ts`
-  (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for
+  Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `writer.ts` (Qwen at
+  work: reads the system prompt ahead while the user records, streams the answer, stops on cancel;
+  on WASM it yields between tokens, or the worker would hear a cancel only at the end), `live.ts`
+  (every note goes to Whisper in ~20 s pieces, cut at pauses: with a full half-minute window the
+  small models sometimes loop on one word. Silence is left out: they make words up for it and take
+  the note's language from them. The panel's note is transcribed during the recording;
+  on-device only, because until Stop the user can still discard it), `models.ts` (model per tier;
+  the 8-bit "Quicker drafts" build is a separate download with its own flag, light tier only),
+  `chrome-ai.ts` (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for
   local drafting with a JSON `responseConstraint`), `remote.ts` (OpenAI-compatible chat +
   transcription; asks for `json_schema` output and retries without it), `presets.ts` (server and
   cloud presets; `withLivingModel` moves saved settings off models their provider shut down),

@@ -96,6 +96,11 @@ export interface AiConfig {
   speechDownloaded: boolean;
   /** True once the tier's Qwen (drafting) model is downloaded. Irrelevant when Nano drafts. */
   llmDownloaded: boolean;
+  /** Write with the 8-bit build of the smallest Qwen model: much quicker without WebGPU, but a
+   *  download of its own. */
+  quickWriter: boolean;
+  /** True once that build, a download of its own, is there. */
+  quickDownloaded: boolean;
   /** Send pictures of the page (the screenshot, or moments of the recording) to the model server
    *  or cloud API that writes the issue. Off unless the user asks for it. */
   sendPictures: boolean;
@@ -173,6 +178,8 @@ export function defaultAiConfig(): AiConfig {
     localTier: "light",
     speechDownloaded: false,
     llmDownloaded: false,
+    quickWriter: false,
+    quickDownloaded: false,
     sendPictures: false,
     detectedLang: "auto",
     translateTo: "en",

@@ -1,5 +1,6 @@
 import { defineContentScript } from "#imports";
 import { CAPTURE_SOURCE, type CaptureMessage } from "@/messaging";
+import { briefJson } from "@/lib/brief-json";
 import type { ConsoleLevel } from "@speqify/core";
 
 /**
@@ -26,25 +27,36 @@ function install() {
     }
   };
 
-  const fmt = (args: unknown[]): string =>
-    args
-      .map((a) => {
-        if (typeof a === "string") return a;
-        if (a instanceof Error) return `${a.name}: ${a.message}`;
+  /** How much of a console message is kept. */
+  const MESSAGE_CHARS = 1000;
+  const fmt = (args: unknown[]): string => {
+    let message = "";
+    for (const [i, a] of args.entries()) {
+      if (message.length >= MESSAGE_CHARS) break;
+      if (i) message += " ";
+      if (typeof a === "string") message += a;
+      else if (a instanceof Error) message += `${a.name}: ${a.message}`;
+      else {
         try {
-          return JSON.stringify(a);
+          message += briefJson(a, MESSAGE_CHARS);
         } catch {
-          return String(a);
+          message += String(a);
         }
-      })
-      .join(" ")
-      .slice(0, 1000);
+      }
+    }
+    return message.slice(0, MESSAGE_CHARS);
+  };
 
   const hookConsole = (level: ConsoleLevel) => {
     const orig = console[level] as (...args: unknown[]) => void;
     if (typeof orig !== "function") return;
     console[level] = (...args: unknown[]) => {
-      post({ source: CAPTURE_SOURCE, kind: "console", entry: { level, message: fmt(args), at: Date.now() } });
+      try {
+        const entry = { level, message: fmt(args), at: Date.now() };
+        post({ source: CAPTURE_SOURCE, kind: "console", entry });
+      } catch {
+        /* a value that can't be put in words must not break the page's own call */
+      }
       orig.apply(console, args);
     };
   };

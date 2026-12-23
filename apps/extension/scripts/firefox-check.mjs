@@ -2,14 +2,15 @@
 // release, on the host (the container has no Firefox), after building in the container:
 //
 //   podman compose run --rm shell bash -lc "corepack pnpm ext:build:firefox"
-//   node apps/extension/scripts/firefox-check.mjs [--phases shot,local,settings] [--headed]
+//   node apps/extension/scripts/firefox-check.mjs [--phases shot,local,settings] [--headed] [--quick]
 //
 // Phases:
 //   shot      screenshot + voice note with a stand-in AI endpoint and a stand-in GitLab: the
 //             personal-data blur on the page, the screenshot upload, the created issue.
-//   local     the same with on-device models (downloads ~0.7 GB from Hugging Face). Times the
+//   local     the same with on-device models (downloads ~1 GB from Hugging Face). Times the
 //             first run (download + load + inference) and a second one (inference only), and
-//             checks that the panel never asks for persistent storage.
+//             checks that the panel never asks for persistent storage. With --quick the 8-bit
+//             drafting model writes (Settings' "Quicker drafts").
 //   settings  Download in Settings → Voice & AI asks Firefox for persistent storage.
 //
 // No dependencies: Node 22+ and Firefox 140+ on PATH. The voice clip is the Polish
@@ -34,6 +35,7 @@ const { values: opts } = parseArgs({
   options: {
     phases: { type: "string", default: "shot,local,settings" },
     headed: { type: "boolean", default: false },
+    quick: { type: "boolean", default: false },
     "limit-min": { type: "string", default: "25" },
     keep: { type: "boolean", default: false },
   },
@@ -462,10 +464,12 @@ async function main() {
         capture: { ...capture, mask: false },
         ai: {
           ...aiBase,
-          voiceMode: "local",
-          draftMode: "local",
+          voiceSource: "browser",
+          draftWriter: "browser",
           speechDownloaded: true,
           llmDownloaded: true,
+          quickWriter: opts.quick,
+          quickDownloaded: true,
         },
       });
       await reloadPanel();
@@ -504,7 +508,7 @@ async function main() {
             };
             this.addEventListener("message", (e) => {
               const d = e.data || {};
-              if (asks.has(d.id) && d.type !== "progress") window.__generate.push({ promptChars: asks.get(d.id), answer: String(d.result ?? d.error).slice(0, 2000) });
+              if (asks.has(d.id) && (d.type === "result" || d.type === "error")) window.__generate.push({ promptChars: asks.get(d.id), answer: String(d.result ?? d.error).slice(0, 2000) });
             });
           }
         };
@@ -520,6 +524,7 @@ async function main() {
         await click("Stop & draft");
         const t0 = Date.now();
         let draftAt = null;
+        let firstTextAt = null;
         while (Date.now() - t0 < LIMIT_MS) {
           for (const id of (await prompts()).split(",").filter(Boolean)) promptsSeen.add(id);
           if (await P(inReview)) break;
@@ -528,6 +533,11 @@ async function main() {
             (await P("document.body.innerText.includes('Title, description, type')"))
           )
             draftAt = Date.now();
+          if (
+            firstTextAt === null &&
+            (await P("Boolean(document.querySelector('[aria-label=\"The draft so far\"]'))"))
+          )
+            firstTextAt = Date.now();
           await sleep(1000);
         }
         const end = Date.now();
@@ -536,6 +546,7 @@ async function main() {
         const result = {
           reached,
           transcribeSec: Math.round(((draftAt ?? end) - t0) / 1000),
+          firstTextSec: firstTextAt === null ? null : Math.round((firstTextAt - t0) / 1000),
           draftSec: draftAt === null ? null : Math.round((end - draftAt) / 1000),
           fields: JSON.parse(
             await P(
