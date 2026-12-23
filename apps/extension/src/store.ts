@@ -1,7 +1,15 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { browser } from "#imports";
-import type { TicketType, TrackerConfig, TrackerKind } from "@speqify/core";
+import { projectId, type TicketType, type TrackerConfig, type TrackerKind } from "@speqify/core";
+import {
+  DRAFT_CLOUDS,
+  DRAFT_SERVERS,
+  VOICE_CLOUDS,
+  VOICE_SERVERS,
+  startingEndpoint,
+  withLivingModel,
+} from "@/ai/presets";
 import { defaultTemplates, type TemplateMap } from "@/ai/prompt";
 import { DEFAULT_PORT, type AgentClient } from "@/agent/constants";
 
@@ -44,7 +52,7 @@ export type VoiceSource = "browser" | "localServer" | "cloud";
 export type DraftWriter = "browser" | "localServer" | "cloud" | "agent";
 
 /** One OpenAI-compatible API endpoint. `model` means the transcription model for
- *  the Voice config (e.g. whisper-1) and the chat model for the AI/draft config. */
+ *  the Voice config and the chat model for the AI/draft config. */
 export interface RemoteEndpoint {
   preset: string;
   endpoint: string;
@@ -53,6 +61,10 @@ export interface RemoteEndpoint {
 }
 
 export type LocalTier = "light" | "medium" | "large";
+
+/** Which model writes in the browser. Chrome's Gemini Nano is quicker and better, but knows only
+ *  a few languages: "auto" takes it for those and Qwen, once downloaded, for the rest. */
+export type BrowserWriter = "auto" | "nano" | "qwen";
 
 /** The link to the user's AI agent through the Speqify connector (src/agent). */
 export interface AgentSettings {
@@ -72,8 +84,9 @@ export interface AiConfig {
   voiceSource: VoiceSource;
   voiceLocalServer: RemoteEndpoint;
   voiceCloud: RemoteEndpoint;
-  /** AI — text → issue (drafting). In the browser, Chrome's Gemini Nano is preferred to Qwen. */
+  /** AI — text → issue (drafting). */
   draftWriter: DraftWriter;
+  browserWriter: BrowserWriter;
   draftLocalServer: RemoteEndpoint;
   draftCloud: RemoteEndpoint;
   agent: AgentSettings;
@@ -83,6 +96,9 @@ export interface AiConfig {
   speechDownloaded: boolean;
   /** True once the tier's Qwen (drafting) model is downloaded. Irrelevant when Nano drafts. */
   llmDownloaded: boolean;
+  /** Send pictures of the page (the screenshot, or moments of the recording) to the model server
+   *  or cloud API that writes the issue. Off unless the user asks for it. */
+  sendPictures: boolean;
   /** Behaviour */
   detectedLang: string;
   translateTo: string;
@@ -141,31 +157,12 @@ interface SettingsState {
 export function defaultAiConfig(): AiConfig {
   return {
     voiceSource: "browser",
-    voiceLocalServer: {
-      preset: "speaches",
-      endpoint: "http://localhost:8000/v1",
-      apiKey: "",
-      model: "Systran/faster-whisper-large-v3",
-    },
-    voiceCloud: {
-      preset: "openai",
-      endpoint: "https://api.openai.com/v1",
-      apiKey: "",
-      model: "whisper-1",
-    },
+    voiceLocalServer: startingEndpoint(VOICE_SERVERS),
+    voiceCloud: startingEndpoint(VOICE_CLOUDS),
     draftWriter: "browser",
-    draftLocalServer: {
-      preset: "ollama",
-      endpoint: "http://localhost:11434/v1",
-      apiKey: "",
-      model: "llama3.1",
-    },
-    draftCloud: {
-      preset: "openrouter",
-      endpoint: "https://openrouter.ai/api/v1",
-      apiKey: "",
-      model: "anthropic/claude-3.5-haiku",
-    },
+    browserWriter: "auto",
+    draftLocalServer: startingEndpoint(DRAFT_SERVERS),
+    draftCloud: startingEndpoint(DRAFT_CLOUDS),
     agent: {
       pairingCode: "",
       port: DEFAULT_PORT,
@@ -176,6 +173,7 @@ export function defaultAiConfig(): AiConfig {
     localTier: "light",
     speechDownloaded: false,
     llmDownloaded: false,
+    sendPictures: false,
     detectedLang: "auto",
     translateTo: "en",
     autoLabels: true,
@@ -300,7 +298,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: SETTINGS_KEY,
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => chromeStorage),
       partialize: ({ onboarded, tracker, ai, capture, templates }) => ({
         onboarded,
@@ -309,13 +307,23 @@ export const useSettings = create<SettingsState>()(
         capture,
         templates,
       }),
-      // v0→v1: the on-device drafting model changed (Qwen2.5 → Qwen3), so a stored
-      // "downloaded" flag no longer matches a cached model — clear it so Settings
-      // prompts a fresh download instead of silently re-fetching at first draft.
       migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as { ai?: Record<string, unknown> };
+        const p = (persisted ?? {}) as Partial<SettingsState> & { ai?: Record<string, unknown> };
+        // v0→v1: the on-device drafting model changed (Qwen2.5 → Qwen3), so a stored
+        // "downloaded" flag no longer matches a cached model — clear it so Settings
+        // prompts a fresh download instead of silently re-fetching at first draft.
         if (version < 1 && p.ai) p.ai.llmDownloaded = false;
-        return p as unknown as SettingsState;
+        // v1→v2: cloud models that were shut down get their replacement, and Jira issues get the
+        // type that matches the ticket instead of the old default for all of them.
+        if (version < 2) {
+          const ai = migrateAi(p.ai);
+          ai.voiceCloud = withLivingModel(ai.voiceCloud);
+          ai.draftCloud = withLivingModel(ai.draftCloud);
+          p.ai = ai as AiConfig & Record<string, unknown>;
+          if (p.tracker?.kind === "jira" && p.tracker.issueType === "Task")
+            p.tracker = { ...p.tracker, issueType: "" };
+        }
+        return p as SettingsState;
       },
       // New keys (e.g. templates) added after a user first persisted v2 won't be in
       // their stored blob; merge defaults underneath so they're never undefined.
@@ -351,8 +359,15 @@ try {
   /* not running as an extension */
 }
 
+/** Whether issues would still go to the same place: names shown to the user can repeat. */
 function sameDestination(a: TrackerConfig | null, b: TrackerConfig | null): boolean {
-  return JSON.stringify(trackerDisplay(a)) === JSON.stringify(trackerDisplay(b));
+  const place = (t: TrackerConfig | null) =>
+    t && [
+      t.kind,
+      projectId(t),
+      t.kind === "jira" ? t.site : t.kind === "gitlab" ? (t.baseUrl ?? "") : "",
+    ];
+  return JSON.stringify(place(a)) === JSON.stringify(place(b));
 }
 
 /** Friendly name + sub-label for a configured tracker, used in Review destination. */
@@ -364,9 +379,13 @@ export function trackerDisplay(
     case "github":
       return { name: "GitHub Issues", sub: `${tracker.owner}/${tracker.repo}`, kind: "github" };
     case "jira":
-      return { name: "Jira", sub: `${tracker.projectKey} · ${tracker.issueType}`, kind: "jira" };
+      return {
+        name: "Jira",
+        sub: [tracker.projectKey, tracker.issueType].filter(Boolean).join(" · "),
+        kind: "jira",
+      };
     case "linear":
-      return { name: "Linear", sub: tracker.teamId, kind: "linear" };
+      return { name: "Linear", sub: tracker.teamName ?? tracker.teamId, kind: "linear" };
     case "gitlab":
       return { name: "GitLab Issues", sub: tracker.projectId, kind: "gitlab" };
   }

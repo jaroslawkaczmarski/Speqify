@@ -30,6 +30,8 @@ export interface JiraConfig {
   email: string;
   token: string;
   projectKey: string;
+  /** The issue type every issue gets, by name. Empty: the project's type that matches the
+   *  ticket's (bug, feature, task, improvement). */
   issueType: string;
 }
 
@@ -37,6 +39,8 @@ export interface LinearConfig {
   kind: "linear";
   apiKey: string;
   teamId: string;
+  /** The team's name, shown instead of its id. */
+  teamName?: string;
 }
 
 export interface GitlabConfig {
@@ -59,7 +63,7 @@ export interface SubmitResult {
   key?: string;
   /** Non-fatal warnings — e.g. a screenshot/recording upload failed after the issue was created. */
   attachmentWarnings?: string[];
-  /** Labels the tracker couldn't set. The issue and its attachments are fine. */
+  /** What the tracker couldn't set (labels). The issue and its attachments are fine. */
   labelWarnings?: string[];
 }
 
@@ -68,6 +72,14 @@ export interface SubmitInput {
   context?: CaptureContext;
   /** The recorded screen+voice webm, attached where the tracker supports uploads. */
   video?: Blob | null;
+  /**
+   * Stops the submit. Before the issue is created, it is then never created and the submit
+   * rejects with the signal's reason. Once the request to create it has left there is no way
+   * back: the submit resolves with the issue, only without the attachments not yet uploaded.
+   */
+  signal?: AbortSignal;
+  /** The issue exists now; attachments may still be uploading. */
+  onCreated?: (issue: SubmitResult) => void;
 }
 
 export class TrackerError extends Error {

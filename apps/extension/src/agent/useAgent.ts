@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { TrackerConfig } from "@speqify/core";
 import { transcribeAudio, transcribeReady } from "@/ai";
 import { trackerLabels } from "@/lib/tracker-labels";
-import { saveDraft, listDrafts, type DraftRecord } from "@/panel/drafts-db";
+import { listDrafts, updateDraft, type DraftRecord } from "@/panel/drafts-db";
 import { trackerDisplay, useSettings } from "@/store";
 import { linkAgent, type AgentLinkState } from "./channel";
 import { clientDisplayName } from "./constants";
@@ -56,13 +56,26 @@ export function useAgentMode(opts: {
     if (!opts.enabled || !owner || recovered.current) return;
     recovered.current = true;
     void (async () => {
-      for (const d of await listDrafts()) {
-        const q = d.queue;
-        if (!q) continue;
-        if (q.state === "writing") await saveDraft({ ...d, queue: { ...q, state: "waiting" } });
-        else if (q.state === "creating") await saveDraft({ ...d, queue: { ...q, state: "ready" } });
-        else if (q.held) await saveDraft({ ...d, queue: { ...q, held: false } });
-      }
+      for (const { id } of await listDrafts())
+        await patchQueued(id, (d) => {
+          const q = d.queue!;
+          // The panel closed after the tracker had the issue, before everything was uploaded.
+          if (d.filed && q.state !== "created")
+            return {
+              ...d,
+              filed: undefined,
+              queue: {
+                state: "created",
+                agent: q.agent,
+                issueKey: d.filed.key,
+                issueUrl: d.filed.url,
+                reason: "The panel closed before everything was attached to the issue.",
+              },
+            };
+          if (q.state === "writing") return { ...d, queue: { ...q, state: "waiting" } };
+          if (q.state === "creating") return { ...d, queue: { ...q, state: "ready" } };
+          return q.held ? { ...d, queue: { ...q, held: false } } : null;
+        });
       latest.current.opts.refresh();
     })();
   }, [opts.enabled, owner]);
@@ -160,14 +173,14 @@ export function useAgentMode(opts: {
     const transcribing = (d: DraftRecord) => d.queue?.state === "transcribing";
     void (async () => {
       try {
-        const started = await patch(next.id, (d) =>
+        const started = await patchQueued(next.id, (d) =>
           transcribing(d) || d.queue?.state === "needsVoice"
             ? { ...d, queue: { ...d.queue!, state: voiceReady ? "transcribing" : "needsVoice" } }
             : null,
         );
         if (!started || !voiceReady) return;
         const note = await transcribeAudio(latest.current.ai, started.audio ?? started.video);
-        await patch(next.id, (d) =>
+        await patchQueued(next.id, (d) =>
           transcribing(d)
             ? {
                 ...d,
@@ -181,7 +194,7 @@ export function useAgentMode(opts: {
         );
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
-        await patch(next.id, (d) =>
+        await patchQueued(next.id, (d) =>
           transcribing(d)
             ? { ...d, queue: { ...d.queue!, state: "failed", failure: "transcribe", reason } }
             : null,
@@ -196,21 +209,14 @@ export function useAgentMode(opts: {
   return { link, agentName, announcement, say };
 }
 
-/** Apply a change to a saved capture if it still exists and is still queued; `fn` returns null
- *  to leave it as it is. Resolves to what was saved. */
-async function patch(
-  id: string,
-  fn: (d: DraftRecord) => DraftRecord | null,
-): Promise<DraftRecord | null> {
-  const d = (await listDrafts()).find((x) => x.id === id);
-  const next = d?.queue ? fn(d) : null;
-  if (next) await saveDraft(next);
-  return next;
-}
+/** Change a capture that is still in the queue (see `updateDraft`). */
+const patchQueued = (id: string, fn: (d: DraftRecord) => DraftRecord | null) =>
+  updateDraft(id, (d) => (d.queue ? fn(d) : null));
 
 /** The agent went away: what it was writing waits for the next one. */
 async function releaseWriting(): Promise<void> {
-  for (const d of await listDrafts())
-    if (d.queue?.state === "writing")
-      await saveDraft({ ...d, queue: { ...d.queue, state: "waiting" } });
+  for (const { id } of await listDrafts())
+    await patchQueued(id, (d) =>
+      d.queue?.state === "writing" ? { ...d, queue: { ...d.queue, state: "waiting" } } : null,
+    );
 }

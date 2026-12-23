@@ -760,7 +760,7 @@ export function AgentQueue({
               {(d) => (
                 <Row
                   d={d}
-                  sub={`${ago(d.createdAt)}${d.video ? " · video" : ""} · not sent to the agent`}
+                  sub={`${ago(d.createdAt)}${d.video ? " · video" : ""}${d.filed ? ` · created as ${d.filed.key}` : ""} · not sent to the agent`}
                   onDelete={() => removeAndRefocus(d, onDelete)}
                 >
                   <button

@@ -6,6 +6,57 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-23
+
+### Added
+- **Captures save themselves.** Every capture is kept in Drafts from the moment it's made, a
+  recording while it's still running. Close the panel by accident, and the next time you open
+  Speqify the recording is there, with its steps.
+- **Mark up the screenshot** on the review screen: an arrow, a box, or blur for what shouldn't
+  leave your computer.
+- **Look for similar issues** in the tracker before you create one, with a button under the title.
+- **Pick the project for each issue** in Jira, Linear and GitLab too, from a list, as with
+  GitHub's repositories. Settings lists them as well, so there's no key or ID to look up.
+- **Priority.** Pick one on the review screen; a cloud or local model server and your own agent
+  set it when your note says how urgent it is. Jira and Linear get it as the issue's priority,
+  GitHub and GitLab as a label when the project has one for it, otherwise in the text.
+- **Alt+Shift+S stops the recording from the page**, not only from the panel (Chrome, Edge and
+  Firefox; the browser's shortcut settings can change it).
+- **Let the model see the page** (Settings → Voice & AI, off by default): send the screenshot, or
+  up to four moments of the recording, to the model server or cloud API that drafts your issues.
+- Choose which model in the browser drafts: Chrome's Gemini Nano, the downloaded Qwen, or
+  automatic.
+
+### Changed
+- **The issue's type reaches the tracker**: as the issue type in Jira and in GitHub organizations
+  that have types, as a matching label elsewhere. In Jira the type from Settings is now optional:
+  leave it empty to match each ticket. The old default, "Task", counts as empty.
+- **Jira descriptions are formatted**: headings, lists, code and links instead of raw Markdown.
+- **Steps read like steps**: "Click the "Save" button" instead of a CSS selector, and issues list
+  up to 60 of them (10 before), with repeated scrolls merged.
+- Drafts in Polish and other languages Gemini Nano doesn't write use the downloaded Qwen model.
+- The on-device models load while you record, so the draft starts sooner.
+- On-device models use several processor cores in Chrome and Edge when there is no WebGPU:
+  about three times as fast on a 16-core computer.
+- New default cloud models: `gpt-transcribe` and `gpt-6-luna` at OpenAI, and the latest Claude
+  Haiku at OpenRouter. Settings with a model its provider has shut down, or is about to, move to
+  the new one.
+
+### Fixed
+- **Cancel while an issue is being created** now stops it. If the tracker already has the
+  issue, Speqify shows it instead of letting you create it twice.
+- A capture you cancelled could put its draft into the next one.
+- Drafting with LM Studio, which refused Speqify's requests, and with models that don't accept a
+  temperature.
+- Errors from an AI service show the service's own reason.
+- Requests the page itself cancelled, and cross-site requests whose result browsers hide, were
+  listed as failed.
+- A draft could be reported as saved when the browser had no room for it.
+
+### Security
+- The part of Speqify that runs inside web pages no longer has access to the storage that holds
+  your tokens (Chrome and Edge).
+
 ## [0.7.0] — 2026-12-18
 
 ### Added

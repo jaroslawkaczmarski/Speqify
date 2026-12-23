@@ -143,6 +143,10 @@ server.registerTool(
         .array(z.string())
         .default([])
         .describe("Only labels from the tracker's list in get_bug"),
+      priority: z
+        .enum(["low", "medium", "high", "urgent"])
+        .optional()
+        .describe("Only when the tester's note says how serious or urgent it is"),
     }),
   },
   async (ticket, ctx) => {

@@ -1,11 +1,12 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { browser } from "#imports";
 import { Icons, SpeqifyWordmark, Trackers, type TrackerLogoName } from "@speqify/ui";
-import { type TicketType, type TrackerConfig, type TrackerKind } from "@speqify/core";
+import { listProjects, type TicketType, type TrackerConfig, type TrackerKind } from "@speqify/core";
 import { useSettings } from "@/store";
 import { OPEN_HINT, SHORTCUTS } from "@/lib/shortcuts";
 import { parseMaskSelectors } from "@/lib/mask";
 import { Toggle } from "@/panel/controls";
+import { PROJECT_WORDS, ProjectPicker } from "@/panel/ProjectPicker";
 import { Announcer, Label, Row, SectionHeading } from "./ui";
 import { VoiceSection, type SettingsTarget } from "./voice-ai";
 import { GithubConnect } from "./github-connect";
@@ -229,7 +230,7 @@ function subOf(t: TrackerConfig): string {
         ? `${t.owner}/${t.repo} · signed in as ${t.login}`
         : `${t.owner}/${t.repo}`;
     case "linear":
-      return t.teamId;
+      return t.teamName ?? t.teamId;
     case "gitlab":
       return t.projectId;
   }
@@ -391,11 +392,18 @@ function buildConfig(kind: FormKind, f: Record<string, string>): TrackerConfig |
             email: v("email"),
             token: v("token"),
             projectKey: v("projectKey"),
-            issueType: v("issueType") || "Task",
+            issueType: v("issueType"),
           }
         : null;
     case "linear":
-      return v("apiKey") && v("teamId") ? { kind, apiKey: v("apiKey"), teamId: v("teamId") } : null;
+      return v("apiKey") && v("teamId")
+        ? {
+            kind,
+            apiKey: v("apiKey"),
+            teamId: v("teamId"),
+            teamName: v("teamName") || undefined,
+          }
+        : null;
     case "gitlab":
       return v("projectId") && v("token")
         ? { kind, baseUrl: v("baseUrl") || undefined, projectId: v("projectId"), token: v("token") }
@@ -417,32 +425,40 @@ function toFields(t: TrackerConfig | undefined): Record<string, string> {
         issueType: t.issueType,
       };
     case "linear":
-      return { apiKey: t.apiKey, teamId: t.teamId };
+      return { apiKey: t.apiKey, teamId: t.teamId, teamName: t.teamName ?? "" };
     case "gitlab":
       return { baseUrl: t.baseUrl ?? "", projectId: t.projectId, token: t.token };
   }
 }
 
+/** The rest of the connection; the project comes from a list read with it. */
 const FIELDS: Record<
   FormKind,
-  { key: string; label: string; hint?: string; password?: boolean }[]
+  { key: string; label: string; hint?: string; example?: string; password?: boolean }[]
 > = {
   jira: [
     { key: "site", label: "Site", hint: "your-team (→ your-team.atlassian.net)" },
     { key: "email", label: "Email" },
     { key: "token", label: "API token", password: true },
-    { key: "projectKey", label: "Project key", hint: "PROJ" },
-    { key: "issueType", label: "Issue type", hint: "Task" },
+    {
+      key: "issueType",
+      label: "Issue type (optional)",
+      hint: "One type for every issue. Leave empty to match the ticket: Bug, Story, Task…",
+      example: "Bug",
+    },
   ],
-  linear: [
-    { key: "apiKey", label: "API key", hint: "Personal API key", password: true },
-    { key: "teamId", label: "Team ID", hint: "UUID or key" },
-  ],
+  linear: [{ key: "apiKey", label: "API key", hint: "Personal API key", password: true }],
   gitlab: [
     { key: "baseUrl", label: "Base URL", hint: "Leave blank for gitlab.com" },
-    { key: "projectId", label: "Project ID", hint: "numeric id or group/project" },
     { key: "token", label: "Access token", hint: "Scope: api", password: true },
   ],
+};
+
+/** The form field that holds the project. */
+const PROJECT_FIELD: Record<FormKind, string> = {
+  jira: "projectKey",
+  linear: "teamId",
+  gitlab: "projectId",
 };
 
 function ConnectForm({
@@ -457,10 +473,22 @@ function ConnectForm({
   onCancel: () => void;
 }) {
   const [f, setF] = useState<Record<string, string>>(() => toFields(initial));
+  /** The connection the list of projects was asked for with; typing in the form closes it. */
+  const [listed, setListed] = useState<TrackerConfig | null>(null);
   const formId = useId();
   const meta = TRACKER_META[kind];
   const L = Trackers[meta.logo];
   const cfg = buildConfig(kind, f);
+  const words = PROJECT_WORDS[kind];
+  const projectField = PROJECT_FIELD[kind];
+  const chosen = f[projectField] || null;
+  /** The connection without a project yet, once everything else is filled in. */
+  const connection = buildConfig(kind, { ...f, [projectField]: chosen ?? "-" });
+  const load = useCallback(async () => (listed ? listProjects(listed) : []), [listed]);
+  const set = (key: string, value: string) => {
+    setListed(null);
+    setF((prev) => ({ ...prev, [key]: value }));
+  };
 
   return (
     <div
@@ -491,8 +519,8 @@ function ConnectForm({
               className="sp-input"
               type={fd.password ? "password" : "text"}
               value={f[fd.key] ?? ""}
-              placeholder={fd.hint}
-              onChange={(e) => setF((prev) => ({ ...prev, [fd.key]: e.target.value }))}
+              placeholder={fd.example ?? fd.hint}
+              onChange={(e) => set(fd.key, e.target.value)}
             />
             {fd.hint && (
               <div
@@ -504,6 +532,39 @@ function ConnectForm({
             )}
           </div>
         ))}
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <Label id={`${formId}-project`}>{words.one[0]!.toUpperCase() + words.one.slice(1)}</Label>
+        <div style={{ fontSize: 13, color: "var(--sp-text-3)", marginBottom: 8, lineHeight: 1.4 }}>
+          New issues go here. You can switch to another {words.one} on the panel's review screen
+          too.
+        </div>
+        {listed ? (
+          <ProjectPicker
+            kind={kind}
+            load={load}
+            value={chosen ? { id: chosen, name: f.teamName || chosen } : null}
+            onPick={(p) =>
+              setF((prev) => ({
+                ...prev,
+                [projectField]: p.id,
+                ...(kind === "linear" ? { teamName: p.name } : {}),
+              }))
+            }
+          />
+        ) : (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}>
+            {chosen && <span style={{ fontWeight: 600 }}>{f.teamName || chosen}</span>}
+            <button
+              type="button"
+              className="sp-btn sp-btn-secondary sp-btn-sm"
+              disabled={!connection}
+              onClick={() => setListed(connection)}
+            >
+              {chosen ? `Change the ${words.one}` : `Choose the ${words.one}`}
+            </button>
+          </div>
+        )}
       </div>
       <div style={{ display: "flex", gap: 10, marginTop: 19 }}>
         <button className="sp-btn sp-btn-secondary" onClick={onCancel}>

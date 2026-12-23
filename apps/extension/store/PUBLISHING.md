@@ -15,12 +15,11 @@ every store are in [`listing.md`](./listing.md).
 >   extension's sidebar, so that build has no toolbar button and no Alt+S: the sidebar icon opens it.
 > - **Safari** → requires macOS + Xcode (blocked on a Linux host). Out of scope here.
 >
-> **Where it's listed (2026-12-17):** Chrome Web Store, public since 0.4.0
+> **Where it's listed (2026-12-23):** Chrome Web Store, public with 0.7.0
 > (<https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop>, item id
-> `gcjngkjjehgkdnlnmmanmbghggplfcop`); 0.6.0 is uploaded by hand (the listing still served 0.4.0 on
-> 2026-12-17). AMO: public since 0.6.0
-> (<https://addons.mozilla.org/firefox/addon/speqify/>, checked 2026-12-17). Edge: draft with the 0.4.0 package, waiting
-> for Microsoft's publisher verification. Opera: not submitted yet. GitHub Releases: v0.7.0 (2026-12-18).
+> `gcjngkjjehgkdnlnmmanmbghggplfcop`); updates are uploaded by hand. AMO: public with 0.7.0
+> (<https://addons.mozilla.org/firefox/addon/speqify/>). Edge: 0.7.0 submitted 2026-12-18, in review
+> then. Opera: package 310833 (0.7.0) submitted 2026-12-18, not public yet. GitHub Releases: v0.8.0.
 >
 > **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
 > attaches `speqify-chrome.zip`, `speqify-firefox.zip`, `speqify-opera.zip` and

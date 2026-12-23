@@ -1,6 +1,8 @@
-import { composeMarkdown } from "./format.js";
+import { matchPriorityLabel, matchType, matchTypeLabel } from "./fields.js";
+import { composeMarkdown, type InWords } from "./format.js";
 import { MAX_LABELS } from "./labels.js";
 import { dataUrlToBlob, errorText, recordingName, screenshotName } from "./media.js";
+import { createIssue, STOPPED_UPLOAD } from "./request.js";
 import { TrackerError, type GithubConfig, type SubmitInput, type SubmitResult } from "./types.js";
 
 /** The branch that holds screenshots and recordings when `uploadMedia` is on. GitHub's API has
@@ -14,26 +16,69 @@ export async function submitGithub(
   config: GithubConfig,
   input: SubmitInput,
 ): Promise<SubmitResult> {
-  const body = composeMarkdown(input.ticket, input.context);
-  const res = await api(config, "/issues", "POST", {
-    title: input.ticket.title,
-    body,
-    labels: input.ticket.labels,
-  });
-  if (!res.ok) {
-    throw new TrackerError(`GitHub rejected the issue: ${await errorText(res)}`, res.status);
-  }
-  const data = (await res.json()) as { id: number; number: number; html_url: string };
+  const { type, labels, inWords } = await typeAndPriority(config, input);
+  const body = composeMarkdown(input.ticket, input.context, inWords);
+  const res = await createIssue("GitHub", input, (signal) =>
+    api(
+      config,
+      "/issues",
+      "POST",
+      { title: input.ticket.title, body, labels, ...(type ? { type } : {}) },
+      signal,
+    ),
+  );
+  const data = (await res.json()) as {
+    id: number;
+    number: number;
+    html_url: string;
+    labels?: unknown[];
+  };
+  const issue: SubmitResult = {
+    url: data.html_url,
+    id: String(data.id),
+    key: `#${data.number}`,
+    // GitHub leaves out what the user may not set, without an error.
+    labelWarnings:
+      labels.length && data.labels && !data.labels.length
+        ? ["GitHub didn't set the labels: that takes write access to the repository."]
+        : undefined,
+  };
+  input.onCreated?.(issue);
   // Only once the issue exists, commit the screenshot + recording and link them from it: files
   // committed for an issue that then failed would sit in the repository with nothing pointing
   // to them (readable by anyone, in a public repository).
   const warnings = config.uploadMedia ? await attachMedia(config, input, data.number, body) : [];
-  return {
-    url: data.html_url,
-    id: String(data.id),
-    key: `#${data.number}`,
-    attachmentWarnings: warnings.length ? warnings : undefined,
-  };
+  return { ...issue, attachmentWarnings: warnings.length ? warnings : undefined };
+}
+
+/** What the repository has for the ticket's type and priority: an issue type, or labels. */
+async function typeAndPriority(
+  config: GithubConfig,
+  { ticket, signal }: SubmitInput,
+): Promise<{ type?: string; labels: string[]; inWords: InWords }> {
+  const labels = [...ticket.labels];
+  const inWords: InWords = {};
+  // Repositories without issue types, and tokens that can't read them, go on to labels.
+  const types = await listIssueTypes(config, signal).catch(() => []);
+  signal?.throwIfAborted();
+  const type = matchType(ticket.type, types);
+  if (!type || ticket.priority) {
+    const known = await listGithubLabels(config, signal).catch(() => []);
+    signal?.throwIfAborted();
+    const add = (label: string | undefined) => {
+      if (label && !labels.includes(label)) labels.push(label);
+      return Boolean(label);
+    };
+    if (!type && !add(matchTypeLabel(ticket.type, known))) inWords.type = ticket.type;
+    if (ticket.priority && !add(matchPriorityLabel(ticket.priority, known)))
+      inWords.priority = ticket.priority;
+  }
+  return { type, labels, inWords };
+}
+
+async function listIssueTypes(config: GithubConfig, signal?: AbortSignal): Promise<string[]> {
+  const res = await api(config, "/issue-types", "GET", undefined, signal);
+  return res.ok ? ((await res.json()) as { name: string }[]).map((t) => t.name) : [];
 }
 
 /** Commit the capture's files to `GITHUB_MEDIA_BRANCH` and add their links to the issue.
@@ -61,8 +106,9 @@ async function attachMedia(
     }
   }
   if (!files.length) return warnings;
+  if (input.signal?.aborted) return [STOPPED_UPLOAD];
   try {
-    const links = await commitMedia(config, files, issue, input.ticket.title);
+    const links = await commitMedia(config, files, issue, input.ticket.title, input.signal);
     let withMedia = body;
     for (const f of files) {
       const link = links.get(f);
@@ -79,6 +125,7 @@ async function attachMedia(
       );
     }
   } catch (e) {
+    if (input.signal?.aborted) return [STOPPED_UPLOAD];
     warnings.push(e instanceof Error ? e.message : String(e));
   }
   return warnings;
@@ -107,6 +154,12 @@ export async function listGithubLabels(
   return names;
 }
 
+export const githubHeaders = (config: Pick<GithubConfig, "token">): Record<string, string> => ({
+  authorization: `Bearer ${config.token}`,
+  accept: "application/vnd.github+json",
+  "x-github-api-version": "2022-11-28",
+});
+
 function api(
   config: GithubConfig,
   path: string,
@@ -123,9 +176,7 @@ function api(
       // next attachment commit build on a stale parent and fail.
       cache: "no-store",
       headers: {
-        authorization: `Bearer ${config.token}`,
-        accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
+        ...githubHeaders(config),
         ...(json === undefined ? {} : { "content-type": "application/json" }),
       },
       body: json === undefined ? undefined : JSON.stringify(json),
@@ -158,20 +209,29 @@ async function commitMedia(
   files: MediaFile[],
   issue: number,
   title: string,
+  signal?: AbortSignal,
 ): Promise<Map<MediaFile, { raw: string; page: string }>> {
   const folder = `${new Date().toISOString().slice(0, 10)}-${randomId()}`;
   const entries = await Promise.all(
     files.map(async (f) => {
       const blob = await json<{ sha: string }>(
-        await api(config, "/git/blobs", "POST", {
-          content: await base64(f.blob),
-          encoding: "base64",
-        }),
+        await api(
+          config,
+          "/git/blobs",
+          "POST",
+          {
+            content: await base64(f.blob),
+            encoding: "base64",
+          },
+          signal,
+        ),
       );
       return { file: f, path: `${folder}/${f.name}`, sha: blob.sha };
     }),
   );
 
+  // From the commit on it is quick, and stopping halfway would leave files nothing links to.
+  signal?.throwIfAborted();
   // The branch head moves if someone else commits at the same time: then build on the new head.
   for (let attempt = 0; ; attempt++) {
     const ref = await api(config, `/git/ref/heads/${GITHUB_MEDIA_BRANCH}`);

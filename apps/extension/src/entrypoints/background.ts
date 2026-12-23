@@ -1,7 +1,28 @@
 import { defineBackground, browser } from "#imports";
-import type { BackgroundRequest, ScreenshotResponse } from "@/messaging";
+import {
+  STOP_COMMAND,
+  type BackgroundRequest,
+  type PanelRequest,
+  type ScreenshotResponse,
+} from "@/messaging";
 
 export default defineBackground(() => {
+  // Tracker tokens and API keys are in storage.local, which content scripts can read by default.
+  // Speqify's never do, so shut them out: a page that breaks into one finds nothing there.
+  // (Firefox has no such setting.)
+  void browser.storage.local
+    .setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })
+    .catch((err: unknown) => console.warn("[speqify] setAccessLevel failed", err));
+
+  // Stop a recording while the page has the keyboard. The panel that is recording acts on it.
+  // (Opera's manifest has no commands.)
+  browser.commands?.onCommand.addListener((command) => {
+    if (command !== STOP_COMMAND) return;
+    browser.runtime
+      .sendMessage({ type: "SPEQIFY_STOP" } satisfies PanelRequest)
+      .catch(() => {}); // no panel is open, so nothing is recording
+  });
+
   if (import.meta.env.FIREFOX) {
     // Firefox has no sidePanel API; open our sidebar when the toolbar icon is clicked
     // (Alt+S maps to the built-in _execute_sidebar_action command in the manifest).

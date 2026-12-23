@@ -27,14 +27,15 @@ Markdown.
 ```text
 Speqify turns what you see and say into a well-structured issue and files it in your tracker without leaving the page.
 
-Open the side panel, take a screenshot or record the screen while you explain the problem out loud. Speqify transcribes your voice, drafts the title, description, type and labels, and attaches what the page was doing. You review and edit everything, then create the issue in GitHub Issues, Jira Cloud, Linear or GitLab (including self-hosted GitLab) with one click.
+Open the side panel, take a screenshot or record the screen while you explain the problem out loud. Speqify transcribes your voice, drafts the title, description, type, priority and labels, and attaches what the page was doing. You review and edit everything, then create the issue in GitHub Issues, Jira Cloud, Linear or GitLab (including self-hosted GitLab) with one click.
 
 What you get
 • Capture a screenshot, a recording of a tab, window or screen, a dragged area, or a picked element.
 • Talk instead of typing: your voice note is transcribed and turned into a structured draft.
 • Page context comes with it: the page address, console errors and warnings, uncaught errors, failed network requests, and the steps you took (clicks, typing, scrolling, navigation).
 • Ticket templates per issue type, automatic labels picked from the ones your tracker already has, and an option to write the ticket in another language than the one you spoke.
-• GitHub: sign in with GitHub, choose which repositories Speqify may use, and pick the repository for each issue from a list.
+• Pick the project, repository or team for each issue from a list, and look for similar open issues before you create one. For GitHub, sign in with GitHub and choose which repositories Speqify may use.
+• Mark up the screenshot before you send it: arrow, box or blur.
 • Copy the ticket as a prompt for a coding agent such as Claude Code, Cursor or Codex.
 • Optional: blur personal fields, email addresses and phone numbers on the page while you capture (best-effort).
 

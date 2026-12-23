@@ -3,14 +3,23 @@
 // our main thread, and needs no ~0.7 GB download of our own. Speech-to-text still
 // uses Whisper (Nano can't transcribe).
 
+interface Expected {
+  type: "text";
+  languages: string[];
+}
+
 interface LanguageModelApi {
   availability(): Promise<"available" | "downloadable" | "downloading" | "unavailable">;
   create(options?: {
     initialPrompts?: { role: "system" | "user" | "assistant"; content: string }[];
-    temperature?: number;
-    topK?: number;
+    expectedInputs?: Expected[];
+    expectedOutputs?: Expected[];
+    signal?: AbortSignal;
   }): Promise<{
-    prompt(input: string, options?: { responseConstraint?: unknown }): Promise<string>;
+    prompt(
+      input: string,
+      options?: { responseConstraint?: unknown; signal?: AbortSignal },
+    ): Promise<string>;
     destroy?: () => void;
   }>;
 }
@@ -48,46 +57,45 @@ export function nanoUsable(): boolean {
   return cached === "available";
 }
 
-// Mirrors buildDraftSystem's JSON contract. Passed as the Prompt API's
-// `responseConstraint` so Gemini Nano returns schema-valid JSON instead of prose —
-// closing its one weak spot for this task. Chrome builds without structured-output
-// support ignore the option and fall back to prompt-guided JSON.
-const DRAFT_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["type", "title", "description", "labels"],
-  properties: {
-    type: { type: "string", enum: ["bug", "feature", "task", "improvement"] },
-    title: { type: "string" },
-    description: { type: "string" },
-    labels: { type: "array", items: { type: "string" } },
-  },
-};
+/** The languages Gemini Nano reads and writes (Chrome's Prompt API). */
+const LANGUAGES = ["en", "ja", "es", "de", "fr"];
 
-/** The draft schema; with the tracker's labels, `labels` may only hold the ones in the prompt. */
-function draftSchema(labels?: readonly string[]) {
-  if (!labels?.length) return DRAFT_SCHEMA;
-  const allowed = { type: "string", enum: [...labels] };
-  return {
-    ...DRAFT_SCHEMA,
-    properties: { ...DRAFT_SCHEMA.properties, labels: { type: "array", items: allowed } },
-  };
+/** Whether Gemini Nano knows a language; one Speqify couldn't tell gets the benefit of doubt. */
+export function nanoSpeaks(lang?: string): boolean {
+  return !lang || LANGUAGES.includes(lang.toLowerCase().split("-")[0]!);
 }
 
+/** Ask Gemini Nano. `schema` holds it to that JSON, which closes its one weak spot for this
+ *  task; Chrome versions without structured output ignore it and follow the prompt. */
 export async function nanoGenerate(
   system: string,
   user: string,
-  labels?: readonly string[],
+  opts: {
+    schema: object;
+    /** The languages of the note and of the ticket, when known. */
+    languages: { note?: string; ticket?: string };
+    signal?: AbortSignal;
+  },
 ): Promise<string> {
   const api = lm();
   if (!api) throw new Error("Chrome built-in AI is not available");
+  const { note, ticket } = opts.languages;
+  // Chrome refuses a session for a language the model doesn't know, so name only those it does.
+  const known = (lang?: string) => (lang && nanoSpeaks(lang) ? lang : null);
+  const text = (...langs: (string | null)[]): Expected[] => [
+    { type: "text", languages: [...new Set(langs.filter((l) => l !== null))] },
+  ];
   const session = await api.create({
     initialPrompts: [{ role: "system", content: system }],
-    temperature: 0.3,
-    topK: 3,
+    expectedInputs: text("en", known(note)),
+    expectedOutputs: text(known(ticket) ?? known(note) ?? "en"),
+    signal: opts.signal,
   });
   try {
-    return await session.prompt(user, { responseConstraint: draftSchema(labels) });
+    return await session.prompt(user, {
+      responseConstraint: opts.schema,
+      signal: opts.signal,
+    });
   } finally {
     session.destroy?.();
   }

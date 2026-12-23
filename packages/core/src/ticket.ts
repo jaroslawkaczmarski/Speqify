@@ -12,12 +12,11 @@ export type TicketPriority = z.infer<typeof TicketPrioritySchema>;
  */
 export const TicketSchema = z.object({
   title: z.string().min(1).max(256),
-  /** Markdown body — the "what / why". Repro + criteria live in their own fields. */
+  /** Markdown body: the whole issue text, steps to reproduce and acceptance criteria included. */
   description: z.string().default(""),
   type: TicketTypeSchema.default("task"),
+  /** null: not set, so the tracker's own default applies. */
   priority: TicketPrioritySchema.nullable().default(null),
-  stepsToReproduce: z.array(z.string()).default([]),
-  acceptanceCriteria: z.array(z.string()).default([]),
   labels: z.array(z.string()).default([]),
 });
 
@@ -29,8 +28,6 @@ export function emptyTicket(): Ticket {
     description: "",
     type: "task",
     priority: null,
-    stepsToReproduce: [],
-    acceptanceCriteria: [],
     labels: [],
   };
 }

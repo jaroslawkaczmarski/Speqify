@@ -135,6 +135,7 @@ export const Icons = {
     />
   ),
   Crop: (p: IconProps) => <Icon {...p} d="M6 2v16h16M2 6h16v16" />,
+  Search: (p: IconProps) => <Icon {...p} d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.5 4.5" />,
   Edit: (p: IconProps) => <Icon {...p} d="M4 20h4l10-10-4-4L4 16v4zM13 6l4 4" />,
   Trash: (p: IconProps) => (
     <Icon

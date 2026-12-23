@@ -13,10 +13,14 @@ import {
   describeStep,
   type CaptureContext,
   type Ticket,
+  type TicketPriority,
   type TicketType,
   type TrackerKind,
 } from "@speqify/core";
-import { RepoSwitch } from "./RepoSwitch";
+import type { FiledIssue } from "./drafts-db";
+import { Markup } from "./Markup";
+import { ProjectSwitch } from "./ProjectSwitch";
+import { SimilarIssues } from "./SimilarIssues";
 
 export type IncludeFlags = { errors: boolean; network: boolean; steps: boolean };
 
@@ -95,6 +99,13 @@ const TYPE_OPTS: { id: TicketType; label: string; color: string; bg: string }[] 
   { id: "task", label: "Task", color: "#075985", bg: "#E0F2FE" },
   { id: "feature", label: "Feature", color: "#6D28D9", bg: "#EDE9FE" },
   { id: "improvement", label: "Improve", color: "#047857", bg: "#D1FAE5" },
+];
+
+const PRIORITIES: { id: TicketPriority; label: string }[] = [
+  { id: "urgent", label: "Urgent" },
+  { id: "high", label: "High" },
+  { id: "medium", label: "Medium" },
+  { id: "low", label: "Low" },
 ];
 
 const LOGO: Record<TrackerKind, (p: { size?: number }) => React.JSX.Element> = {
@@ -462,10 +473,12 @@ export function Review({
   includeVideo,
   onIncludeVideo,
   context,
+  onScreenshot,
   include,
   onInclude,
   onSettings,
   fromQueue,
+  filed,
 }: {
   draft: Ticket;
   onChange: (t: Ticket) => void;
@@ -481,16 +494,21 @@ export function Review({
   includeVideo?: boolean;
   onIncludeVideo?: (v: boolean) => void;
   context?: CaptureContext;
+  /** The user drew on the screenshot. */
+  onScreenshot: (image: string) => void;
   include: IncludeFlags;
   onInclude: (i: IncludeFlags) => void;
   onSettings?: (section?: string) => void;
   /** Set when the draft was written by the user's agent and opened from the agent queue. */
   fromQueue?: { agent: string | null; onBackToQueue: () => void; onAskAgain: () => void };
+  /** The issue this capture was already created as, if any. */
+  filed?: FiledIssue | null;
 }) {
   const screenshot = context?.screenshot;
   const [labelDraft, setLabelDraft] = useState("");
   const [showVideo, setShowVideo] = useState(false);
   const [showShot, setShowShot] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const videoButton = useRef<HTMLButtonElement>(null);
   const shotButton = useRef<HTMLButtonElement>(null);
@@ -527,6 +545,26 @@ export function Review({
               Written by {fromQueue.agent ?? "your agent"}
             </span>
           </div>
+        )}
+        {filed && (
+          <p
+            style={{
+              margin: "14px 19px 0",
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "var(--sp-warn-bg)",
+              border: "1px solid #FDE68A",
+              color: "var(--sp-warn)",
+              fontSize: 14,
+              lineHeight: 1.45,
+            }}
+          >
+            This capture is already in your tracker as{" "}
+            <a href={filed.url} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>
+              {filed.key}
+            </a>
+            . Creating it again makes a second issue.
+          </p>
         )}
         {/* attachments */}
         <div style={{ padding: "17px 19px 0", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -721,6 +759,7 @@ export function Review({
               className="sp-input"
               style={{ fontWeight: 600, fontSize: 17 }}
             />
+            {destination && <SimilarIssues title={draft.title} />}
           </div>
 
           <div style={{ marginBottom: 17 }}>
@@ -740,6 +779,26 @@ export function Review({
           </div>
 
           {context && <CapturedContext ctx={context} include={include} onInclude={onInclude} />}
+
+          <div style={{ marginBottom: 17 }}>
+            <FieldLabel label="Priority" hint="Optional" htmlFor={`${id}-priority`} />
+            <select
+              id={`${id}-priority`}
+              className="sp-input"
+              style={{ fontSize: 14, height: 38, padding: "0 12px" }}
+              value={draft.priority ?? ""}
+              onChange={(e) =>
+                onChange({ ...draft, priority: (e.target.value as TicketPriority) || null })
+              }
+            >
+              <option value="">Not set</option>
+              {PRIORITIES.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div style={{ marginBottom: 5 }}>
             <FieldLabel label="Labels" hint="Optional" htmlFor={`${id}-label`} />
@@ -825,13 +884,7 @@ export function Review({
                     <div style={{ fontSize: 15, fontWeight: 600 }}>{destination.name}</div>
                     <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>{destination.sub}</div>
                   </div>
-                  {destination.kind === "github" ? (
-                    <RepoSwitch draft={draft} onChange={onChange} />
-                  ) : (
-                    <span className="sp-chip sp-chip-success" style={{ height: 24, fontSize: 13 }}>
-                      <Icons.Check size={12} stroke={2.4} /> From settings
-                    </span>
-                  )}
+                  <ProjectSwitch draft={draft} onChange={onChange} />
                 </div>
               );
             })()
@@ -940,18 +993,47 @@ export function Review({
       )}
 
       {showShot && screenshot && (
-        <Preview label="Screenshot" onClose={() => setShowShot(false)} returnFocus={shotButton}>
-          <img
-            src={screenshot}
-            alt="The captured screenshot"
-            style={{
-              width: "100%",
-              maxHeight: "78vh",
-              objectFit: "contain",
-              borderRadius: 12,
-              background: "#000",
-            }}
-          />
+        <Preview
+          label="Screenshot"
+          onClose={() => {
+            setDrawing(false);
+            setShowShot(false);
+          }}
+          returnFocus={shotButton}
+          actions={
+            !drawing && (
+              <button
+                type="button"
+                className="sp-btn sp-btn-secondary sp-btn-sm"
+                onClick={() => setDrawing(true)}
+              >
+                <Icons.Edit size={14} /> Mark up
+              </button>
+            )
+          }
+        >
+          {drawing ? (
+            <Markup
+              image={screenshot}
+              onCancel={() => setDrawing(false)}
+              onSave={(image) => {
+                onScreenshot(image);
+                setDrawing(false);
+              }}
+            />
+          ) : (
+            <img
+              src={screenshot}
+              alt="The captured screenshot"
+              style={{
+                width: "100%",
+                maxHeight: "78vh",
+                objectFit: "contain",
+                borderRadius: 12,
+                background: "#000",
+              }}
+            />
+          )}
         </Preview>
       )}
     </>

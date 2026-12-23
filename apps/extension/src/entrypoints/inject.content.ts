@@ -80,28 +80,45 @@ function install() {
     });
   });
 
+  // Only requests that failed get here. `status` 0: no answer came.
   const recordNet = (method: string, url: string, status: number) => {
     // Drop the query string/fragment before buffering — they often carry tokens.
     const safeUrl = url.replace(/[?#].*$/, "").slice(0, 500);
     post({
       source: CAPTURE_SOURCE,
       kind: "network",
-      entry: { method: method.toUpperCase(), url: safeUrl, status, ok: status >= 200 && status < 400, at: Date.now() },
+      entry: { method: method.toUpperCase(), url: safeUrl, status, ok: false, at: Date.now() },
     });
+  };
+
+  // Requests still open when the page goes away are cut off by the browser, not by a fault.
+  let leaving = false;
+  window.addEventListener("pagehide", () => (leaving = true));
+  window.addEventListener("pageshow", () => (leaving = false));
+
+  /** The page called the request off itself (a new search replaced it, a view closed). Running
+   *  into the page's own time limit is a failure all the same. */
+  const calledOff = (err: unknown, signal: AbortSignal | null | undefined) => {
+    const reason: unknown = signal?.aborted ? signal.reason : err;
+    const name = (reason as { name?: unknown } | null)?.name;
+    return signal?.aborted ? name !== "TimeoutError" : name === "AbortError";
   };
 
   // fetch — record only failures to keep the buffer signal-rich.
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
-      const url = input instanceof Request ? input.url : String(input);
+      const request = input instanceof Request ? input : null;
+      const method = init?.method ?? request?.method ?? "GET";
+      const url = request?.url ?? String(input);
       try {
         const res = await origFetch(input as RequestInfo, init);
-        if (!res.ok) recordNet(method, url, res.status);
+        // Not `!res.ok`: the browser hides the outcome of no-cors requests (analytics, beacons)
+        // and unfollowed redirects as status 0, which says nothing about a failure.
+        if (res.status >= 400) recordNet(method, url, res.status);
         return res;
       } catch (err) {
-        recordNet(method, url, 0);
+        if (!leaving && !calledOff(err, init?.signal ?? request?.signal)) recordNet(method, url, 0);
         throw err;
       }
     };
@@ -122,10 +139,20 @@ function install() {
     };
     XHR.prototype.send = function (this: XMLHttpRequest, ...args: unknown[]) {
       const meta = (this as XMLHttpRequest & { __speqify?: { method: string; url: string } }).__speqify;
-      this.addEventListener("loadend", () => {
-        if (meta && this.status >= 400) recordNet(meta.method, meta.url, this.status);
-        if (meta && this.status === 0) recordNet(meta.method, meta.url, 0);
-      });
+      if (meta) {
+        const done = new AbortController(); // the object can be opened and sent again
+        const on = (event: string, fn: () => void) =>
+          this.addEventListener(event, fn, { signal: done.signal });
+        const failed = () => {
+          if (!leaving) recordNet(meta.method, meta.url, 0);
+        };
+        on("load", () => {
+          if (this.status >= 400) recordNet(meta.method, meta.url, this.status);
+        });
+        on("error", failed);
+        on("timeout", failed);
+        on("loadend", () => done.abort()); // also after "abort", which is the page's own doing
+      }
       return send.apply(this, args as unknown as Parameters<typeof send>);
     };
   }

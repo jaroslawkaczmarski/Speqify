@@ -8,13 +8,14 @@ Speqify is a developer tool for turning a bug you see on a web page into an issu
 
 - Capture the whole tab, a region you drag, or a single element, as a recording or a screenshot; the URL, viewport, and DOM path are attached.
 - Voice notes are transcribed in dozens of languages: by Whisper in your browser, by a speech server on your computer (full-size Whisper models, e.g. with Speaches, LocalAI or whisper.cpp), or by a cloud speech API.
-- AI drafts the title, description, type, and labels; everything stays editable before you send it.
+- AI drafts the title, description, type, priority, and labels; everything stays editable before you send it.
 - Agent mode: your own AI agent (Claude Code, Codex, Claude Desktop, or any MCP client) writes the issues. Record bugs back to back, then ask the agent to file them; it reads each transcribed note, the page details, the screenshot, and frames from the recording through the local `speqify-mcp` connector, and Speqify creates the issues with your own tracker connection, so the agent never gets your tracker token.
 - Page context goes into the issue: console errors, failed requests, and the steps you took (clicks, typing, page changes).
 - Optional "Blur personal data" blurs form fields, email addresses, and phone numbers on the page while you capture and hides them in the recorded steps. It is best-effort: iframes, canvas, and images are not covered.
 - Copy the issue and its page context as a ready-made prompt for a coding agent.
 - Auto-translate: record in Polish, French, or German, and Speqify ships the final ticket in your working language.
-- Keyboard shortcut: Alt+S (Option+S on a Mac) opens Speqify on any page.
+- Before you send: mark up the screenshot (arrow, box, blur), look for similar open issues, and pick the project, repository, or team from a list.
+- Keyboard shortcuts: Alt+S (Option+S on a Mac) opens Speqify on any page; Alt+Shift+S stops a recording.
 
 ## Supported trackers
 

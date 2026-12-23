@@ -16,6 +16,7 @@ export interface ConsoleEntry {
 export interface NetworkEntry {
   method: string;
   url: string;
+  /** The HTTP status; 0 when no response came (blocked, offline, connection dropped). */
   status: number;
   ok: boolean;
   /** epoch ms */
@@ -34,13 +35,40 @@ export interface ElementInfo {
   rect?: { x: number; y: number; w: number; h: number };
 }
 
+/** What an element is to the person using it, in words an issue can use. */
+export type ElementRole =
+  | "button"
+  | "link"
+  | "tab"
+  | "menu item"
+  | "option"
+  | "checkbox"
+  | "radio button"
+  | "switch"
+  | "field"
+  | "dropdown"
+  | "slider"
+  | "image"
+  | "file picker";
+
 /**
  * A single observed user interaction, recorded while "Record reproduction steps"
  * is on. Timestamps are epoch ms; the UI renders them relative to the first step.
+ * `target` is a CSS path; `text` / `name` is what the user sees on the element (steps saved
+ * by 0.7 and earlier have no `role`, `name` or `checked`).
  */
 export type ReproStep =
-  | { kind: "click"; at: number; target: string; text?: string }
-  | { kind: "input"; at: number; target: string; value?: string }
+  | { kind: "click"; at: number; target: string; text?: string; role?: ElementRole }
+  | {
+      kind: "input";
+      at: number;
+      target: string;
+      value?: string;
+      name?: string;
+      role?: ElementRole;
+      /** For checkboxes, radio buttons and switches: what it was set to. */
+      checked?: boolean;
+    }
   | { kind: "nav"; at: number; url: string }
   | { kind: "key"; at: number; key: string }
   | { kind: "scroll"; at: number; y: number };

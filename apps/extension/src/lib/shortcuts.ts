@@ -18,14 +18,18 @@ export const SHORTCUTS: Record<string, { label: string; keys: string[] }> = {
   // Opera gives extensions no way to open their sidebar panel, so there's no open shortcut there.
   ...(import.meta.env.OPERA ? {} : { capture: { label: "Open capture", keys: [KEYS.alt, "S"] } }),
   mute: { label: "Toggle microphone", keys: [KEYS.alt, "M"] },
-  stop: { label: "Stop & attach", keys: [KEYS.alt, KEYS.shift, "S"] },
+  stop: {
+    // Opera's manifest has no commands, so there the shortcut works only in the panel.
+    label: import.meta.env.OPERA ? "Stop & attach" : "Stop & attach (also from the page)",
+    keys: [KEYS.alt, KEYS.shift, "S"],
+  },
   create: { label: "Create issue", keys: [KEYS.mod, KEYS.enter] },
   cancel: { label: "Cancel / back", keys: [KEYS.esc] },
 };
 
-/** Where the user opens Speqify or changes its open shortcut, per browser. */
+/** Where the user opens Speqify or changes the shortcuts that work outside it, per browser. */
 export const OPEN_HINT = import.meta.env.OPERA
   ? "Open Speqify from its icon in Opera's sidebar."
   : import.meta.env.FIREFOX
-    ? "Open capture is rebindable in about:addons → ⚙ → Manage Extension Shortcuts."
-    : "Open capture is rebindable at chrome://extensions/shortcuts.";
+    ? "Open capture and Stop are rebindable in about:addons → ⚙ → Manage Extension Shortcuts."
+    : "Open capture and Stop are rebindable at chrome://extensions/shortcuts.";

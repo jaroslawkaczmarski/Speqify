@@ -40,7 +40,7 @@ export function Drafts({
       >
         <h1 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>No drafts yet</h1>
         <div style={{ fontSize: 15, color: "var(--sp-text-3)", maxWidth: 288 }}>
-          Captures you save before sending appear here so you can resume them later.
+          Captures you haven’t sent yet appear here, so you can resume them later.
         </div>
         <button className="sp-btn sp-btn-secondary sp-btn-sm" onClick={onBack}>
           Back to capture
@@ -123,6 +123,8 @@ export function Drafts({
                 <div style={{ fontSize: 13, color: "var(--sp-text-3)" }}>
                   {ago(d.createdAt)}
                   {d.video ? " · video" : ""}
+                  {d.filed ? ` · created as ${d.filed.key}` : ""}
+                  {d.undrafted ? " · not drafted yet" : ""}
                 </div>
               </button>
               <button
