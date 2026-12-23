@@ -90,6 +90,10 @@ export function nameOf(el: Element, masker: Masker): string | undefined {
     .filter((ref) => ref !== null);
   const labels: Element[] = [...((el as HTMLInputElement).labels ?? [])];
 
+  /** The first match inside the element that the blur doesn't hide. */
+  const shown = (selector: string) =>
+    [...el.querySelectorAll(selector)].find((inner) => !masker.isHidden(inner));
+
   const candidates: (() => string)[] = [
     () => byId.map((ref) => shownText(ref, masker)).join(" "),
     () => el.getAttribute("aria-label") ?? "",
@@ -97,8 +101,8 @@ export function nameOf(el: Element, masker: Masker): string | undefined {
     () => (isField ? (el.getAttribute("placeholder") ?? "") : ""),
     // A field's own text is what was typed into it, not its name.
     () => (isField ? "" : buttonValue(el) || shownText(el, masker)),
-    () => el.getAttribute("alt") ?? el.querySelector("img[alt]")?.getAttribute("alt") ?? "",
-    () => el.getAttribute("title") ?? el.querySelector("svg title")?.textContent ?? "",
+    () => el.getAttribute("alt") ?? shown("img[alt]")?.getAttribute("alt") ?? "",
+    () => el.getAttribute("title") ?? shown("svg title")?.textContent ?? "",
   ];
   for (const candidate of candidates) {
     const text = candidate().replace(/\s+/g, " ").trim();

@@ -398,18 +398,23 @@ export function useCaptureFlow({
     }
   };
 
+  /** The capture this render shows. An edit that comes late (labels read from the tracker, a
+   *  picture being marked up) is an edit of this one, whatever has been opened since. */
+  const shown = runRef.current;
+
   const edit = (ticket: Ticket) => {
+    if (!shown || shown.over) return;
     setDraft(ticket);
-    const run = runRef.current;
-    run?.edit(ticket);
+    shown.edit(ticket);
     // The user writes it now, not the agent it was queued for.
-    if (run?.record.queue && !agentWrites()) void run.update({ queue: undefined });
+    if (shown.record.queue && !agentWrites()) void shown.update({ queue: undefined });
   };
 
   /** The user drew on the screenshot. */
   const editContext = (next: CaptureContext) => {
+    if (!shown || shown.over) return;
     setContext(next);
-    void runRef.current?.update({ context: next });
+    void shown.update({ context: next });
   };
 
   // ── Leaving ───────────────────────────────────────────────────────────────

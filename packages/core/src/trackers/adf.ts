@@ -16,6 +16,9 @@ import {
   type AdfNode,
 } from "./markdown-adf.js";
 
+/** Jira refuses a description longer than this, counted on the document as JSON. */
+const JIRA_MAX_CHARS = 32_767;
+
 /** Build a Jira ADF description document from a Ticket (+ optional context). */
 export function composeAdf(
   ticket: Ticket,
@@ -40,29 +43,39 @@ export function composeAdf(
 
   content.push(...markdownToAdf(ticket.description));
 
-  const tech = technicalText(context);
-  if (tech) {
-    content.push({
-      type: "heading",
-      attrs: { level: 2 },
-      content: [adfText("Technical context")],
-    });
-    content.push(adfCodeBlock(tech, "text"));
-  }
+  if (context) content.push(...technicalContext(context, JIRA_MAX_CHARS - size(content)));
 
   if (content.length === 0) content.push(adfParagraph([]));
   return { type: "doc", version: 1, content };
 }
 
-function technicalText(context?: CaptureContext): string {
-  if (!context) return "";
+const size = (nodes: AdfNode[]) =>
+  JSON.stringify({ type: "doc", version: 1, content: nodes }).length;
+
+/** What was captured, in at most `room` characters: stacks give way first, then the end. */
+function technicalContext(context: CaptureContext, room: number): AdfNode[] {
+  const nodes = (text: string): AdfNode[] => [
+    { type: "heading", attrs: { level: 2 }, content: [adfText("Technical context")] },
+    adfCodeBlock(text, "text"),
+  ];
+  const fits = (text: string) => size(nodes(text)) <= room;
+  let text = technicalText(context, true);
+  if (!fits(text)) text = technicalText(context, false);
+  if (fits(text)) return nodes(text);
+  const lines = text.split("\n");
+  const shortened = () => [...lines, "… (the rest didn't fit in Jira)"].join("\n");
+  while (lines.length && !fits(shortened())) lines.pop();
+  return lines.length ? nodes(shortened()) : [];
+}
+
+function technicalText(context: CaptureContext, stacks: boolean): string {
   const h = selectContextHighlights(context);
   const lines: string[] = [`URL: ${h.pageUrl}`, `UA: ${context.page.userAgent}`];
   if (h.element) lines.push(`Element: ${h.element}`);
   for (const e of h.jsErrors) {
     lines.push(`JS error: ${e.message}`);
     // The stack says where in the code it broke; its first line often repeats the message.
-    for (const l of e.stack?.split("\n") ?? [])
+    for (const l of (stacks && e.stack?.split("\n")) || [])
       if (l.trim() && !l.includes(e.message)) lines.push(`    ${l.trim()}`);
   }
   for (const n of h.failedRequests) lines.push(`Failed request: ${describeRequest(n)}`);

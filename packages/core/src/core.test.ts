@@ -163,6 +163,43 @@ describe("composeMarkdown with observed steps", () => {
   });
 });
 
+describe("composeAdf with a lot of context", () => {
+  it("stays within what Jira accepts, and gives up stacks before steps", () => {
+    const ctx = emptyContext({
+      url: "https://x.test/",
+      title: "X",
+      userAgent: "UA",
+      viewport: { w: 1, h: 1, dpr: 1 },
+    });
+    const frame = `  at a (https://x.test/assets/${"chunk-".repeat(40)}.js:1:23456)`;
+    ctx.errors = Array.from({ length: 10 }, (_, i) => ({
+      message: `Error "${i}"`,
+      stack: Array(30).fill(frame).join("\n"),
+      at: i,
+    }));
+    ctx.console = Array.from({ length: 10 }, (_, i) => ({
+      level: "error" as const,
+      message: "x".repeat(1000),
+      at: i,
+    }));
+    ctx.steps = Array.from({ length: 60 }, (_, i) => ({
+      kind: "click" as const,
+      at: i,
+      target: "#go",
+      text: `Button ${i}`,
+    }));
+    const doc = JSON.stringify(composeAdf(ticket, ctx));
+    expect(doc.length).toBeLessThanOrEqual(32_767);
+    expect(doc).toContain("Button 59");
+    expect(doc).not.toContain("chunk-");
+
+    const wordy = { ...ticket, description: "word ".repeat(5000) };
+    const cut = JSON.stringify(composeAdf(wordy, ctx));
+    expect(cut.length).toBeLessThanOrEqual(32_767);
+    expect(cut).toContain("didn't fit");
+  });
+});
+
 describe("redactUrl", () => {
   it("keeps web addresses without query and fragment", () => {
     expect(redactUrl("https://x.test/a/b?token=1#c")).toBe("https://x.test/a/b");

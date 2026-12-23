@@ -47,8 +47,12 @@ export function App() {
   // A recording cut short by the panel closing becomes a draft with what there is of it.
   useEffect(() => {
     rescueRecordings().then(
-      (n) => {
-        if (!n) return;
+      ({ rescued, problem }) => {
+        if (problem)
+          flow.setError(
+            `Speqify was closed while it was recording, and couldn’t put that recording in your drafts (${problem}). If storage is full, delete drafts you don’t need and open Speqify again.`,
+          );
+        if (!rescued) return;
         refresh();
         flow.setNotice(
           "Speqify was closed while it was recording. What it had recorded is in your drafts.",

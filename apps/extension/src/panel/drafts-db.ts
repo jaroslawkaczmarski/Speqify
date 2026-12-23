@@ -59,6 +59,9 @@ export interface DraftRecord {
   undrafted?: boolean;
   /** Being recorded right now: the video is still in pieces (see `appendPiece`). */
   recording?: boolean;
+  /** What its pieces on disk are, when they were never joined: the panel closed while recording.
+   *  Only this file looks at it; `video` or `audio` holds the joined file. */
+  inPieces?: "video" | "audio";
   /** Its issue was created, but the capture is kept (a recording that couldn't be attached, or
    *  the panel closed before it finished). */
   filed?: FiledIssue;
@@ -138,12 +141,37 @@ const join = (row: DraftRecord, media: MediaRow | undefined): DraftRecord => ({
   audio: media ? media.audio : (row.audio ?? null),
 });
 
+interface PieceRow {
+  id: string;
+  n: number;
+  piece: Blob;
+}
+
 const piecesOf = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity]);
 
+/** Hand over the capture with its sound and video; `row` as it was read in this transaction. */
+function withMedia(
+  s: Stores,
+  row: DraftRecord,
+  media: MediaRow | undefined,
+  got: (rec: DraftRecord) => void,
+) {
+  const kind = row.inPieces;
+  if (!kind) return got(join(row, media));
+  const req = s.pieces.getAll(piecesOf(row.id)) as IDBRequest<PieceRow[]>;
+  req.onsuccess = () => {
+    const pieces = req.result.map((p) => p.piece);
+    const file = pieces[0] ? new Blob(pieces, { type: pieces[0].type }) : null;
+    got({ ...row, video: null, audio: null, [kind]: file });
+  };
+}
+
 function put(s: Stores, rec: DraftRecord, mediaChanged: boolean) {
-  s.drafts.put({ ...rec, video: null, audio: null });
-  if (!rec.recording) s.pieces.delete(piecesOf(rec.id)); // saved whole
+  const row = { ...rec, video: null, audio: null };
+  if (mediaChanged) delete row.inPieces; // from here on, it's in `media`
+  s.drafts.put(row);
   if (!mediaChanged) return;
+  if (!rec.recording) s.pieces.delete(piecesOf(rec.id)); // saved whole
   if (rec.video || rec.audio)
     s.media.put({
       id: rec.id,
@@ -175,13 +203,15 @@ export async function updateDraft(
     const row = s.drafts.get(id) as IDBRequest<DraftRecord | undefined>;
     const media = s.media.get(id) as IDBRequest<MediaRow | undefined>;
     media.onsuccess = () => {
-      if (!row.result) return;
-      const current = join(row.result, media.result);
-      const next = fn(current);
-      if (!next) return;
-      const inline = Boolean(row.result.video || row.result.audio);
-      put(s, next, inline || next.video !== current.video || next.audio !== current.audio);
-      done(next);
+      const { result } = row;
+      if (!result) return;
+      withMedia(s, result, media.result, (current) => {
+        const next = fn(current);
+        if (!next) return;
+        const inline = Boolean(result.video || result.audio);
+        put(s, next, inline || next.video !== current.video || next.audio !== current.audio);
+        done(next);
+      });
     };
   });
   return saved ?? null;
@@ -192,7 +222,7 @@ export async function getDraft(id: string): Promise<DraftRecord | null> {
     const row = s.drafts.get(id) as IDBRequest<DraftRecord | undefined>;
     const media = s.media.get(id) as IDBRequest<MediaRow | undefined>;
     media.onsuccess = () => {
-      if (row.result) done(join(row.result, media.result));
+      if (row.result) withMedia(s, row.result, media.result, done);
     };
   });
   return found ?? null;
@@ -205,18 +235,22 @@ export async function listDrafts(): Promise<DraftRecord[]> {
     const media = s.media.getAll() as IDBRequest<MediaRow[]>;
     media.onsuccess = () => {
       const byId = new Map(media.result.map((m) => [m.id, m]));
-      done(rows.result.map((r) => join(r, byId.get(r.id))));
+      const all: DraftRecord[] = [];
+      done(all); // filled before the transaction ends
+      for (const r of rows.result) withMedia(s, r, byId.get(r.id), (rec) => all.push(rec));
     };
   });
   return (all ?? []).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function deleteDraft(id: string): Promise<void> {
-  await tx("readwrite", (s) => {
-    s.drafts.delete(id);
-    s.media.delete(id);
-    s.pieces.delete(piecesOf(id));
-  });
+  await tx("readwrite", (s) => remove(s, id));
+}
+
+function remove(s: Stores, id: string) {
+  s.drafts.delete(id);
+  s.media.delete(id);
+  s.pieces.delete(piecesOf(id));
 }
 
 // ── A recording in progress ────────────────────────────────────────────────
@@ -251,29 +285,42 @@ export function holdRecording(id: string): Promise<() => void> {
 /**
  * Turn recordings cut short by the panel closing into saved drafts with what was recorded up to
  * then. A recording another window's panel is still making is left alone: that panel holds its
- * lock. Resolves to how many were rescued.
+ * lock. The pieces stay where they are, so this works with no space left on the disk too.
+ * Resolves to how many were rescued, and why others weren't.
  */
-export async function rescueRecordings(): Promise<number> {
+export async function rescueRecordings(): Promise<{ rescued: number; problem?: string }> {
   let rescued = 0;
+  let problem: string | undefined;
   for (const { id } of (await listDrafts()).filter((d) => d.recording)) {
-    await navigator.locks.request(recordingLock(id), { ifAvailable: true }, async (lock) => {
-      if (!lock) return;
-      const pieces = await tx<{ piece: Blob }[]>("readonly", (s, done) => {
-        const req = s.pieces.getAll(piecesOf(id)) as IDBRequest<{ piece: Blob }[]>;
-        req.onsuccess = () => done(req.result);
+    try {
+      await navigator.locks.request(recordingLock(id), { ifAvailable: true }, async (lock) => {
+        if (lock && (await rescue(id))) rescued++;
       });
-      const type = pieces?.[0]?.piece.type;
-      const file = type && new Blob(pieces.map((p) => p.piece), { type });
-      const saved = await updateDraft(id, (d) => {
-        if (!d.recording) return null;
-        const over = { ...d, recording: undefined };
-        // A voice note over a screenshot, or a screen recording.
-        if (file) return type.startsWith("audio/") ? { ...over, audio: file } : { ...over, video: file };
-        return d.context?.screenshot ? { ...over, undrafted: undefined } : null;
-      });
-      if (saved) rescued++;
-      else await deleteDraft(id); // closed before anything was recorded
-    });
+    } catch (e) {
+      problem = e instanceof Error ? e.message : String(e);
+    }
   }
-  return rescued;
+  return { rescued, problem };
+}
+
+/** Read and written in one transaction: since the list was read, the panel recording it may have
+ *  saved it whole, or another one rescued it. */
+async function rescue(id: string): Promise<boolean> {
+  const kept = await tx<boolean>("readwrite", (s, done) => {
+    const row = s.drafts.get(id) as IDBRequest<DraftRecord | undefined>;
+    const first = s.pieces.get(piecesOf(id)) as IDBRequest<PieceRow | undefined>;
+    first.onsuccess = () => {
+      if (!row.result?.recording) return;
+      const { recording: _, ...rec } = row.result;
+      if (first.result) {
+        // A voice note over a screenshot, or a screen recording.
+        const inPieces = first.result.piece.type.startsWith("audio/") ? "audio" : "video";
+        s.drafts.put({ ...rec, inPieces } satisfies DraftRecord);
+      } else if (rec.context?.screenshot) {
+        s.drafts.put({ ...rec, undrafted: undefined } satisfies DraftRecord);
+      } else return remove(s, id); // closed before anything was recorded
+      done(true);
+    };
+  });
+  return kept ?? false;
 }

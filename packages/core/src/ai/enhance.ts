@@ -7,6 +7,11 @@ const CONTEXT_CAP = 10;
 /** Steps kept for a person (an issue), and for a model that reads a prompt. */
 const ISSUE_STEPS = 60;
 const PROMPT_STEPS = 15;
+/** The longest message and line of a stack kept, and the lines of a stack: trackers limit how
+ *  long an issue may be, and one minified bundle's stack can take all of it. */
+const MESSAGE_CHARS = 1000;
+const STACK_LINES = 10;
+const STACK_LINE_CHARS = 200;
 
 export interface ContextHighlights {
   /** Page URL with query/fragment stripped. */
@@ -34,13 +39,13 @@ export function selectContextHighlights(
     pageUrl: redactUrl(ctx.page.url),
     element: ctx.element?.selector,
     jsErrors: ctx.errors.slice(-CONTEXT_CAP).map((e) => ({
-      message: scrubSecrets(e.message),
-      stack: e.stack ? scrubSecrets(e.stack) : undefined,
+      message: cut(scrubSecrets(e.message), MESSAGE_CHARS),
+      stack: e.stack ? shortStack(scrubSecrets(e.stack)) : undefined,
     })),
     consoleErrors: ctx.console
       .filter((c) => c.level === "error" || c.level === "warn")
       .slice(-CONTEXT_CAP)
-      .map((c) => ({ level: c.level, message: scrubSecrets(c.message) })),
+      .map((c) => ({ level: c.level, message: cut(scrubSecrets(c.message), MESSAGE_CHARS) })),
     failedRequests: ctx.network
       .filter((n) => !n.ok)
       .slice(-CONTEXT_CAP)
@@ -48,6 +53,18 @@ export function selectContextHighlights(
     steps: steps.map(scrubStep),
     stepsLeftOut: leftOut,
   };
+}
+
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+
+/** The top of the stack. A long line loses its middle: it ends with the file, line and column. */
+function shortStack(stack: string): string {
+  const half = STACK_LINE_CHARS / 2;
+  return stack
+    .split("\n")
+    .slice(0, STACK_LINES)
+    .map((l) => (l.length > STACK_LINE_CHARS ? `${l.slice(0, half)}…${l.slice(1 - half)}` : l))
+    .join("\n");
 }
 
 /**

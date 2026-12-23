@@ -134,6 +134,14 @@ test.describe("blur personal data", () => {
     await page.click("#contact");
     await page.click("#long");
     await page.click(".customer-name");
+    // A button whose only name is the text of a picture the user asked to blur.
+    await page.evaluate(() =>
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<button id="avatar"><img class="customer-name" alt="Anna Nowak" /></button>',
+      ),
+    );
+    await page.click("#avatar");
     await stopRecording(panel);
     expect(await capturedSteps(panel)).toEqual([
       'Type "write to ••• now" in the field #plain',
@@ -141,6 +149,7 @@ test.describe("blur personal data", () => {
       'Click "Contact: •••"',
       'Click the "Contact us at ••• today" button',
       "Click html > body > div:nth-of-type(4)",
+      "Click the button #avatar",
     ]);
   });
 });
