@@ -76,7 +76,7 @@ services:
   # Browser tests (apps/extension/e2e), run by hand before a release, not on push. The image
   # tag must equal the @playwright/test version in apps/extension/package.json.
   # E2E_WHISPER=1 adds the on-device transcription test (downloads ~0.4 GB of models).
-  # E2E_DRAFT=1 adds the drafting quality check (e2e/draft-quality.spec.ts; E2E_DRAFT_TIERS=light,medium,
+  # E2E_DRAFT=1 adds the drafting quality check (e2e/draft-quality.spec.ts; E2E_DRAFT_TIERS=light,quick,medium,
   # or E2E_DRAFT_MODELS=<Hugging Face ids> to try other models).
   e2e:
     <<: *node

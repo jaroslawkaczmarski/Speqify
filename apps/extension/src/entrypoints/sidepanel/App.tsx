@@ -259,7 +259,9 @@ export function App() {
               onCancel={flow.discard}
             />
           )}
-          {state === "transcribing" && <Transcribing phase={flow.phase} onCancel={leave} />}
+          {state === "transcribing" && (
+            <Transcribing phase={flow.phase} writing={flow.writing} onCancel={leave} />
+          )}
           {state === "queued" && (
             <Queued
               item={drafts.find((d) => d.id === flow.record?.id) ?? null}

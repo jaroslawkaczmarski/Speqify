@@ -42,7 +42,8 @@ cloud endpoint only if you want to. Settings → Voice & AI picks each half sepa
 
 - **A small model in your browser (default):** a Qwen3 model via Transformers.js, or Chrome's
   built-in **Gemini Nano** where available. Nano drafts in English, German, French, Spanish and
-  Japanese only, so other languages go to Qwen once you download it; Settings can pick one.
+  Japanese only, so other languages go to Qwen once you download it; Settings can pick one, and
+  offers a quicker 8-bit Qwen to computers without WebGPU.
 - **A model server on your computer:** Ollama, LM Studio, llama.cpp or any OpenAI-compatible
   server.
 - **A cloud API:** OpenAI directly, **OpenRouter** (for hosted Claude or Gemini), or any

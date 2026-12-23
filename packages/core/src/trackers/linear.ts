@@ -1,9 +1,9 @@
 import { matchTypeLabel } from "./fields.js";
 import { composeMarkdown, type InWords } from "./format.js";
 import { pickLabels } from "./labels.js";
-import { dataUrlToBlob, errorText, recordingName, screenshotName } from "./media.js";
+import { errorText, recordingName } from "./media.js";
 import type { Ticket } from "../ticket.js";
-import { createIssue, tryUpload } from "./request.js";
+import { createIssue, uploadBoth } from "./request.js";
 import { TrackerError, type LinearConfig, type SubmitInput, type SubmitResult } from "./types.js";
 
 const MUTATION = `mutation Create($input: IssueCreateInput!) {
@@ -108,24 +108,14 @@ export async function submitLinear(
   input: SubmitInput,
 ): Promise<SubmitResult> {
   const warnings: string[] = [];
-  const { labelIds, inWords, labelWarnings } = await chooseLabels(config, input);
+  const [{ labelIds, inWords, labelWarnings }, { screenshot, recording }] = await Promise.all([
+    chooseLabels(config, input),
+    uploadBoth(input, warnings, (file, name) => uploadFile(config, file, name, input.signal)),
+  ]);
   let description = composeMarkdown(input.ticket, input.context, inWords);
-  const shot = input.context?.screenshot;
-  if (shot) {
-    const blob = dataUrlToBlob(shot);
-    const assetUrl = await tryUpload("screenshot", input, warnings, () =>
-      uploadFile(config, blob, screenshotName(blob.type), input.signal),
-    );
-    if (assetUrl) description += `\n\n## Screenshot\n![screenshot](${assetUrl})`;
-  }
-  if (input.video) {
-    const video = input.video;
-    const name = recordingName(video.type);
-    const assetUrl = await tryUpload("screen recording", input, warnings, () =>
-      uploadFile(config, video, name, input.signal),
-    );
-    if (assetUrl) description += `\n\n## Screen recording\n[${name}](${assetUrl})`;
-  }
+  if (screenshot) description += `\n\n## Screenshot\n![screenshot](${screenshot})`;
+  if (recording)
+    description += `\n\n## Screen recording\n[${recordingName(input.video!.type)}](${recording})`;
 
   const priority = priorityValue(input.ticket);
   const res = await createIssue("Linear", input, (signal) =>

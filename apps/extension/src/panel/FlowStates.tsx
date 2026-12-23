@@ -1,5 +1,6 @@
 import { Icons, Trackers } from "@speqify/ui";
 import type { TrackerKind } from "@speqify/core";
+import type { DraftSoFar } from "@/ai";
 import { RecordingWaveform } from "./controls";
 
 const LOGO: Record<TrackerKind, (p: { size?: number }) => React.JSX.Element> = {
@@ -11,11 +12,46 @@ const LOGO: Record<TrackerKind, (p: { size?: number }) => React.JSX.Element> = {
 
 export type TranscribePhase = "transcribe" | "draft";
 
+/** The draft while the model is still writing it. Not a live region: read out at every word, it
+ *  would drown everything else. */
+function Writing({ draft }: { draft: DraftSoFar }) {
+  return (
+    <div
+      role="region"
+      aria-label="The draft so far"
+      tabIndex={0} // so the keyboard can scroll to it in a low panel
+      style={{
+        padding: 14,
+        borderRadius: 10,
+        border: "1px solid var(--sp-border)",
+        background: "var(--sp-surface)",
+        lineHeight: 1.5,
+        overflowWrap: "anywhere",
+      }}
+    >
+      {draft.type && (
+        <div style={{ fontSize: 13, color: "var(--sp-text-3)", textTransform: "capitalize" }}>
+          {draft.type}
+        </div>
+      )}
+      <div style={{ fontSize: 15, fontWeight: 600 }}>{draft.title}</div>
+      {draft.description && (
+        <div style={{ fontSize: 14, marginTop: 5, whiteSpace: "pre-wrap" }}>
+          {draft.description}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Transcribing({
   phase,
+  writing,
   onCancel,
 }: {
   phase: TranscribePhase;
+  /** What the model has written so far, when it says. */
+  writing: DraftSoFar | null;
   onCancel: () => void;
 }) {
   const steps: { key: TranscribePhase; label: string; sub: string; icon: React.JSX.Element }[] = [
@@ -39,10 +75,12 @@ export function Transcribing({
       <div
         style={{
           flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
           padding: 24,
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
+          justifyContent: "safe center",
           gap: 22,
         }}
       >
@@ -170,6 +208,7 @@ export function Transcribing({
             );
           })}
         </div>
+        {phase === "draft" && writing?.title && <Writing draft={writing} />}
       </div>
       <div
         style={{

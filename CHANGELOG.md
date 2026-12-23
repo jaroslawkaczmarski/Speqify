@@ -6,6 +6,32 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-23
+
+### Added
+- **See the draft while it's being written** by the downloaded Qwen model, instead of waiting
+  for all of it.
+- **Quicker drafts** (Settings → Voice & AI, for computers without WebGPU): an 8-bit build of the
+  Qwen model, about three times as fast and a smaller download. Drafts can come out a little
+  different, and it's a download of its own, so it's off by default.
+
+### Changed
+- **Whisper transcribes while you talk**, so after Stop only the last seconds of a long note are
+  left. Speech servers and cloud APIs still get the sound only after Stop.
+- The Qwen model reads its instructions while you record, so it starts writing sooner.
+- GitLab and Linear get the screenshot and the recording at the same time, not one after the
+  other.
+- Settings shows how big the drafting model's download really is on this computer.
+
+### Fixed
+- In a long voice note, Whisper sometimes repeated one word instead of writing the rest, and after
+  a long silence at the start it could take the note for another language. It now gets the note in
+  pieces, cut where you pause, without the long silences.
+- Cancelling a draft stops the model on your computer. It used to go on to the end, and the next
+  draft had to wait for it.
+- Pages that log large objects to the console as warnings or errors were slowed down while
+  Speqify was installed.
+
 ## [0.8.0] — 2026-12-23
 
 ### Added

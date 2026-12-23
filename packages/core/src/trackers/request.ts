@@ -1,4 +1,4 @@
-import { errorText } from "./media.js";
+import { dataUrlToBlob, errorText, recordingName, screenshotName } from "./media.js";
 import { TrackerError, type SubmitInput } from "./types.js";
 
 /** How long a tracker gets to answer the request that creates the issue. */
@@ -34,6 +34,29 @@ export async function createIssue(
 
 export const STOPPED_UPLOAD =
   "You stopped the upload, so not everything you captured is attached to the issue.";
+
+/** Upload the screenshot and the recording side by side, before the issue that links to them is
+ *  created. What couldn't be uploaded is null and has its reason in `warnings`. */
+export async function uploadBoth<T>(
+  input: SubmitInput,
+  warnings: string[],
+  upload: (file: Blob, name: string) => Promise<T>,
+): Promise<{ screenshot: T | null; recording: T | null }> {
+  const picture = input.context?.screenshot;
+  const shot = picture ? dataUrlToBlob(picture) : null;
+  const { video } = input;
+  const failed = { shot: [] as string[], video: [] as string[] };
+  const [screenshot, recording] = await Promise.all([
+    shot &&
+      tryUpload("screenshot", input, failed.shot, () => upload(shot, screenshotName(shot.type))),
+    video &&
+      tryUpload("screen recording", input, failed.video, () =>
+        upload(video, recordingName(video.type)),
+      ),
+  ]);
+  warnings.push(...failed.shot, ...failed.video);
+  return { screenshot: screenshot ?? null, recording: recording ?? null };
+}
 
 /** Upload one attachment; when it can't be done, say so in `warnings` and carry on. */
 export async function tryUpload<T>(

@@ -1,10 +1,10 @@
 import { browser } from "#imports";
-import type { LocalTier } from "@/store";
-import type { EngineLoadOpts, GenerateOptions, Transcript } from "./engine";
+import type { EngineLoadOpts, Transcript } from "./engine";
 // `?worker` is Vite's canonical worker import — it bundles local-worker.ts (and
 // its transformers/engine deps) into a separate file and gives us a constructor.
 import LocalWorker from "./local-worker?worker";
-import { TIER_MODELS } from "./models";
+import type { LocalModels } from "./models";
+import type { GenerateHooks, GenerateOptions } from "./writer";
 
 export interface LoadProgress {
   status: string;
@@ -21,30 +21,34 @@ export interface LoadProgress {
 let worker: Worker | null = null;
 let workerUsable = typeof Worker !== "undefined";
 let usingWorker = false;
-let loadedTier: LocalTier | null = null;
-let asrLoaded = false;
-let genLoaded = false;
+/** A run failed in the worker. Transformers.js starts each run after the one before and doesn't
+ *  get over a failed one, so no model runs in this worker any more. */
+let broken = false;
+/** What the worker (or the main thread) has in memory. */
+let asrLoaded: string | null = null;
+let llmLoaded: string | null = null;
 let seq = 0;
 
 type Pending = {
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
   onProgress?: (p: LoadProgress) => void;
+  onText?: (text: string) => void;
 };
 const pending = new Map<number, Pending>();
 /** The same calls, to wait for. */
 const inFlight = new Set<Promise<unknown>>();
 
-/** Stop using the worker. Whatever it had loaded is gone with it: the next loadLocal reloads on
- *  the main thread. */
-function dropWorker(w: Worker): void {
+/** Stop using this worker. Whatever it had loaded is gone with it: the next loadLocal reloads in a
+ *  new one, or on the main thread when workers don't work here. */
+function dropWorker(w: Worker, usable: boolean): void {
   w.terminate();
   if (worker === w) worker = null;
-  workerUsable = false;
+  workerUsable = usable;
   usingWorker = false;
-  loadedTier = null;
-  asrLoaded = false;
-  genLoaded = false;
+  broken = false;
+  asrLoaded = null;
+  llmLoaded = null;
 }
 
 function spawnWorker(): Worker | null {
@@ -64,7 +68,7 @@ function spawnWorker(): Worker | null {
       const err = new Error(`Local model worker failed: ${e.message || "could not start"}`);
       for (const p of pending.values()) p.reject(err);
       pending.clear();
-      dropWorker(w);
+      dropWorker(w, false);
     };
     w.onmessage = (e: MessageEvent) => {
       answered = true;
@@ -72,6 +76,7 @@ function spawnWorker(): Worker | null {
         id: number;
         type: string;
         progress?: LoadProgress;
+        text?: string;
         result?: unknown;
         error?: string;
       };
@@ -79,6 +84,10 @@ function spawnWorker(): Worker | null {
       if (!p) return;
       if (m.type === "progress") {
         p.onProgress?.(m.progress as LoadProgress);
+        return;
+      }
+      if (m.type === "text") {
+        p.onText?.(m.text ?? "");
         return;
       }
       pending.delete(m.id);
@@ -95,21 +104,50 @@ function spawnWorker(): Worker | null {
 function callWorker<T>(
   method: string,
   payload: unknown,
-  onProgress?: (p: LoadProgress) => void,
-  transfer?: Transferable[],
+  {
+    transfer,
+    signal,
+    ...on
+  }: Pick<Pending, "onProgress" | "onText"> & {
+    transfer?: Transferable[];
+    /** Asks the worker to stop; it still answers, a moment later. */
+    signal?: AbortSignal;
+  } = {},
 ): Promise<T> {
+  const id = ++seq;
+  const w = worker!;
   const call = new Promise<T>((resolve, reject) => {
-    const id = ++seq;
-    pending.set(id, { resolve: resolve as (v: unknown) => void, reject, onProgress });
-    worker!.postMessage({ id, method, payload }, transfer ?? []);
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject, ...on });
+    w.postMessage({ id, method, payload }, transfer ?? []);
   });
-  const settled = call.then(
-    () => {},
-    () => {},
-  );
+  const stop = () => w.postMessage({ id, method: "stop" });
+  signal?.addEventListener("abort", stop, { once: true });
+  const settled = call
+    .then(
+      () => {},
+      () => {},
+    )
+    .then(() => signal?.removeEventListener("abort", stop));
   inFlight.add(settled);
   void settled.then(() => inFlight.delete(settled));
   return call;
+}
+
+/** Have the worker run a model. */
+async function runInWorker<T>(...[method, payload, options]: Parameters<typeof callWorker>) {
+  const w = worker;
+  try {
+    return await callWorker<T>(method, payload, options);
+  } catch (e) {
+    if (worker === w && !options?.signal?.aborted) broken = true;
+    throw e;
+  }
+}
+
+/** Let the worker finish what it can still do, such as transcribing with the model it already has
+ *  while the drafting model failed to load. */
+async function workerDone(): Promise<void> {
+  while (inFlight.size) await Promise.all(inFlight);
 }
 
 const engine = () => import("./engine");
@@ -147,84 +185,106 @@ export interface LoadFlags {
   needAsr?: boolean;
   /** Load Qwen (text → ticket). */
   needLlm?: boolean;
+  /** The user is recording. Fail rather than use the main thread: that would freeze the panel, and
+   *  with it the Stop button and a recording drawn on a canvas. */
+  recording?: boolean;
 }
 
-export function localLoaded(tier: LocalTier, needAsr: boolean, needLlm: boolean): boolean {
-  return loadedTier === tier && (!needAsr || asrLoaded) && (!needLlm || genLoaded);
-}
+/** The build that writes, not only the model: they are separate downloads. */
+const llmKey = ({ llm, quick }: LocalModels) => (quick ? `${llm} 8-bit` : llm);
+
+const isLoaded = (
+  models: LocalModels,
+  { needAsr, needLlm, recording }: Required<LoadFlags>,
+): boolean =>
+  !broken &&
+  (usingWorker || !recording) &&
+  (!needAsr || asrLoaded === models.stt) &&
+  (!needLlm || llmLoaded === llmKey(models));
 
 let loading: Promise<void> = Promise.resolve();
 
 /** Load models, one load at a time: a capture that ends while its models are still loading waits
  *  for that load instead of starting a second copy. */
 export function loadLocal(
-  tier: LocalTier,
+  models: LocalModels,
   onProgress?: (p: LoadProgress) => void,
   flags: LoadFlags = {},
 ): Promise<void> {
-  const { needAsr = true, needLlm = true } = flags;
-  if (localLoaded(tier, needAsr, needLlm)) return Promise.resolve();
-  const load = loading.then(() => loadNow(tier, needAsr, needLlm, onProgress));
+  const wanted = { needAsr: true, needLlm: true, recording: false, ...flags };
+  if (isLoaded(models, wanted)) return Promise.resolve();
+  const load = loading.then(() => loadNow(models, wanted, onProgress));
   // A failed load is its caller's to report; the next one still gets its turn.
   loading = load.catch(() => {});
   return load;
 }
 
 async function loadNow(
-  tier: LocalTier,
-  needAsr: boolean,
-  needLlm: boolean,
+  models: LocalModels,
+  flags: Required<LoadFlags>,
   onProgress?: (p: LoadProgress) => void,
 ): Promise<void> {
-  if (localLoaded(tier, needAsr, needLlm)) return;
-  if (loadedTier !== tier) {
-    asrLoaded = false;
-    genLoaded = false;
-  }
+  if (isLoaded(models, flags)) return;
+  const { needAsr, needLlm, recording } = flags;
   const ortPath = (browser.runtime.getURL as (p: string) => string)("/ort/");
-  const payload: EngineLoadOpts = { tier, models: TIER_MODELS[tier], ortPath, needAsr, needLlm };
+  const payload: EngineLoadOpts = { models, ortPath, needAsr, needLlm };
+  if (broken && worker) {
+    await workerDone();
+    if (worker) dropWorker(worker, true);
+  }
+  // The engine starts by letting go of a model that isn't one of these.
+  if (asrLoaded !== models.stt) asrLoaded = null;
+  if (llmLoaded !== llmKey(models)) llmLoaded = null;
+  const done = () => {
+    if (needAsr) asrLoaded = models.stt;
+    if (needLlm) llmLoaded = llmKey(models);
+  };
 
   if (workerUsable) {
     if (!worker) worker = spawnWorker();
     if (worker) {
       try {
-        await callWorker<boolean>("load", payload, onProgress);
+        await callWorker<boolean>("load", payload, { onProgress });
         usingWorker = true;
-        loadedTier = tier;
-        if (needAsr) asrLoaded = true;
-        if (needLlm) genLoaded = true;
-        return;
-      } catch {
-        // Worker failed (bundling/runtime): drop it and use the main thread. But first let it
-        // finish what it can still do, such as transcribing with the model it already has while
-        // the drafting model failed to load.
-        while (inFlight.size) await Promise.all(inFlight);
-        if (worker) dropWorker(worker);
+        done();
+        return broken ? await loadNow(models, flags, onProgress) : undefined;
+      } catch (e) {
+        // After the recording this is tried again.
+        if (recording) throw e;
+        // Worker failed (bundling/runtime): drop it and use the main thread.
+        await workerDone();
+        if (worker) dropWorker(worker, false);
       }
     }
   }
+  if (recording) throw new Error("The models can't run in the background here");
 
   usingWorker = false;
   const eng = await engine();
   await eng.engineLoad(payload, (p) => onProgress?.(p as LoadProgress));
-  loadedTier = tier;
-  if (needAsr) asrLoaded = true;
-  if (needLlm) genLoaded = true;
+  done();
 }
 
 export async function localTranscribe(pcm: Float32Array, lang?: string): Promise<Transcript> {
   if (usingWorker && worker)
-    return callWorker<Transcript>("transcribe", { pcm, lang }, undefined, [pcm.buffer]);
+    return runInWorker<Transcript>("transcribe", { pcm, lang }, { transfer: [pcm.buffer] });
   return (await engine()).engineTranscribe(pcm, lang);
+}
+
+/** Get the drafting model ready while the user is still talking. */
+export async function localPrepare(system: string): Promise<void> {
+  // On the main thread it would freeze the panel in the middle of a recording.
+  if (usingWorker && worker) await runInWorker<void>("prepare", { system });
 }
 
 export async function localGenerate(
   system: string,
   user: string,
   opts?: GenerateOptions,
+  hooks: GenerateHooks = {},
 ): Promise<string> {
-  if (usingWorker && worker) return callWorker<string>("generate", { system, user, opts });
-  return (await engine()).engineGenerate(system, user, opts);
+  if (usingWorker && worker) return runInWorker<string>("generate", { system, user, opts }, hooks);
+  return (await engine()).engineGenerate(system, user, opts, hooks);
 }
 
 /** Decode an audio Blob into mono Float32 PCM at 16 kHz (Whisper's expected rate).
@@ -241,14 +301,19 @@ export async function blobToPcm16k(blob: Blob): Promise<Float32Array> {
   } finally {
     void ctx.close();
   }
-  if (decoded.sampleRate === 16000 && decoded.numberOfChannels === 1) {
-    return decoded.getChannelData(0).slice();
+  return toPcm16k(decoded);
+}
+
+/** Sound as mono Float32 PCM at 16 kHz. */
+export async function toPcm16k(sound: AudioBuffer): Promise<Float32Array> {
+  if (sound.sampleRate === 16000 && sound.numberOfChannels === 1) {
+    return sound.getChannelData(0).slice();
   }
   // Resample to 16 kHz mono (some browsers ignore a requested AudioContext rate).
-  const frames = Math.max(1, Math.ceil(decoded.duration * 16000));
+  const frames = Math.max(1, Math.ceil(sound.duration * 16000));
   const offline = new OfflineAudioContext(1, frames, 16000);
   const source = offline.createBufferSource();
-  source.buffer = decoded;
+  source.buffer = sound;
   source.connect(offline.destination);
   source.start();
   const rendered = await offline.startRendering();

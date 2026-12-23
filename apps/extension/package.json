@@ -1,6 +1,6 @@
 {
   "name": "@speqify/extension",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Speqify — talk (or type) to your tracker. MV3 browser extension.",
   "license": "MIT",
   "private": true,

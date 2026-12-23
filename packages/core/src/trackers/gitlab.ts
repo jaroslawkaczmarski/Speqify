@@ -1,9 +1,8 @@
 import { matchPriorityLabel, matchTypeLabel } from "./fields.js";
 import { composeMarkdown, type InWords } from "./format.js";
 import { MAX_LABELS } from "./labels.js";
-import { dataUrlToBlob, recordingName, screenshotName } from "./media.js";
 import { isSafeEndpoint } from "../redact.js";
-import { createIssue, getJson, tryUpload } from "./request.js";
+import { createIssue, getJson, uploadBoth } from "./request.js";
 import { TrackerError, type GitlabConfig, type SubmitInput, type SubmitResult } from "./types.js";
 
 export function gitlabBase(config: GitlabConfig): string {
@@ -36,25 +35,13 @@ export async function submitGitlab(
 ): Promise<SubmitResult> {
   const base = gitlabBase(config);
   const warnings: string[] = [];
-  const { labels, inWords } = await typeAndPriority(config, input);
+  const [{ labels, inWords }, { screenshot, recording }] = await Promise.all([
+    typeAndPriority(config, input),
+    uploadBoth(input, warnings, (file, name) => uploadFile(base, config, file, name, input.signal)),
+  ]);
   let description = composeMarkdown(input.ticket, input.context, inWords);
-
-  // Upload the screenshot + recording first, then reference them in the description.
-  const shot = input.context?.screenshot;
-  if (shot) {
-    const blob = dataUrlToBlob(shot);
-    const md = await tryUpload("screenshot", input, warnings, () =>
-      uploadFile(base, config, blob, screenshotName(blob.type), input.signal),
-    );
-    if (md) description += `\n\n## Screenshot\n${md}`;
-  }
-  if (input.video) {
-    const video = input.video;
-    const md = await tryUpload("screen recording", input, warnings, () =>
-      uploadFile(base, config, video, recordingName(video.type), input.signal),
-    );
-    if (md) description += `\n\n## Screen recording\n${md}`;
-  }
+  if (screenshot) description += `\n\n## Screenshot\n${screenshot}`;
+  if (recording) description += `\n\n## Screen recording\n${recording}`;
 
   const res = await createIssue("GitLab", input, (signal) =>
     fetch(`${base}/api/v4/projects/${encodeURIComponent(config.projectId)}/issues`, {

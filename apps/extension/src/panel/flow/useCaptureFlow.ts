@@ -7,7 +7,15 @@ import {
   type SubmitResult,
   type Ticket,
 } from "@speqify/core";
-import { draftReady, draftTicket, transcribeAudio, transcribeReady, warmUp } from "@/ai";
+import {
+  draftReady,
+  draftTicket,
+  listen,
+  transcribeAudio,
+  transcribeReady,
+  warmUp,
+  type DraftSoFar,
+} from "@/ai";
 import {
   captureScreenshot,
   getContext,
@@ -51,6 +59,11 @@ const INCLUDE_ALL = { errors: true, network: true, steps: true };
 
 const settings = () => useSettings.getState();
 const agentWrites = () => settings().ai.draftWriter === "agent";
+/** The tracker's labels, when a draft is to pick from them. */
+const labelsToOffer = async () => {
+  const { ai, tracker } = settings();
+  return ai.autoLabels && tracker ? trackerLabels(tracker) : undefined;
+};
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** From "Start" to "Issue created": the panel's one capture at a time (see Run). */
@@ -68,6 +81,7 @@ export function useCaptureFlow({
   const [state, setState] = useState<FlowState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [phase, setPhase] = useState<TranscribePhase>("transcribe");
+  const [writing, setWriting] = useState<DraftSoFar | null>(null);
   const [context, setContext] = useState<CaptureContext>();
   const [draft, setDraft] = useState<Ticket>(emptyTicket());
   const [filed, setFiled] = useState<FiledIssue | null>(null);
@@ -195,6 +209,8 @@ export function useCaptureFlow({
   const record = async (run: Run) => {
     const { capture, ai } = settings();
     setError(null);
+    // The agent's queue transcribes in the background, where nobody waits for it.
+    run.live = agentWrites() ? null : listen(ai);
     try {
       const rec = await startRecording({
         mic: capture.mic,
@@ -205,6 +221,7 @@ export function useCaptureFlow({
         subscribeClicks: capture.cursor ? onLiveClick : undefined,
         onEnded: () => void stop(run),
         onPiece: run.keepPiece,
+        listener: run.live,
         // The session (and the mask) starts after the share prompt, so that keeps the click's
         // activation, but before the first recorded frame.
         beforeRecord: async () => {
@@ -232,7 +249,7 @@ export function useCaptureFlow({
       setAnalyser(rec.analyser);
       setMicAvailable(rec.micAvailable);
       setState("recording");
-      if (rec.micAvailable) warmUp(ai);
+      if (rec.micAvailable) warmUp(ai, labelsToOffer());
       // The mask can fail while the recorder is still being set up (the microphone prompt).
       if (run.maskFailed) void stop(run);
     } catch (e) {
@@ -288,14 +305,15 @@ export function useCaptureFlow({
     if (capture.mic) {
       await run.protect({ context: shown, undrafted: true });
       // Without a microphone, or when it's refused, go on without a note.
-      const note = await recordVoiceNote(run.keepPiece).catch(() => null);
+      run.live = agentWrites() ? null : listen(ai);
+      const note = await recordVoiceNote(run.keepPiece, run.live).catch(() => null);
       if (run.over) return note?.cancel();
       if (note) {
         run.voiceNote = note;
         setContext(shown);
         setAnalyser(note.analyser);
         setState("voicenote");
-        warmUp(ai);
+        warmUp(ai, labelsToOffer());
         return;
       }
     }
@@ -355,17 +373,23 @@ export function useCaptureFlow({
   /** Turn the voice note into text, and the text into a draft. The model never sees the video,
    *  so with no speech there is nothing to draft from: the user fills in the form. */
   const draftFrom = async (run: Run) => {
-    const { ai, tracker, templates } = settings();
+    const { ai, templates } = settings();
     const { context: ctx, audio, video } = run.record;
     // Left undrafted, so resuming it later (with a model set up) still drafts it.
     if (!transcribeReady(ai)) return review(stubDraft(ctx));
     setPhase("transcribe");
+    setWriting(null);
     setState("transcribing");
     // Read the tracker's labels while transcribing, so the draft picks from them.
-    const labels = ai.autoLabels && tracker ? trackerLabels(tracker) : Promise.resolve(undefined);
+    const labels = labelsToOffer();
     let transcript = "";
     try {
-      const note = await transcribeAudio(ai, audio ?? video, run.signal);
+      const heard = await run.live?.finish().catch((e: unknown) => {
+        console.warn("[speqify] Couldn't transcribe the note while it was being recorded", e);
+        return null;
+      });
+      if (run.over) return;
+      const note = heard ?? (await transcribeAudio(ai, audio ?? video, run.signal));
       if (run.over) return;
       transcript = note.text;
       void run.update({ transcript, noteLang: note.lang });
@@ -378,6 +402,7 @@ export function useCaptureFlow({
               labels: await labels,
               pictures: () => pagePictures(run.record),
               signal: run.signal,
+              onProgress: (soFar) => run.over || setWriting(soFar),
             })
           : stubDraft(ctx, transcript);
       if (run.over) return;
@@ -538,6 +563,8 @@ export function useCaptureFlow({
     state,
     elapsed,
     phase,
+    /** The draft as far as it's written, when the model says. */
+    writing,
     context,
     draft,
     filed,
@@ -578,6 +605,7 @@ export function useCaptureFlow({
     waitForNote: () => {
       reset();
       setPhase("transcribe");
+      setWriting(null);
       setState("transcribing");
     },
   };

@@ -1,3 +1,5 @@
+import { browser } from "#imports";
+import type { SoundListener } from "@/ai/live";
 import type { AreaRect } from "@/messaging";
 import type { CaptureDefaults } from "@/store";
 
@@ -50,6 +52,8 @@ export interface StartOptions {
   beforeRecord?: () => Promise<void>;
   /** The recording so far, about a second at a time, to keep it safe while it runs. */
   onPiece?: OnPiece;
+  /** Gets what the microphone hears while it's being recorded. */
+  listener?: SoundListener | null;
 }
 
 /** The next piece of the file being recorded, numbered from 0. */
@@ -60,21 +64,51 @@ export class CaptureCancelled extends Error {}
 const HEIGHTS: Record<CaptureDefaults["quality"], number> = { "720": 720, "1080": 1080, "1440": 1440 };
 const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
 
-/** Level data for the waveform, or null when the browser can't give it (recording goes on). */
-function micAnalyser(mic: MediaStream): { ctx: AudioContext; node: AnalyserNode } | null {
+/** What else is done with the microphone's sound while it's recorded. */
+interface MicSound {
+  /** Level data for the waveform, or null when the browser can't give it (recording goes on). */
+  analyser: AnalyserNode | null;
+  close: () => void;
+}
+
+function openMicSound(mic: MediaStream, listener?: SoundListener | null): MicSound {
   try {
     const AC: typeof AudioContext =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AC();
-    const node = ctx.createAnalyser();
-    node.fftSize = 128;
-    node.smoothingTimeConstant = 0.7;
-    ctx.createMediaStreamSource(mic).connect(node);
-    return { ctx, node };
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.7;
+    const source = ctx.createMediaStreamSource(mic);
+    source.connect(analyser);
+    if (listener)
+      passOn(ctx, source, listener).catch((e: unknown) =>
+        console.warn("[speqify] Couldn't listen to the note while recording it", e),
+      );
+    return {
+      analyser,
+      close: () => {
+        listener?.end();
+        void ctx.close();
+      },
+    };
   } catch {
-    return null;
+    return { analyser: null, close: () => listener?.end() };
   }
+}
+
+/** Hand `listener` the sound from `source`, block by block. */
+async function passOn(ctx: AudioContext, source: AudioNode, listener: SoundListener) {
+  await ctx.audioWorklet.addModule(browser.runtime.getURL("/sound-tap.js"));
+  const tap = new AudioWorkletNode(ctx, "sound-tap", {
+    numberOfOutputs: 0,
+    channelCount: 1,
+    channelCountMode: "explicit",
+  });
+  tap.port.onmessage = (e: MessageEvent<Float32Array<ArrayBuffer>>) =>
+    listener.hear(e.data, ctx.sampleRate);
+  source.connect(tap);
 }
 
 /** Record a stream into one WebM file. `cleanup` runs once, when the recording ends. */
@@ -181,7 +215,7 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     throw new CaptureCancelled("The screen share ended");
   }
 
-  const levels = micStream && micAnalyser(micStream);
+  const sound = micStream && openMicSound(micStream, opts.listener);
 
   // Decide pipeline: canvas (crop and/or click rings) vs. raw passthrough.
   const useCanvas = source !== "window" && (Boolean(crop) || cursor);
@@ -210,17 +244,18 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     }
     displayStream.getTracks().forEach((t) => t.stop());
     micStream?.getTracks().forEach((t) => t.stop());
-    void levels?.ctx.close();
+    sound?.close();
   };
   const file = recordFile(recordStream, "video", cleanup, opts.onPiece);
   const startedAt = Date.now();
+  if (sound) opts.listener?.begin();
 
   // User clicked the browser's "Stop sharing".
   displayStream.getVideoTracks()[0]?.addEventListener("ended", () => onEnded?.());
 
   return {
     previewStream: useCanvas ? recordStream : displayStream,
-    analyser: levels?.node ?? null,
+    analyser: sound?.analyser ?? null,
     micAvailable: Boolean(micStream),
     startedAt,
     setMicEnabled: (enabled) => micStream?.getAudioTracks().forEach((t) => (t.enabled = enabled)),
@@ -345,15 +380,20 @@ export interface VoiceNote {
  * Record a mic-only voice note — used by the Screenshot flow, where there's no
  * screen capture but the user still wants to dictate. Throws if the mic is denied.
  */
-export async function recordVoiceNote(onPiece?: OnPiece): Promise<VoiceNote> {
+export async function recordVoiceNote(
+  onPiece?: OnPiece,
+  listener?: SoundListener | null,
+): Promise<VoiceNote> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
     throw new Error("Audio recording isn't supported in this browser.");
   }
   const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const levels = micAnalyser(mic);
+  const sound = openMicSound(mic, listener);
   const cleanup = () => {
     mic.getTracks().forEach((t) => t.stop());
-    void levels?.ctx.close();
+    sound.close();
   };
-  return { analyser: levels?.node ?? null, ...recordFile(mic, "audio", cleanup, onPiece) };
+  const file = recordFile(mic, "audio", cleanup, onPiece);
+  listener?.begin();
+  return { analyser: sound.analyser, ...file };
 }

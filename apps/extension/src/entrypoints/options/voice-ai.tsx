@@ -13,7 +13,8 @@ import {
   type VoiceSource,
 } from "@/store";
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
-import { TIER_MODELS } from "@/ai/models";
+import { TIER_MODELS, writerDownloaded, writesQuick } from "@/ai/models";
+import { webGpuSupport, type GpuSupport } from "@/ai/webgpu";
 import {
   DRAFT_CLOUDS,
   DRAFT_SERVERS,
@@ -27,7 +28,7 @@ import { draftReady, transcribeReady } from "@/ai";
 import { newPairingCode } from "@/agent/channel";
 import { Toggle } from "@/panel/controls";
 import { AgentExtras, AgentSetup } from "./agent-setup";
-import { LOCAL_TIERS, tierInfo } from "./tiers";
+import { LOCAL_TIERS, tierInfo, writerInfo } from "./tiers";
 import {
   Disclosure,
   HINT_STYLE,
@@ -327,7 +328,7 @@ function VoiceCard({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
               click below.
             </div>
             <LocalQuality ai={ai} setAi={setAi} />
-            <LocalStatus kind="speech" tier={ai.localTier} downloaded={ai.speechDownloaded} />
+            <LocalStatus kind="speech" ai={ai} setAi={setAi} />
           </>
         ) : ai.voiceSource === "localServer" ? (
           <RemoteForm
@@ -557,7 +558,8 @@ function BrowserWriterSetup({
     <>
       {/* The size is shared; when Voice also runs in the browser its card shows the picker. */}
       {ai.voiceSource !== "browser" && <LocalQuality ai={ai} setAi={setAi} />}
-      <LocalStatus kind="llm" tier={ai.localTier} downloaded={ai.llmDownloaded} />
+      <QuickWriter ai={ai} setAi={setAi} />
+      <LocalStatus kind="llm" ai={ai} setAi={setAi} />
     </>
   );
   if (!hasNano) {
@@ -833,23 +835,47 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
   );
 }
 
-export function LocalStatus({
-  kind,
-  tier,
-  downloaded,
-}: {
-  kind: DownloadKind;
-  tier: AiConfig["localTier"];
-  downloaded: boolean;
-}) {
-  const setAi = useSettings((s) => s.setAi);
+/** The 8-bit build of the drafting model. It's for computers where models run on the processor;
+ *  with WebGPU the usual build is quicker, so there it only shows for whoever turned it on. */
+function QuickWriter({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
+  const id = useId();
+  const gpu = useWebGpu();
+  if (ai.localTier !== "light" || (gpu !== "none" && !ai.quickWriter)) return null;
+  return (
+    <RowsCard>
+      <Row
+        htmlFor={id}
+        title="Quicker drafts"
+        desc={
+          gpu !== null && gpu !== "none"
+            ? "Writes with an 8-bit build of the model on the processor. This browser has WebGPU, where the usual build is quicker: turn this off."
+            : "Writes with an 8-bit build of the model, a separate download. Drafts take about a third of the time and can come out a little different."
+        }
+      >
+        <Toggle
+          id={id}
+          label="Quicker drafts"
+          describedBy={`${id}-desc`}
+          on={ai.quickWriter}
+          onChange={(quickWriter) => setAi({ quickWriter })}
+        />
+      </Row>
+    </RowsCard>
+  );
+}
+
+function LocalStatus({ kind, ai, setAi }: { kind: DownloadKind; ai: AiConfig; setAi: SetAi }) {
   // Download state lives in a standalone store so it survives switching sections.
   const { active, kind: dlKind, progress, error, start, clearError } = useLocalDownload();
   const downloading = active && dlKind === kind;
-  const t = tierInfo(tier);
-  const modelName = kind === "speech" ? t.whisper : t.qwen;
-  const size = kind === "speech" ? t.speechSize : t.llmSize;
-  const noun = kind === "speech" ? "speech → text" : "drafting";
+  const gpu = useWebGpu();
+  const t = tierInfo(ai.localTier);
+  const speech = kind === "speech";
+  const { name: modelName, size } = speech
+    ? { name: t.whisper, size: t.speechSize }
+    : writerInfo(ai, gpu);
+  const downloaded = speech ? ai.speechDownloaded : writerDownloaded(ai);
+  const noun = speech ? "speech → text" : "drafting";
 
   // Warn before the tab is closed mid-download (closing would abort it).
   useEffect(() => {
@@ -881,7 +907,13 @@ export function LocalStatus({
               type="button"
               className="sp-btn sp-btn-ghost sp-btn-sm"
               onClick={() =>
-                setAi(kind === "speech" ? { speechDownloaded: false } : { llmDownloaded: false })
+                setAi(
+                  speech
+                    ? { speechDownloaded: false }
+                    : writesQuick(ai)
+                      ? { quickDownloaded: false }
+                      : { llmDownloaded: false },
+                )
               }
             >
               Remove
@@ -893,7 +925,7 @@ export function LocalStatus({
               disabled={active}
               onClick={() => {
                 clearError();
-                void start(kind, tier);
+                void start(kind);
               }}
             >
               <Icons.Arrow size={13} style={{ transform: "rotate(90deg)" }} />{" "}
@@ -993,30 +1025,17 @@ const GPU_TIPS: Record<ReturnType<typeof browserKind>, ReactNode> = {
   ),
 };
 
-function GpuStatus() {
-  const [state, setState] = useState<"checking" | "ok" | "off">("checking");
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-      if (!gpu) {
-        if (!cancelled) setState("off");
-        return;
-      }
-      try {
-        const adapter = await gpu.requestAdapter();
-        if (!cancelled) setState(adapter ? "ok" : "off");
-      } catch {
-        if (!cancelled) setState("off");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+/** What WebGPU offers here, or null while asking. */
+function useWebGpu(): GpuSupport | null {
+  const [gpu, setGpu] = useState<GpuSupport | null>(null);
+  useEffect(() => void webGpuSupport().then(setGpu), []);
+  return gpu;
+}
 
-  if (state === "checking") return null;
-  if (state === "ok") {
+function GpuStatus() {
+  const gpu = useWebGpu();
+  if (gpu === null) return null;
+  if (gpu !== "none") {
     return (
       <div
         style={{
