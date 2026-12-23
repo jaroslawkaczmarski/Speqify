@@ -1,7 +1,9 @@
-import { composeMarkdown } from "./format.js";
+import { matchTypeLabel } from "./fields.js";
+import { composeMarkdown, type InWords } from "./format.js";
 import { pickLabels } from "./labels.js";
 import { dataUrlToBlob, errorText, recordingName, screenshotName } from "./media.js";
 import type { Ticket } from "../ticket.js";
+import { createIssue, tryUpload } from "./request.js";
 import { TrackerError, type LinearConfig, type SubmitInput, type SubmitResult } from "./types.js";
 
 const MUTATION = `mutation Create($input: IssueCreateInput!) {
@@ -48,29 +50,47 @@ function priorityValue(ticket: Ticket): number | undefined {
   }
 }
 
-async function linearLabels(config: LinearConfig, signal?: AbortSignal): Promise<LinearLabel[]> {
-  const res = await fetch("https://api.linear.app/graphql", {
+const ENDPOINT = "https://api.linear.app/graphql";
+
+/** The body and headers of a request. Linear takes a personal API key without "Bearer". */
+function graphql(
+  config: Pick<LinearConfig, "apiKey">,
+  query: string,
+  variables: object,
+): RequestInit {
+  return {
     method: "POST",
     headers: { authorization: config.apiKey, "content-type": "application/json" },
-    body: JSON.stringify({ query: LABELS, variables: { teamId: config.teamId } }),
-    signal,
-  });
-  if (!res.ok)
-    throw new TrackerError(`Linear didn't list the labels: ${await errorText(res)}`, res.status);
-  const data = (await res.json()) as {
-    data?: {
-      issueLabels?: {
-        nodes: { id: string; name: string; isGroup?: boolean; parent?: { id: string } | null }[];
-      };
-    };
-    errors?: { message: string }[];
+    body: JSON.stringify({ query, variables }),
   };
-  if (data.errors?.length) {
-    throw new TrackerError(
-      `Linear didn't list the labels: ${data.errors.map((e) => e.message).join("; ")}`,
-    );
-  }
-  return (data.data?.issueLabels?.nodes ?? [])
+}
+
+/** Read something from Linear, which answers most errors with status 200 and a message. */
+export async function linearQuery<T>(
+  what: string,
+  config: Pick<LinearConfig, "apiKey">,
+  query: string,
+  variables: object = {},
+  signal?: AbortSignal,
+): Promise<T> {
+  const res = await fetch(ENDPOINT, { ...graphql(config, query, variables), signal });
+  if (!res.ok) throw new TrackerError(`${what}: ${await errorText(res)}`, res.status);
+  const body = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  if (body.errors?.length || !body.data)
+    throw new TrackerError(`${what}: ${errorsOf(body.errors)}`);
+  return body.data;
+}
+
+const errorsOf = (errors: { message: string }[] | undefined) =>
+  errors?.map((e) => e.message).join("; ") || "empty answer";
+
+async function linearLabels(config: LinearConfig, signal?: AbortSignal): Promise<LinearLabel[]> {
+  const data = await linearQuery<{
+    issueLabels?: {
+      nodes: { id: string; name: string; isGroup?: boolean; parent?: { id: string } | null }[];
+    };
+  }>("Linear didn't list the labels", config, LABELS, { teamId: config.teamId }, signal);
+  return (data.issueLabels?.nodes ?? [])
     .filter((l) => !l.isGroup)
     .map((l) => ({ id: l.id, name: l.name, group: l.parent?.id ?? null }));
 }
@@ -88,97 +108,107 @@ export async function submitLinear(
   input: SubmitInput,
 ): Promise<SubmitResult> {
   const warnings: string[] = [];
-  const labelWarnings: string[] = [];
-  let description = composeMarkdown(input.ticket, input.context);
+  const { labelIds, inWords, labelWarnings } = await chooseLabels(config, input);
+  let description = composeMarkdown(input.ticket, input.context, inWords);
   const shot = input.context?.screenshot;
   if (shot) {
     const blob = dataUrlToBlob(shot);
-    const assetUrl = await uploadFile(config, blob, screenshotName(blob.type)).catch(() => null);
+    const assetUrl = await tryUpload("screenshot", input, warnings, () =>
+      uploadFile(config, blob, screenshotName(blob.type), input.signal),
+    );
     if (assetUrl) description += `\n\n## Screenshot\n![screenshot](${assetUrl})`;
-    else warnings.push("Screenshot upload failed.");
   }
   if (input.video) {
-    const assetUrl = await uploadFile(config, input.video, recordingName(input.video.type)).catch(
-      () => null,
+    const video = input.video;
+    const name = recordingName(video.type);
+    const assetUrl = await tryUpload("screen recording", input, warnings, () =>
+      uploadFile(config, video, name, input.signal),
     );
-    if (assetUrl)
-      description += `\n\n## Screen recording\n[${recordingName(input.video.type)}](${assetUrl})`;
-    else warnings.push("Screen-recording upload failed.");
+    if (assetUrl) description += `\n\n## Screen recording\n[${name}](${assetUrl})`;
   }
 
-  const variables: { input: Record<string, unknown> } = {
-    input: {
-      teamId: config.teamId,
-      title: input.ticket.title,
-      description,
-    },
-  };
   const priority = priorityValue(input.ticket);
-  if (priority !== undefined) variables.input.priority = priority;
-  // Linear takes label ids, not names: set the ones the team has.
-  if (input.ticket.labels.length) {
-    try {
-      const known = await linearLabels(config);
-      const picked = pickLabels(
-        input.ticket.labels,
-        known.map((l) => l.name),
-      );
-      // Linear refuses the whole issue when two of its labels are in the same group: keep the
-      // first label of each group.
-      const groups = new Set<string>();
-      const chosen: LinearLabel[] = [];
-      const dropped: string[] = [];
-      for (const name of picked) {
-        const label = known.find((l) => l.name === name)!;
-        if (label.group && groups.has(label.group)) dropped.push(name);
-        else {
-          if (label.group) groups.add(label.group);
-          chosen.push(label);
-        }
-      }
-      if (chosen.length) variables.input.labelIds = chosen.map((l) => l.id);
-      const missing = input.ticket.labels.filter((l) => !pickLabels([l], picked).length);
-      if (missing.length)
-        labelWarnings.push(
-          `Linear has no label named ${missing.map((l) => `"${l}"`).join(", ")} in this team, so it wasn't set.`,
-        );
-      if (dropped.length)
-        labelWarnings.push(
-          `${dropped.map((l) => `"${l}"`).join(", ")} wasn't set: Linear takes one label from each label group.`,
-        );
-    } catch (e) {
-      labelWarnings.push(`Labels weren't set: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-
-  // Linear requires no "Bearer" prefix on the personal API key.
-  const res = await fetch("https://api.linear.app/graphql", {
-    method: "POST",
-    headers: { authorization: config.apiKey, "content-type": "application/json" },
-    body: JSON.stringify({ query: MUTATION, variables }),
-  });
-  if (!res.ok) {
-    throw new TrackerError(`Linear rejected the issue: ${await errorText(res)}`, res.status);
-  }
-  const data = (await res.json()) as {
+  const res = await createIssue("Linear", input, (signal) =>
+    fetch(ENDPOINT, {
+      ...graphql(config, MUTATION, {
+        input: {
+          teamId: config.teamId,
+          title: input.ticket.title,
+          description,
+          ...(priority === undefined ? {} : { priority }),
+          ...(labelIds.length ? { labelIds } : {}),
+        },
+      }),
+      signal,
+    }),
+  );
+  const { data, errors } = (await res.json()) as {
     data?: {
       issueCreate?: { success: boolean; issue?: { id: string; identifier: string; url: string } };
     };
     errors?: { message: string }[];
   };
-  if (data.errors?.length) {
-    throw new TrackerError(`Linear error: ${data.errors.map((e) => e.message).join("; ")}`);
-  }
-  const issue = data.data?.issueCreate?.issue;
-  if (!data.data?.issueCreate?.success || !issue) {
-    throw new TrackerError("Linear did not create the issue");
-  }
-  return {
-    url: issue.url,
-    id: issue.id,
-    key: issue.identifier,
+  const created = data?.issueCreate?.issue;
+  if (errors?.length || !data?.issueCreate?.success || !created)
+    throw new TrackerError(`Linear rejected the issue: ${errorsOf(errors)}`);
+  const issue: SubmitResult = {
+    url: created.url,
+    id: created.id,
+    key: created.identifier,
     attachmentWarnings: warnings.length ? warnings : undefined,
     labelWarnings: labelWarnings.length ? labelWarnings : undefined,
+  };
+  input.onCreated?.(issue);
+  return issue;
+}
+
+/** Linear takes label ids, not names, and only labels the team has. Its issues have no type, so
+ *  the ticket's type is a label too (every new workspace has Bug, Feature and Improvement). */
+async function chooseLabels(
+  config: LinearConfig,
+  { ticket, signal }: SubmitInput,
+): Promise<{ labelIds: string[]; inWords: InWords; labelWarnings: string[] }> {
+  const labelWarnings: string[] = [];
+  let known: LinearLabel[];
+  try {
+    known = await linearLabels(config, signal);
+  } catch (e) {
+    signal?.throwIfAborted();
+    if (ticket.labels.length)
+      labelWarnings.push(`Labels weren't set: ${e instanceof Error ? e.message : String(e)}`);
+    return { labelIds: [], inWords: { type: ticket.type }, labelWarnings };
+  }
+  const names = known.map((l) => l.name);
+  const picked = pickLabels(ticket.labels, names);
+  // Linear refuses the whole issue when two of its labels are in the same group: keep the
+  // first label of each group.
+  const groups = new Set<string>();
+  const chosen: LinearLabel[] = [];
+  const choose = (name: string): boolean => {
+    const label = known.find((l) => l.name === name)!;
+    if (chosen.includes(label)) return true;
+    if (label.group && groups.has(label.group)) return false;
+    if (label.group) groups.add(label.group);
+    chosen.push(label);
+    return true;
+  };
+  const quoted = (list: string[]) => list.map((l) => `"${l}"`).join(", ");
+  const dropped = picked.filter((name) => !choose(name));
+  const missing = ticket.labels.filter((l) => !pickLabels([l], picked).length);
+  if (missing.length)
+    labelWarnings.push(
+      `Linear has no label named ${quoted(missing)} in this team, so it wasn't set.`,
+    );
+  if (dropped.length)
+    labelWarnings.push(
+      `${quoted(dropped)} wasn't set: Linear takes one label from each label group.`,
+    );
+  const typeLabel = matchTypeLabel(ticket.type, names);
+  const typed = typeLabel !== undefined && choose(typeLabel);
+  return {
+    labelIds: chosen.map((l) => l.id),
+    inWords: typed ? {} : { type: ticket.type },
+    labelWarnings,
   };
 }
 
@@ -187,33 +217,30 @@ async function uploadFile(
   config: LinearConfig,
   blob: Blob,
   filename: string,
-): Promise<string | null> {
-  const res = await fetch("https://api.linear.app/graphql", {
-    method: "POST",
-    headers: { authorization: config.apiKey, "content-type": "application/json" },
-    body: JSON.stringify({
-      query: FILE_UPLOAD,
-      variables: { contentType: blob.type, filename, size: blob.size },
-    }),
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    data?: {
-      fileUpload?: {
-        success: boolean;
-        uploadFile?: {
-          uploadUrl: string;
-          assetUrl: string;
-          headers: { key: string; value: string }[];
-        };
+  signal?: AbortSignal,
+): Promise<string> {
+  const { fileUpload } = await linearQuery<{
+    fileUpload?: {
+      success: boolean;
+      uploadFile?: {
+        uploadUrl: string;
+        assetUrl: string;
+        headers: { key: string; value: string }[];
       };
     };
-  };
-  const file = data.data?.fileUpload?.uploadFile;
-  if (!data.data?.fileUpload?.success || !file) return null;
+  }>(
+    "Linear didn't take the file",
+    config,
+    FILE_UPLOAD,
+    { contentType: blob.type, filename, size: blob.size },
+    signal,
+  );
+  const file = fileUpload?.uploadFile;
+  if (!fileUpload?.success || !file) throw new TrackerError("Linear didn't take the file");
 
   const headers: Record<string, string> = { "content-type": blob.type };
   for (const h of file.headers) headers[h.key] = h.value;
-  const put = await fetch(file.uploadUrl, { method: "PUT", headers, body: blob });
-  return put.ok ? file.assetUrl : null;
+  const put = await fetch(file.uploadUrl, { method: "PUT", headers, body: blob, signal });
+  if (!put.ok) throw new TrackerError(`Linear's storage said: ${await errorText(put)}`, put.status);
+  return file.assetUrl;
 }

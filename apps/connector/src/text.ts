@@ -14,6 +14,7 @@ export const FILE_BUGS_PROMPT = `Turn the bug reports queued in Speqify into tra
    - description: Markdown that follows the template get_bug gives for that type, each section filled from the note and the capture. Quote error messages and failed requests exactly where they help, but don't paste whole logs. Don't invent causes, fixes or steps the capture doesn't show; say what is unknown instead.
    - Write in the language get_bug names.
    - labels: only from the tracker's list in get_bug, at most three, or none.
+   - priority: only when the note says how serious or urgent it is; leave it out otherwise.
 4. Call submit_issue with the report's id and the issue. Speqify either creates it and returns the link, or keeps it for the user to review.
 5. If a report is unclear (no note, nothing visible), still submit your best issue and say in the description what the tester should add.
 6. At the end, list each report with what Speqify answered: the issue link, or that it waits for review in Speqify.

@@ -107,3 +107,9 @@ export type SessionMessage =
 export type BackgroundRequest = { type: "SPEQIFY_SCREENSHOT"; windowId: number };
 
 export type ScreenshotResponse = { dataUrl: string } | { error: string };
+
+/** The manifest command that stops a recording from anywhere in the browser. */
+export const STOP_COMMAND = "stop_capture";
+
+/** Messages sent from the background service worker to every open side panel. */
+export type PanelRequest = { type: "SPEQIFY_STOP" };

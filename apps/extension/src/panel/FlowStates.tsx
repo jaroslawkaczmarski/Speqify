@@ -312,11 +312,14 @@ export function Sending({
   kind,
   name,
   sub,
+  stopping,
   onCancel,
 }: {
   kind: TrackerKind;
   name: string;
   sub: string;
+  /** Cancel was pressed: waiting to hear whether the tracker has the issue already. */
+  stopping?: boolean;
   onCancel: () => void;
 }) {
   const L = LOGO[kind];
@@ -366,9 +369,11 @@ export function Sending({
         </div>
         <div style={{ textAlign: "center" }}>
           <h1 aria-live="polite" style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>
-            Creating issue in {name}…
+            {stopping ? "Stopping…" : `Creating issue in ${name}…`}
           </h1>
-          <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>{sub}</div>
+          <div style={{ fontSize: 15, color: "var(--sp-text-3)", marginTop: 5 }}>
+            {stopping ? `Checking whether ${name} already has the issue.` : sub}
+          </div>
         </div>
       </div>
       <div
@@ -382,6 +387,7 @@ export function Sending({
           className="sp-btn sp-btn-secondary"
           style={{ width: "100%", justifyContent: "center" }}
           onClick={onCancel}
+          disabled={stopping}
         >
           Cancel
         </button>

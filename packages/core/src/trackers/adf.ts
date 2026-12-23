@@ -1,74 +1,57 @@
-import { describeStep, selectContextHighlights } from "../ai/enhance.js";
+import {
+  describeRequest,
+  describeStep,
+  leftOutNote,
+  selectContextHighlights,
+} from "../ai/enhance.js";
 import { redactUrl } from "../redact.js";
 import type { CaptureContext } from "../capture.js";
 import type { Ticket } from "../ticket.js";
-
-/** Minimal Atlassian Document Format node graph. */
-interface AdfNode {
-  type: string;
-  attrs?: Record<string, unknown>;
-  content?: AdfNode[];
-  text?: string;
-  marks?: { type: string; attrs?: Record<string, unknown> }[];
-}
-
-function text(value: string): AdfNode {
-  return { type: "text", text: value };
-}
-function paragraph(value: string): AdfNode {
-  return { type: "paragraph", content: value ? [text(value)] : [] };
-}
-function heading(value: string): AdfNode {
-  return { type: "heading", attrs: { level: 2 }, content: [text(value)] };
-}
-function listItem(value: string): AdfNode {
-  return { type: "listItem", content: [paragraph(value)] };
-}
-function codeBlock(value: string): AdfNode {
-  return { type: "codeBlock", attrs: { language: "text" }, content: [text(value)] };
-}
+import { inWordsPairs, type InWords } from "./format.js";
+import {
+  adfCodeBlock,
+  adfParagraph,
+  adfText,
+  markdownToAdf,
+  type AdfNode,
+} from "./markdown-adf.js";
 
 /** Build a Jira ADF description document from a Ticket (+ optional context). */
-export function composeAdf(ticket: Ticket, context?: CaptureContext): AdfNode {
+export function composeAdf(
+  ticket: Ticket,
+  context?: CaptureContext,
+  inWords?: InWords,
+): AdfNode & { version: 1 } {
   const content: AdfNode[] = [];
 
   // Lead with where it happened — the exact URL of the page being filed about.
-  const url = context?.page.url?.trim();
-  if (url) {
-    const safe = redactUrl(url);
-    content.push({
-      type: "paragraph",
-      content: [
-        { type: "text", text: "Where it happened: " },
-        { type: "text", text: safe, marks: [{ type: "link", attrs: { href: safe } }] },
-      ],
-    });
+  const safe = redactUrl(context?.page.url?.trim() ?? "");
+  if (safe) {
+    content.push(
+      adfParagraph([
+        adfText("Where it happened: ", [{ type: "strong" }]),
+        // A page that isn't on the web (a local file) has no address to link to.
+        adfText(safe, /^https?:/.test(safe) ? [{ type: "link", attrs: { href: safe } }] : []),
+      ]),
+    );
   }
+  for (const [name, value] of inWordsPairs(inWords))
+    content.push(adfParagraph([adfText(`${name}: `, [{ type: "strong" }]), adfText(value)]));
 
-  for (const block of ticket.description.split(/\n{2,}/)) {
-    const t = block.trim();
-    if (t) content.push(paragraph(t));
-  }
-
-  if (ticket.stepsToReproduce.length) {
-    content.push(heading("Steps to reproduce"));
-    content.push({ type: "orderedList", content: ticket.stepsToReproduce.map(listItem) });
-  }
-  if (ticket.acceptanceCriteria.length) {
-    content.push(heading("Acceptance criteria"));
-    content.push({ type: "bulletList", content: ticket.acceptanceCriteria.map(listItem) });
-  }
+  content.push(...markdownToAdf(ticket.description));
 
   const tech = technicalText(context);
   if (tech) {
-    content.push(heading("Technical context"));
-    content.push(codeBlock(tech));
+    content.push({
+      type: "heading",
+      attrs: { level: 2 },
+      content: [adfText("Technical context")],
+    });
+    content.push(adfCodeBlock(tech, "text"));
   }
 
-  if (content.length === 0) content.push(paragraph(""));
-  return { type: "doc", attrs: { version: 1 }, content, version: 1 } as AdfNode & {
-    version: number;
-  };
+  if (content.length === 0) content.push(adfParagraph([]));
+  return { type: "doc", version: 1, content };
 }
 
 function technicalText(context?: CaptureContext): string {
@@ -76,11 +59,17 @@ function technicalText(context?: CaptureContext): string {
   const h = selectContextHighlights(context);
   const lines: string[] = [`URL: ${h.pageUrl}`, `UA: ${context.page.userAgent}`];
   if (h.element) lines.push(`Element: ${h.element}`);
-  for (const e of h.jsErrors) lines.push(`JS error: ${e.message}`);
-  for (const n of h.failedRequests) lines.push(`HTTP ${n.status} ${n.method} ${n.url}`);
+  for (const e of h.jsErrors) {
+    lines.push(`JS error: ${e.message}`);
+    // The stack says where in the code it broke; its first line often repeats the message.
+    for (const l of e.stack?.split("\n") ?? [])
+      if (l.trim() && !l.includes(e.message)) lines.push(`    ${l.trim()}`);
+  }
+  for (const n of h.failedRequests) lines.push(`Failed request: ${describeRequest(n)}`);
   for (const c of h.consoleErrors) lines.push(`console.${c.level}: ${c.message}`);
   if (h.steps.length) {
     lines.push("Observed steps:");
+    if (h.stepsLeftOut) lines.push(`  (${leftOutNote(h.stepsLeftOut)})`);
     h.steps.forEach((s, i) => lines.push(`  ${i + 1}. ${describeStep(s)}`));
   }
   return lines.join("\n");

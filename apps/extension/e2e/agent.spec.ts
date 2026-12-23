@@ -172,6 +172,7 @@ test("the agent writes an issue that waits for review", async ({
       title: "Save button does nothing",
       description: "## What happened\nClicking Save does nothing.",
       labels: [],
+      priority: "high",
     });
     expect(sent.isError).toBe(false);
     expect(sent.text).toContain("Saved in Speqify");
@@ -184,6 +185,7 @@ test("the agent writes an issue that waits for review", async ({
     await expect(panel.getByLabel("Title", { exact: true })).toHaveValue(
       "Save button does nothing",
     );
+    await expect(panel.getByRole("combobox", { name: "Priority" })).toHaveValue("high");
     await check(panel, "review from the queue");
 
     // Back to the queue keeps it ready; a second submit for it changes nothing.

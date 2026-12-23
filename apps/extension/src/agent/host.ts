@@ -9,7 +9,13 @@ import {
   type TicketType,
   type TrackerConfig,
 } from "@speqify/core";
-import { listDrafts, saveDraft, type DraftRecord, type QueueItem } from "@/panel/drafts-db";
+import {
+  getDraft,
+  listDrafts,
+  updateDraft,
+  type DraftRecord,
+  type QueueItem,
+} from "@/panel/drafts-db";
 import { agentReport } from "./report";
 import type { AgentRequest } from "./channel";
 
@@ -37,7 +43,12 @@ export interface HostDeps {
   }) => void;
 }
 
-const SubmitSchema = TicketSchema.pick({ type: true, title: true, description: true }).extend({
+const SubmitSchema = TicketSchema.pick({
+  type: true,
+  title: true,
+  description: true,
+  priority: true,
+}).extend({
   id: TicketSchema.shape.title,
   labels: TicketSchema.shape.labels,
 });
@@ -57,22 +68,13 @@ export function agentHost(deps: HostDeps) {
   /** Captures whose submit is being handled: a second submit for one waits its turn. */
   const submitting = new Set<string>();
   const all = async () => (await listDrafts()).filter(available);
-  const find = async (id: unknown): Promise<DraftRecord | undefined> =>
-    (await listDrafts()).find((d) => d.id === id);
+  const find = async (id: unknown): Promise<DraftRecord | null> =>
+    typeof id === "string" ? getDraft(id) : null;
 
-  const setQueue = async (rec: DraftRecord, queue: QueueItem, patch: Partial<DraftRecord> = {}) => {
-    const next = { ...rec, ...patch, queue };
-    await saveDraft(next);
-    return next;
-  };
   /** Change a capture only if it is still in the queue: reading a report or the tracker's labels
    *  takes seconds, in which the user may delete it or take it out to write it themselves. */
-  const updateQueued = async (id: string, fn: (d: DraftRecord) => DraftRecord | null) => {
-    const fresh = await find(id);
-    const next = fresh?.queue ? fn(fresh) : null;
-    if (next) await saveDraft(next);
-    return next;
-  };
+  const updateQueued = (id: string, fn: (d: DraftRecord) => DraftRecord | null) =>
+    updateDraft(id, (d) => (d.queue ? fn(d) : null));
 
   const list = async () => {
     const items = (await all()).sort((a, b) => a.createdAt - b.createdAt);
@@ -160,37 +162,34 @@ export function agentHost(deps: HostDeps) {
     // Read the labels first, so the capture is read (and written) right after.
     const tracker = deps.tracker();
     const known = tracker ? await deps.labels().catch(() => undefined) : undefined;
-    const rec = await find(id);
-    // The user deleted it, or took it out of the queue to write it themselves.
-    if (!rec || !rec.queue || rec.queue.held)
-      return {
-        text: "The user took this capture out of the queue, so Speqify didn't keep your issue. Nothing more to do for it.",
-      };
-    const state = rec.queue.state;
-    if (state === "ready")
-      return {
-        text: `Speqify already has an issue for this capture, waiting for the user's review: "${rec.title}".`,
-      };
-    if (state === "creating" || state === "created")
-      return {
-        text: `This capture is already filed${rec.queue.issueUrl ? ` as ${rec.queue.issueUrl}` : ""}.`,
-      };
-    if (state === "failed" || state === "transcribing" || state === "needsVoice")
-      return {
-        text: "This capture needs the user's attention in Speqify first, so Speqify didn't keep your issue.",
-      };
-    const ticket = {
-      ...rec.ticket,
-      ...fields,
-      labels: !deps.autoLabels() ? [] : known ? pickLabels(fields.labels, known) : fields.labels,
-    };
-    const agent = deps.agentName() ?? rec.queue.agent;
-    const drafted = { ...rec, title: ticket.title, ticket };
-
+    const agent = deps.agentName() ?? undefined;
     // A draft sent again after the panel reloaded may already have been filed by the panel that
     // went away: keep it for review rather than risk a second issue.
-    if (!deps.autoCreate() || !tracker || req.resent) {
-      await setQueue(drafted, { state: "ready", agent });
+    const review = !deps.autoCreate() || !tracker || Boolean(req.resent);
+    // Marked "creating" before it waits its turn, so nothing files it a second time meanwhile.
+    let refusal = TAKEN_BACK;
+    const drafted = await updateQueued(id, (rec) => {
+      const no = refuse(rec);
+      if (no) {
+        refusal = no;
+        return null;
+      }
+      const ticket = {
+        ...rec.ticket,
+        ...fields,
+        labels: !deps.autoLabels() ? [] : known ? pickLabels(fields.labels, known) : fields.labels,
+      };
+      return {
+        ...rec,
+        title: ticket.title,
+        ticket,
+        queue: { state: review ? "ready" : "creating", agent: agent ?? rec.queue?.agent },
+      };
+    });
+    if (!drafted) return { text: refusal };
+    const { ticket } = drafted;
+
+    if (review) {
       deps.changed({ kind: "ready", title: ticket.title });
       return {
         text: tracker
@@ -199,10 +198,8 @@ export function agentHost(deps: HostDeps) {
       };
     }
 
-    // Marked "creating" before it waits its turn, so nothing files it a second time meanwhile.
-    const marked = await setQueue(drafted, { state: "creating", agent });
     deps.changed();
-    const creating = creations.then(() => createNow(drafted, marked, agent));
+    const creating = creations.then(() => createNow(drafted));
     creations = creating.catch(() => {});
     const answer = await Promise.race([
       creating,
@@ -216,18 +213,17 @@ export function agentHost(deps: HostDeps) {
   };
 
   /** Create the issue for a capture already marked "creating". */
-  const createNow = async (
-    rec: DraftRecord,
-    creating: DraftRecord,
-    agent: string | undefined,
-  ): Promise<string> => {
+  const createNow = async (rec: DraftRecord): Promise<string> => {
     try {
-      const { url, key } = await deps.create(creating);
+      const { url, key } = await deps.create(rec);
       deps.changed({ kind: "created", title: rec.title, detail: key });
       return `Created ${url} ("${rec.title}").`;
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
-      await setQueue(rec, { state: "failed", failure: "create", reason, agent });
+      await updateQueued(rec.id, (d) => ({
+        ...d,
+        queue: { state: "failed", failure: "create", reason, agent: rec.queue?.agent },
+      }));
       deps.changed({ kind: "failed", title: rec.title, detail: reason });
       return `Speqify couldn't create "${rec.title}": ${reason}. It's kept in Speqify for the user to fix and create.`;
     }
@@ -247,6 +243,28 @@ export function agentHost(deps: HostDeps) {
         );
     }
   };
+}
+
+const TAKEN_BACK =
+  "The user took this capture out of the queue, so Speqify didn't keep your issue. Nothing more to do for it.";
+
+/** Why the agent's issue can't be kept for this capture, or null when it can. */
+function refuse(rec: DraftRecord): string | null {
+  // The user deleted it, or took it out of the queue to write it themselves.
+  if (!rec.queue || rec.queue.held) return TAKEN_BACK;
+  switch (rec.queue.state) {
+    case "ready":
+      return `Speqify already has an issue for this capture, waiting for the user's review: "${rec.title}".`;
+    case "creating":
+    case "created":
+      return `This capture is already filed${rec.queue.issueUrl ? ` as ${rec.queue.issueUrl}` : ""}.`;
+    case "failed":
+    case "transcribing":
+    case "needsVoice":
+      return "This capture needs the user's attention in Speqify first, so Speqify didn't keep your issue.";
+    default:
+      return null;
+  }
 }
 
 const STATUS: Record<QueueItem["state"], string> = {

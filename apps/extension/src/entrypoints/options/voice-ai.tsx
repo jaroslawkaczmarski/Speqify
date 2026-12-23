@@ -7,12 +7,21 @@ import { isLocalEndpoint, isSafeEndpoint } from "@speqify/core";
 import {
   useSettings,
   type AiConfig,
+  type BrowserWriter,
   type DraftWriter,
   type RemoteEndpoint,
   type VoiceSource,
 } from "@/store";
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
 import { TIER_MODELS } from "@/ai/models";
+import {
+  DRAFT_CLOUDS,
+  DRAFT_SERVERS,
+  OTHER,
+  VOICE_CLOUDS,
+  VOICE_SERVERS,
+  type Preset,
+} from "@/ai/presets";
 import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
 import { draftReady, transcribeReady } from "@/ai";
 import { newPairingCode } from "@/agent/channel";
@@ -39,106 +48,49 @@ import {
 type SetAi = (p: Partial<AiConfig>) => void;
 export type SettingsTarget = "integrations" | "privacy";
 
-// ── Presets ──────────────────────────────────────────────────
-// An OpenAI-compatible server or API per option. Voice needs /audio/transcriptions, the
-// writer /chat/completions. Each speech server's address, model id and setup note was checked
-// against that project's documentation (see the report for the change that added them).
-interface Preset {
-  id: string;
-  name: string;
-  url: string;
-  model: string;
-  /** A short setup note, shown under the presets while this one is selected. */
-  note?: (r: RemoteEndpoint) => ReactNode;
-}
+// ── Setup notes ──────────────────────────────────────────────
+// Shown under the presets while that one is selected. Each server's address, model id and note
+// was checked against that project's documentation.
 
 /** The endpoint without a trailing slash, as Speqify calls it. */
 function baseOf(r: RemoteEndpoint): string {
   return r.endpoint.trim().replace(/\/$/, "");
 }
 
-const OTHER: Preset = { id: "custom", name: "Other", url: "", model: "" };
-
-const VOICE_SERVER_PRESETS: Preset[] = [
-  {
-    id: "speaches",
-    name: "Speaches",
-    url: "http://localhost:8000/v1",
-    model: "Systran/faster-whisper-large-v3",
-    note: (r) => (
-      <>
-        Speaches only uses models it has downloaded. Download this one once:{" "}
-        <code>
-          curl -X POST {baseOf(r) || "http://localhost:8000/v1"}/models/
-          {r.model.trim() || "Systran/faster-whisper-large-v3"}
-        </code>
-      </>
-    ),
-  },
-  {
-    id: "localai",
-    name: "LocalAI",
-    url: "http://localhost:8080/v1",
-    model: "whisper-1",
-    note: () => (
-      <>
-        Use the name you installed the Whisper model under (LocalAI’s guide installs it as{" "}
-        <code>whisper-1</code>). If LocalAI turns Speqify away as a cross-site request, start it
-        with <code>LOCALAI_API_KEY</code> set to a key you choose and enter that key under “My
-        server needs an API key”: requests with a valid key get through.
-      </>
-    ),
-  },
-  {
-    id: "whispercpp",
-    name: "whisper.cpp",
-    url: "http://127.0.0.1:8080/v1",
-    model: "whisper-1",
-    note: () => (
-      <>
-        Start <code>whisper-server</code> with{" "}
-        <code>--inference-path /v1/audio/transcriptions</code> so it answers at this address, and{" "}
-        <code>-l auto</code> so Auto-detect works (otherwise it assumes English). It uses the model
-        it was started with (<code>-m</code>), whatever the Model field says.
-      </>
-    ),
-  },
-  OTHER,
-];
-
-const VOICE_CLOUD_PRESETS: Preset[] = [
-  { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "whisper-1" },
-  OTHER,
-];
-
-const DRAFT_SERVER_PRESETS: Preset[] = [
-  {
-    id: "ollama",
-    name: "Ollama",
-    url: "http://localhost:11434/v1",
-    model: "llama3.1",
-    note: () => (
-      <>
-        Ollama turns browser extensions away unless it is started with{" "}
-        <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code>. Use a model you have
-        pulled (<code>ollama list</code>).
-      </>
-    ),
-  },
-  { id: "lmstudio", name: "LM Studio", url: "http://localhost:1234/v1", model: "" },
-  OTHER,
-];
-
-const DRAFT_CLOUD_PRESETS: Preset[] = [
-  { id: "openai", name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-  {
-    id: "openrouter",
-    name: "OpenRouter",
-    url: "https://openrouter.ai/api/v1",
-    model: "anthropic/claude-3.5-haiku",
-  },
-  OTHER,
-];
+const NOTES: Record<string, (r: RemoteEndpoint) => ReactNode> = {
+  speaches: (r) => (
+    <>
+      Speaches only uses models it has downloaded. Download this one once:{" "}
+      <code>
+        curl -X POST {baseOf(r) || "http://localhost:8000/v1"}/models/
+        {r.model.trim() || "Systran/faster-whisper-large-v3"}
+      </code>
+    </>
+  ),
+  localai: () => (
+    <>
+      Use the name you installed the Whisper model under (LocalAI’s guide installs it as{" "}
+      <code>whisper-1</code>). If LocalAI turns Speqify away as a cross-site request, start it with{" "}
+      <code>LOCALAI_API_KEY</code> set to a key you choose and enter that key under “My server needs
+      an API key”: requests with a valid key get through.
+    </>
+  ),
+  whispercpp: () => (
+    <>
+      Start <code>whisper-server</code> with <code>--inference-path /v1/audio/transcriptions</code>{" "}
+      so it answers at this address, and <code>-l auto</code> so Auto-detect works (otherwise it
+      assumes English). It uses the model it was started with (<code>-m</code>), whatever the Model
+      field says.
+    </>
+  ),
+  ollama: () => (
+    <>
+      Ollama turns browser extensions away unless it is started with{" "}
+      <code>OLLAMA_ORIGINS=chrome-extension://*,moz-extension://*</code>. Use a model you have
+      pulled (<code>ollama list</code>).
+    </>
+  ),
+};
 
 // ── The section ──────────────────────────────────────────────
 export function VoiceSection({
@@ -339,7 +291,7 @@ function VoiceCard({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
       id: "cloud",
       icon: <Icons.Globe size={16} />,
       title: "A cloud API",
-      example: "OpenAI’s whisper-1 or a compatible API, with your own key.",
+      example: "OpenAI’s gpt-transcribe or a compatible API, with your own key.",
       facts: [
         ["Privacy", "The sound of your note goes to that provider, not the video."],
         ["Quality", "High."],
@@ -381,7 +333,7 @@ function VoiceCard({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
           <RemoteForm
             remote={ai.voiceLocalServer}
             onRemote={(p) => setAi({ voiceLocalServer: { ...ai.voiceLocalServer, ...p } })}
-            presets={VOICE_SERVER_PRESETS}
+            presets={VOICE_SERVERS}
             presetsLabel="Server"
             addressLabel="Server address"
             addressHint="http://localhost:8000/v1"
@@ -399,11 +351,11 @@ function VoiceCard({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
           <RemoteForm
             remote={ai.voiceCloud}
             onRemote={(p) => setAi({ voiceCloud: { ...ai.voiceCloud, ...p } })}
-            presets={VOICE_CLOUD_PRESETS}
+            presets={VOICE_CLOUDS}
             presetsLabel="Provider"
             addressLabel="Endpoint URL"
             addressHint="https://api.example.com/v1"
-            modelHint="whisper-1"
+            modelHint="gpt-transcribe"
             note={
               <>
                 Calls <code>{baseOf(ai.voiceCloud) || "{endpoint}"}/audio/transcriptions</code>.
@@ -426,6 +378,7 @@ function WriterCard({
   setAi: SetAi;
   highlightAgent: boolean;
 }) {
+  const id = useId();
   const [nano, setNano] = useState<NanoStatus | null>(null);
   useEffect(() => {
     void probeNano().then(setNano);
@@ -457,7 +410,7 @@ function WriterCard({
         ["Cost", "Free."],
         ["Setup", "One download, or none with Chrome’s built-in model."],
       ],
-      ready: nano === "available" || ai.llmDownloaded,
+      ready: ready("browser"),
     },
     {
       id: "localServer",
@@ -521,12 +474,12 @@ function WriterCard({
       />
       <div style={{ marginTop: 17 }}>
         {ai.draftWriter === "browser" ? (
-          <BrowserWriter ai={ai} setAi={setAi} nano={nano} />
+          <BrowserWriterSetup ai={ai} setAi={setAi} nano={nano} />
         ) : ai.draftWriter === "localServer" ? (
           <RemoteForm
             remote={ai.draftLocalServer}
             onRemote={(p) => setAi({ draftLocalServer: { ...ai.draftLocalServer, ...p } })}
-            presets={DRAFT_SERVER_PRESETS}
+            presets={DRAFT_SERVERS}
             presetsLabel="Server"
             addressLabel="Server address"
             addressHint="http://localhost:11434/v1"
@@ -542,7 +495,7 @@ function WriterCard({
           <RemoteForm
             remote={ai.draftCloud}
             onRemote={(p) => setAi({ draftCloud: { ...ai.draftCloud, ...p } })}
-            presets={DRAFT_CLOUD_PRESETS}
+            presets={DRAFT_CLOUDS}
             presetsLabel="Provider"
             addressLabel="Endpoint URL"
             addressHint="https://api.example.com/v1"
@@ -557,13 +510,39 @@ function WriterCard({
         ) : (
           <AgentSetup highlight={highlightAgent} />
         )}
+        {(ai.draftWriter === "localServer" || ai.draftWriter === "cloud") && (
+          <div style={{ marginTop: 14 }}>
+            <RowsCard>
+              <Row
+                htmlFor={`${id}-pictures`}
+                title="Let the model see the page"
+                desc="Sends the screenshot, or up to four moments of the recording, along with your note. Drafts get more precise, but anything visible on the page goes to the address above. Needs a model that takes images."
+              >
+                <Toggle
+                  id={`${id}-pictures`}
+                  label="Let the model see the page"
+                  describedBy={`${id}-pictures-desc`}
+                  on={ai.sendPictures}
+                  onChange={(sendPictures) => setAi({ sendPictures })}
+                />
+              </Row>
+            </RowsCard>
+          </div>
+        )}
       </div>
     </ModelCard>
   );
 }
 
-/** "In your browser" as the writer: Chrome's Gemini Nano, or the Qwen download. */
-function BrowserWriter({
+const BROWSER_WRITERS: { id: BrowserWriter; name: string }[] = [
+  { id: "auto", name: "Automatic" },
+  { id: "nano", name: "Gemini Nano" },
+  { id: "qwen", name: "Qwen" },
+];
+
+/** "In your browser" as the writer: Chrome's Gemini Nano where there is one, and the Qwen
+ *  download for the languages it doesn't know, or everywhere else. */
+function BrowserWriterSetup({
   ai,
   setAi,
   nano,
@@ -572,25 +551,58 @@ function BrowserWriter({
   setAi: SetAi;
   nano: NanoStatus | null;
 }) {
-  if (nano === "available") {
+  const id = useId();
+  const hasNano = nano === "available";
+  const qwen = (
+    <>
+      {/* The size is shared; when Voice also runs in the browser its card shows the picker. */}
+      {ai.voiceSource !== "browser" && <LocalQuality ai={ai} setAi={setAi} />}
+      <LocalStatus kind="llm" tier={ai.localTier} downloaded={ai.llmDownloaded} />
+    </>
+  );
+  if (!hasNano) {
     return (
-      <StatusBox
-        tone="ok"
-        icon={<Icons.Check size={19} stroke={2.4} />}
-        title="Chrome Gemini Nano is ready"
-        text="Issues are written by Chrome’s built-in model on this computer. Nothing to download."
-      />
+      <>
+        <NanoBanner status={nano} />
+        <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginBottom: 14, lineHeight: 1.5 }}>
+          Qwen writes the issue inside this browser. Nothing downloads until you click below.
+        </div>
+        {qwen}
+      </>
     );
   }
   return (
     <>
-      <NanoBanner status={nano} />
-      <div style={{ fontSize: 14, color: "var(--sp-text-3)", marginBottom: 14, lineHeight: 1.5 }}>
-        Qwen writes the issue inside this browser. Nothing downloads until you click below.
-      </div>
-      {/* The size is shared; when Voice also runs in the browser its card shows the picker. */}
-      {ai.voiceSource !== "browser" && <LocalQuality ai={ai} setAi={setAi} />}
-      <LocalStatus kind="llm" tier={ai.localTier} downloaded={ai.llmDownloaded} />
+      <Label id={`${id}-model`}>Model</Label>
+      <PresetButtons
+        labelledBy={`${id}-model`}
+        options={BROWSER_WRITERS}
+        selected={ai.browserWriter}
+        onSelect={(browserWriter) => setAi({ browserWriter: browserWriter as BrowserWriter })}
+        style={{ marginBottom: 14 }}
+      />
+      <StatusBox
+        tone="ok"
+        icon={<Icons.Check size={19} stroke={2.4} />}
+        title="Chrome Gemini Nano is ready"
+        text={
+          ai.browserWriter === "qwen"
+            ? "You chose Qwen, so Gemini Nano isn’t used."
+            : "Issues are written by Chrome’s built-in model on this computer. It knows English, Japanese, Spanish, German and French."
+        }
+      />
+      {ai.browserWriter !== "nano" && (
+        <>
+          <div
+            style={{ fontSize: 14, color: "var(--sp-text-3)", margin: "14px 0", lineHeight: 1.5 }}
+          >
+            {ai.browserWriter === "auto"
+              ? "For notes or issues in any other language, such as Polish, download Qwen too: Automatic uses it for those. Without it, Gemini Nano does what it can."
+              : "Qwen writes the issue inside this browser. Nothing downloads until you click below."}
+          </div>
+          {qwen}
+        </>
+      )}
     </>
   );
 }
@@ -672,8 +684,8 @@ function RemoteForm({
         onSelect={choose}
         style={{ marginBottom: 17 }}
       />
-      {current.note && (
-        <div style={{ ...HINT_STYLE, margin: "-7px 0 17px" }}>{current.note(remote)}</div>
+      {NOTES[current.id] && (
+        <div style={{ ...HINT_STYLE, margin: "-7px 0 17px" }}>{NOTES[current.id]!(remote)}</div>
       )}
       <div
         style={{

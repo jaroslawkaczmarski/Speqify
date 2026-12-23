@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { defineConfig } from "wxt";
+import { STOP_COMMAND } from "./src/messaging";
 
 // https://wxt.dev/api/config.html
 export default defineConfig({
@@ -66,13 +67,30 @@ export default defineConfig({
       action: { default_title: "Open Speqify", default_icon: icons },
       // Alt+S (⌥S on macOS): Chromium opens the side panel via the action; Firefox toggles
       // its sidebar with the built-in `_execute_sidebar_action` command (no background JS).
-      commands: firefox
-        ? { _execute_sidebar_action: { suggested_key: { default: "Alt+S" } } }
-        : { _execute_action: { suggested_key: { default: "Alt+S" }, description: "Open Speqify" } },
+      // Alt+Shift+S stops a recording while the page has the keyboard (background.ts).
+      commands: {
+        ...(firefox
+          ? { _execute_sidebar_action: { suggested_key: { default: "Alt+S" } } }
+          : {
+              _execute_action: { suggested_key: { default: "Alt+S" }, description: "Open Speqify" },
+            }),
+        [STOP_COMMAND]: {
+          suggested_key: { default: "Alt+Shift+S" },
+          description: "Stop recording",
+        },
+      },
       // 'wasm-unsafe-eval' lets on-device models (Transformers.js / ONNX Runtime Web) run.
       content_security_policy: {
         extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
       },
+      // Isolate the extension's pages, so ONNX Runtime gets SharedArrayBuffer and can run a
+      // model on several CPU threads instead of one. (Firefox doesn't know these keys.)
+      ...(firefox
+        ? {}
+        : {
+            cross_origin_embedder_policy: { value: "require-corp" },
+            cross_origin_opener_policy: { value: "same-origin" },
+          }),
       // Firefox MV3 needs a stable add-on id. AMO requires new add-ons to declare the data
       // they transmit (here: to the user's own tracker and AI endpoint, when they file an
       // issue); Firefox 140+ shows it at install, so 140 is the floor (store/listing.md).

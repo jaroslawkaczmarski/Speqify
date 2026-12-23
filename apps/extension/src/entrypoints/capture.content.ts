@@ -10,6 +10,7 @@ import {
   type SessionMessage,
   type SessionRequest,
 } from "@/messaging";
+import { controlAt, nameOf, roleOf, shorten } from "@/lib/element-name";
 import { afterPaint, createMasker, maskText } from "@/lib/mask";
 import type {
   ConsoleEntry,
@@ -21,6 +22,8 @@ import type {
 } from "@speqify/core";
 
 const MAX = 100;
+/** The longest typed value kept in a step. */
+const MAX_VALUE = 60;
 
 export default defineContentScript({
   matches: ["<all_urls>"],
@@ -99,17 +102,44 @@ export default defineContentScript({
       if (!trackSteps) return;
       const el = e.target as Element | null;
       if (!el) return;
-      // While masking, recorded text follows the same rule as the pixels. Mask before cutting
-      // the text short, or a cut-off email or number no longer matches and leaks.
-      const raw = (el.textContent ?? "").trim().replace(/\s+/g, " ");
-      const text = (masker.active ? (masker.isSensitiveField(el) ? "•••" : maskText(raw)) : raw).slice(0, 40);
-      recordStep({ kind: "click", at: Date.now(), target: cssPath(el), text: text || undefined });
+      // The element inside a component's shadow tree, when the page lets us see it.
+      const inner = (e.composedPath()[0] ?? el) as Element;
+      const control = controlAt(inner.nodeType === 1 ? inner : el);
+      const role = roleOf(control);
+      // Ticking a box fires a change event too, which says what it was set to; a click on its
+      // label is passed on to it.
+      if (role === "checkbox" || role === "radio button") {
+        if (control.localName === "input") return;
+      } else if (!role && isBoxLabel(control)) return;
+      recordStep({
+        kind: "click",
+        at: Date.now(),
+        target: cssPath(controlAt(el)),
+        text: nameOf(control, masker),
+        role,
+      });
     };
 
     const onChange = (e: Event) => {
       if (!session || !trackSteps) return;
-      const el = e.target as (HTMLInputElement | HTMLTextAreaElement) & { type?: string };
+      const el = e.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       if (!el || !("value" in el)) return;
+      const role = roleOf(el);
+      const step = {
+        kind: "input",
+        at: Date.now(),
+        target: cssPath(el),
+        name: nameOf(el, masker),
+        role,
+      } as const;
+      if (el.localName === "input" && (el.type === "checkbox" || el.type === "radio")) {
+        recordStep({ ...step, checked: (el as HTMLInputElement).checked });
+        return;
+      }
+      if (el.type === "file") {
+        recordStep(step); // the file's name can be personal, and the path is made up
+        return;
+      }
       // Never record likely-sensitive fields verbatim. type="password" can be flipped
       // to "text" by show-password toggles, so also key off autocomplete + name/id hints.
       const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
@@ -118,15 +148,20 @@ export default defineContentScript({
         el.type === "password" ||
         /(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp)/.test(ac) ||
         /pass|secret|token|otp|cvv|cvc|card|ssn|pin/.test(hint);
-      const raw = String(el.value ?? "");
-      const value = (
+      const raw =
+        el.localName === "select"
+          ? [...(el as HTMLSelectElement).selectedOptions].map((o) => o.text.trim()).join(", ")
+          : String(el.value ?? "");
+      // Mask before cutting the text short, or a cut-off email no longer matches and leaks.
+      const value = shorten(
         isSecret || (masker.active && masker.isSensitiveField(el))
           ? "•••"
           : masker.active
             ? maskText(raw)
-            : raw
-      ).slice(0, 60);
-      recordStep({ kind: "input", at: Date.now(), target: cssPath(el), value: value || undefined });
+            : raw,
+        MAX_VALUE,
+      );
+      recordStep({ ...step, value: value || undefined });
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -212,6 +247,12 @@ export default defineContentScript({
     );
   },
 });
+
+/** A label (or something inside one) that ticks a checkbox or radio button. */
+function isBoxLabel(el: Element): boolean {
+  const box = el.closest("label")?.control as HTMLInputElement | null | undefined;
+  return box?.type === "checkbox" || box?.type === "radio";
+}
 
 function cssPath(el: Element): string {
   if (el.id) return `#${CSS.escape(el.id)}`;

@@ -48,12 +48,70 @@ export interface StartOptions {
    * throws, the screen share is stopped and the error is rethrown.
    */
   beforeRecord?: () => Promise<void>;
+  /** The recording so far, about a second at a time, to keep it safe while it runs. */
+  onPiece?: OnPiece;
 }
+
+/** The next piece of the file being recorded, numbered from 0. */
+export type OnPiece = (piece: Blob, n: number) => void;
 
 export class CaptureCancelled extends Error {}
 
 const HEIGHTS: Record<CaptureDefaults["quality"], number> = { "720": 720, "1080": 1080, "1440": 1440 };
 const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
+
+/** Level data for the waveform, or null when the browser can't give it (recording goes on). */
+function micAnalyser(mic: MediaStream): { ctx: AudioContext; node: AnalyserNode } | null {
+  try {
+    const AC: typeof AudioContext =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AC();
+    const node = ctx.createAnalyser();
+    node.fftSize = 128;
+    node.smoothingTimeConstant = 0.7;
+    ctx.createMediaStreamSource(mic).connect(node);
+    return { ctx, node };
+  } catch {
+    return null;
+  }
+}
+
+/** Record a stream into one WebM file. `cleanup` runs once, when the recording ends. */
+function recordFile(
+  stream: MediaStream,
+  kind: "video" | "audio",
+  cleanup: () => void,
+  onPiece?: OnPiece,
+): { stop: () => Promise<Blob | null>; cancel: () => void } {
+  const best = kind === "video" ? "video/webm;codecs=vp9,opus" : "audio/webm;codecs=opus";
+  const mimeType = MediaRecorder.isTypeSupported(best) ? best : `${kind}/webm`;
+  const pieces: Blob[] = [];
+  let cancelled = false;
+  const mr = new MediaRecorder(stream, { mimeType });
+  mr.ondataavailable = (e) => {
+    if (cancelled || !e.data?.size) return;
+    pieces.push(e.data);
+    onPiece?.(e.data, pieces.length - 1);
+  };
+  // Resolves after the last piece, also when the recorder stops by itself because the user ended
+  // the screen share.
+  const stopped = new Promise<void>((resolve) => (mr.onstop = () => resolve()));
+  mr.start(1000); // 1s timeslice so an instant stop still flushes a final chunk
+  return {
+    stop: async () => {
+      if (mr.state !== "inactive") mr.stop();
+      await stopped;
+      cleanup();
+      return pieces.length ? new Blob(pieces, { type: mimeType }) : null;
+    },
+    cancel: () => {
+      cancelled = true;
+      if (mr.state !== "inactive") mr.stop();
+      cleanup();
+    },
+  };
+}
 
 /**
  * Records the screen (getDisplayMedia) with an optional mic voiceover.
@@ -66,7 +124,8 @@ const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
  * Throws CaptureCancelled if the user dismisses the screen-share picker.
  */
 export async function startRecording(opts: StartOptions): Promise<ActiveRecorder> {
-  const { mic, source, quality, cursor, crop = null, subscribeClicks, onEnded, beforeRecord } = opts;
+  const { mic, source, quality, cursor, crop = null, subscribeClicks, onEnded, beforeRecord } =
+    opts;
   if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === "undefined") {
     throw new Error("Screen recording isn't supported in this browser.");
   }
@@ -116,34 +175,19 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     }
   }
 
-  // Mic analyser for the waveform.
-  let audioCtx: AudioContext | null = null;
-  let analyser: AnalyserNode | null = null;
-  if (micStream) {
-    try {
-      const AC: typeof AudioContext =
-        window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioCtx = new AC();
-      const node = audioCtx.createAnalyser();
-      node.fftSize = 128;
-      node.smoothingTimeConstant = 0.7;
-      audioCtx.createMediaStreamSource(micStream).connect(node);
-      analyser = node;
-    } catch {
-      analyser = null;
-    }
+  // The user can end the share while the microphone prompt is still open.
+  if (displayStream.getVideoTracks()[0]?.readyState === "ended") {
+    micStream?.getTracks().forEach((t) => t.stop());
+    throw new CaptureCancelled("The screen share ended");
   }
+
+  const levels = micStream && micAnalyser(micStream);
 
   // Decide pipeline: canvas (crop and/or click rings) vs. raw passthrough.
   const useCanvas = source !== "window" && (Boolean(crop) || cursor);
 
-  const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-    ? "video/webm;codecs=vp9,opus"
-    : "video/webm";
-  const chunks: BlobPart[] = [];
-
   // Resources created by the canvas pipeline, torn down on cleanup.
-  let rafId = 0;
+  let stopDrawing: (() => void) | null = null;
   let previewVideo: HTMLVideoElement | null = null;
   let canvasStream: MediaStream | null = null;
   let unsubscribe: (() => void) | null = null;
@@ -156,18 +200,8 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     recordStream = new MediaStream(tracks);
   }
 
-  const mr = new MediaRecorder(recordStream, { mimeType: mime });
-  mr.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
-  mr.start(1000); // 1s timeslice so an instant stop still flushes a final chunk
-  const startedAt = Date.now();
-
-  // User clicked the browser's "Stop sharing".
-  displayStream.getVideoTracks()[0]?.addEventListener("ended", () => onEnded?.());
-
   const cleanup = () => {
-    if (rafId) cancelAnimationFrame(rafId);
+    stopDrawing?.();
     unsubscribe?.();
     canvasStream?.getTracks().forEach((t) => t.stop());
     if (previewVideo) {
@@ -176,35 +210,22 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
     }
     displayStream.getTracks().forEach((t) => t.stop());
     micStream?.getTracks().forEach((t) => t.stop());
-    void audioCtx?.close();
+    void levels?.ctx.close();
   };
+  const file = recordFile(recordStream, "video", cleanup, opts.onPiece);
+  const startedAt = Date.now();
+
+  // User clicked the browser's "Stop sharing".
+  displayStream.getVideoTracks()[0]?.addEventListener("ended", () => onEnded?.());
 
   return {
     previewStream: useCanvas ? recordStream : displayStream,
-    analyser,
+    analyser: levels?.node ?? null,
     micAvailable: Boolean(micStream),
     startedAt,
     setMicEnabled: (enabled) => micStream?.getAudioTracks().forEach((t) => (t.enabled = enabled)),
-    stop: () =>
-      new Promise<Blob | null>((resolve) => {
-        mr.onstop = () => {
-          cleanup();
-          resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
-        };
-        if (mr.state !== "inactive") mr.stop();
-        else {
-          cleanup();
-          resolve(null);
-        }
-      }),
-    cancel: () => {
-      try {
-        if (mr.state !== "inactive") mr.stop();
-      } catch {
-        /* ignore */
-      }
-      cleanup();
-    },
+    stop: file.stop,
+    cancel: file.cancel,
   };
 
   // ── canvas crop + click-ring compositor ─────────────────────────────────
@@ -256,11 +277,12 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
         const fx = (c.x * (vw / c.viewport.w)) - cropPx.x;
         const fy = (c.y * (vh / c.viewport.h)) - cropPx.y;
         rings.push({ cx: fx, cy: fy, born: performance.now() });
+        animateRings();
       });
     }
 
     const RING_MS = 650;
-    const draw = () => {
+    const paint = () => {
       ctx.drawImage(video, cropPx.x, cropPx.y, cropPx.w, cropPx.h, 0, 0, canvas.width, canvas.height);
       const now = performance.now();
       for (let i = rings.length - 1; i >= 0; i--) {
@@ -277,11 +299,34 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
         ctx.lineWidth = 3;
         ctx.stroke();
       }
-      rafId = requestAnimationFrame(draw);
     };
-    rafId = requestAnimationFrame(draw);
+
+    // Draw each frame the screen share delivers, once: at most 30 a second, where drawing on
+    // every display refresh redrew the same frame up to five times on a 144 Hz screen.
+    let frame = video.requestVideoFrameCallback(function next() {
+      paint();
+      frame = video.requestVideoFrameCallback(next);
+    });
+    // A page that doesn't change delivers no frames, so the rings run on a timer of their own…
+    let ringTimer: ReturnType<typeof setInterval> | null = null;
+    const animateRings = () => {
+      ringTimer ??= setInterval(() => {
+        paint();
+        if (rings.length || ringTimer === null) return;
+        clearInterval(ringTimer);
+        ringTimer = null;
+      }, 1000 / 30);
+    };
+    // …and a slow one keeps the picture as long as the sound when nothing moves.
+    const idleTimer = setInterval(paint, 1000);
+    stopDrawing = () => {
+      video.cancelVideoFrameCallback(frame);
+      if (ringTimer) clearInterval(ringTimer);
+      clearInterval(idleTimer);
+    };
 
     const stream = canvas.captureStream(30);
+    paint(); // the first frame, once something is there to receive it
     if (micStream) micStream.getAudioTracks().forEach((t) => stream.addTrack(t));
     canvasStream = stream;
     return stream;
@@ -298,64 +343,17 @@ export interface VoiceNote {
 
 /**
  * Record a mic-only voice note — used by the Screenshot flow, where there's no
- * screen capture but the user still wants to dictate. Mirrors the mic + analyser
- * setup in startRecording() without getDisplayMedia. Throws if the mic is denied.
+ * screen capture but the user still wants to dictate. Throws if the mic is denied.
  */
-export async function recordVoiceNote(): Promise<VoiceNote> {
+export async function recordVoiceNote(onPiece?: OnPiece): Promise<VoiceNote> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
     throw new Error("Audio recording isn't supported in this browser.");
   }
-  const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-  let audioCtx: AudioContext | null = null;
-  let analyser: AnalyserNode | null = null;
-  try {
-    const AC: typeof AudioContext =
-      window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    audioCtx = new AC();
-    const node = audioCtx.createAnalyser();
-    node.fftSize = 128;
-    node.smoothingTimeConstant = 0.7;
-    audioCtx.createMediaStreamSource(micStream).connect(node);
-    analyser = node;
-  } catch {
-    /* no waveform — analyser stays null */
-  }
-
-  const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
-  const chunks: BlobPart[] = [];
-  const mr = new MediaRecorder(micStream, { mimeType: mime });
-  mr.ondataavailable = (e) => {
-    if (e.data && e.data.size > 0) chunks.push(e.data);
-  };
-  mr.start(1000); // 1s timeslice so an instant stop still flushes a final chunk
-
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const levels = micAnalyser(mic);
   const cleanup = () => {
-    micStream.getTracks().forEach((t) => t.stop());
-    void audioCtx?.close();
+    mic.getTracks().forEach((t) => t.stop());
+    void levels?.ctx.close();
   };
-
-  return {
-    analyser,
-    stop: () =>
-      new Promise<Blob | null>((resolve) => {
-        mr.onstop = () => {
-          cleanup();
-          resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
-        };
-        if (mr.state !== "inactive") mr.stop();
-        else {
-          cleanup();
-          resolve(null);
-        }
-      }),
-    cancel: () => {
-      try {
-        if (mr.state !== "inactive") mr.stop();
-      } catch {
-        /* ignore */
-      }
-      cleanup();
-    },
-  };
+  return { analyser: levels?.node ?? null, ...recordFile(mic, "audio", cleanup, onPiece) };
 }

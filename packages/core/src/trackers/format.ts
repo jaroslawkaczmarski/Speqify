@@ -1,11 +1,38 @@
-import { describeStep, selectContextHighlights } from "../ai/enhance.js";
+import {
+  describeRequest,
+  describeStep,
+  leftOutNote,
+  selectContextHighlights,
+} from "../ai/enhance.js";
 import { redactUrl } from "../redact.js";
 import type { CaptureContext } from "../capture.js";
-import type { Ticket, TicketType } from "../ticket.js";
+import type { Ticket, TicketPriority, TicketType } from "../ticket.js";
+
+/** The type and priority the tracker has no field or label for: the issue says them in words,
+ *  so what the user chose isn't lost. */
+export interface InWords {
+  type?: TicketType;
+  priority?: TicketPriority;
+}
+
+const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** ["Type: Bug", "Priority: High"], as label and value. */
+export function inWordsPairs(w: InWords | undefined): [string, string][] {
+  const pairs: [string, string][] = [];
+  // Every issue is a task unless it says otherwise.
+  if (w?.type && w.type !== "task") pairs.push(["Type", word(w.type)]);
+  if (w?.priority) pairs.push(["Priority", word(w.priority)]);
+  return pairs;
+}
 
 /** Compose a Markdown issue body (GitHub, GitLab, Linear). */
-export function composeMarkdown(ticket: Ticket, context?: CaptureContext): string {
-  const parts = ticketSections(ticket, context);
+export function composeMarkdown(
+  ticket: Ticket,
+  context?: CaptureContext,
+  inWords?: InWords,
+): string {
+  const parts = ticketSections(ticket, context, inWords);
   const tech = technicalLines(context);
   if (tech.length) {
     parts.push(["<details><summary>Technical context</summary>", "", ...tech, "</details>"].join("\n"));
@@ -21,7 +48,7 @@ const AGENT_TASK: Record<TicketType, string> = {
     "fix it there, and add a regression test where the project has tests. Then summarize what " +
     "caused it and what you changed.",
   feature:
-    "Implement the feature described below in this codebase. Meet the acceptance criteria, follow " +
+    "Implement the feature described below in this codebase. Meet any acceptance criteria, follow " +
     "the project's existing patterns, and add tests where the project has them. Then summarize " +
     "what you changed.",
   task: "Complete the task described below in this codebase. Then summarize what you changed.",
@@ -39,10 +66,11 @@ export function composeAgentPrompt(ticket: Ticket, context?: CaptureContext): st
   const parts: string[] = [AGENT_TASK[ticket.type]];
   parts.push(`# ${ticket.title.trim() || "Untitled issue"}`);
   const meta = [`Type: ${ticket.type}`];
+  if (ticket.priority) meta.push(`Priority: ${ticket.priority}`);
   if (ticket.labels.length) meta.push(`Labels: ${ticket.labels.join(", ")}`);
   parts.push(meta.join(" · "));
   parts.push(...ticketSections(ticket, context));
-  const tech = technicalLines(context, { fenceSteps: true });
+  const tech = technicalLines(context, { forAgent: true });
   if (tech.length) {
     parts.push(
       [
@@ -57,36 +85,27 @@ export function composeAgentPrompt(ticket: Ticket, context?: CaptureContext): st
   return parts.join("\n\n");
 }
 
-/** Where it happened, description, steps to reproduce and acceptance criteria. */
-function ticketSections(ticket: Ticket, context?: CaptureContext): string[] {
+/** Where it happened, then the description. */
+function ticketSections(ticket: Ticket, context?: CaptureContext, inWords?: InWords): string[] {
   const parts: string[] = [];
   // Lead with where it happened — the exact URL of the page being filed about.
   const url = context?.page.url?.trim();
   if (url) parts.push(`**Where it happened:** ${redactUrl(url)}`);
+  const pairs = inWordsPairs(inWords);
+  if (pairs.length) parts.push(pairs.map(([k, v]) => `**${k}:** ${v}`).join(" · "));
   if (ticket.description.trim()) parts.push(ticket.description.trim());
-
-  if (ticket.stepsToReproduce.length) {
-    parts.push(
-      ["## Steps to reproduce", ...ticket.stepsToReproduce.map((s, i) => `${i + 1}. ${s}`)].join(
-        "\n",
-      ),
-    );
-  }
-  if (ticket.acceptanceCriteria.length) {
-    parts.push(
-      ["## Acceptance criteria", ...ticket.acceptanceCriteria.map((s) => `- [ ] ${s}`)].join("\n"),
-    );
-  }
   return parts;
 }
 
-function technicalLines(context?: CaptureContext, opts: { fenceSteps?: boolean } = {}): string[] {
+/** `forAgent`: for an agent that has the page's code, so steps also say which element by its CSS
+ *  path, and stay fenced as evidence. */
+function technicalLines(context?: CaptureContext, opts: { forAgent?: boolean } = {}): string[] {
   if (!context) return [];
   const h = selectContextHighlights(context);
   const lines: string[] = [];
   lines.push(`- **URL:** ${h.pageUrl}`);
   lines.push(`- **User agent:** ${context.page.userAgent}`);
-  if (h.element) lines.push(`- **Element:** \`${h.element}\``);
+  if (h.element) lines.push(`- **Element:** ${codeSpan(h.element)}`);
 
   if (h.jsErrors.length) {
     lines.push("", "**JS errors**");
@@ -94,7 +113,7 @@ function technicalLines(context?: CaptureContext, opts: { fenceSteps?: boolean }
   }
   if (h.failedRequests.length) {
     lines.push("", "**Failed requests**");
-    lines.push(...fenced(h.failedRequests.map((n) => `${n.status} ${n.method} ${n.url}`)));
+    lines.push(...fenced(h.failedRequests.map(describeRequest)));
   }
   if (h.consoleErrors.length) {
     lines.push("", "**Console**");
@@ -102,11 +121,23 @@ function technicalLines(context?: CaptureContext, opts: { fenceSteps?: boolean }
   }
   if (h.steps.length) {
     lines.push("", "**Observed steps**");
-    const steps = h.steps.map((s, i) => `${i + 1}. ${describeStep(s)}`);
-    lines.push(...(opts.fenceSteps ? fenced(steps) : steps));
+    if (h.stepsLeftOut) lines.push("", `_${leftOutNote(h.stepsLeftOut)}_`, "");
+    const style = opts.forAgent ? { selectors: true } : { text: plainText, code: codeSpan };
+    const steps = h.steps.map((s, i) => `${i + 1}. ${describeStep(s, style)}`);
+    lines.push(...(opts.forAgent ? fenced(steps) : steps));
   }
   return lines;
 }
+
+/** Page text written as plain Markdown text: its characters don't format anything, and an
+ *  "@name" or "#12" on a button doesn't notify a person or link another issue. */
+function plainText(text: string): string {
+  return text
+    .replace(/[\\`*_[\]<>|~]/g, "\\$&")
+    .replace(/([@#])(?=[\p{L}\p{N}])/gu, "$1\u2060");
+}
+
+const codeSpan = (text: string) => `\`${text.replace(/`/g, "")}\``;
 
 /** Wrap page-derived text in a code fence longer than any backtick run inside it, so the
  *  text can't close the fence early and be read as Markdown (or as a prompt). */

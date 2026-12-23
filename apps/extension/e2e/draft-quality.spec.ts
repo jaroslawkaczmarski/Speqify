@@ -19,11 +19,13 @@ import {
 // without the ticket templates.
 // Opt-in (E2E_DRAFT=1): it downloads the drafting model of each tier in E2E_DRAFT_TIERS
 // (default "light", ~0.6 GB; "light,medium" adds ~1.4 GB) into .output/hf-cache.
+// To try other models before choosing one, name them instead: E2E_DRAFT_MODELS takes Hugging
+// Face ids, separated by commas.
 //
 // It runs the model in Node (ONNX Runtime for Node, on the CPU), not in a browser: the same
 // prompt, model, decoding and answer parsing as the extension, on a different runtime, so a
 // word can differ from what the browser writes. Each case's draft and raw answer go to
-// .output/draft-quality/<tier>/.
+// .output/draft-quality/<tier or model name>/.
 
 test.skip(!process.env.E2E_DRAFT, "set E2E_DRAFT=1 to run the drafting quality check");
 
@@ -381,11 +383,15 @@ function languageOf(text: string): Lang {
   return scores.sort((a, b) => b[1] - a[1])[0]![0];
 }
 
-const tiers = (process.env.E2E_DRAFT_TIERS || "light").split(",").map((t) => t.trim()) as Array<
-  keyof typeof TIER_MODELS
->;
+const listed = (value: string) => value.split(",").map((t) => t.trim());
+const models: { tier: string; id: string }[] = process.env.E2E_DRAFT_MODELS
+  ? listed(process.env.E2E_DRAFT_MODELS).map((id) => ({ tier: id.split("/").pop()!, id }))
+  : listed(process.env.E2E_DRAFT_TIERS || "light").map((tier) => ({
+      tier,
+      id: TIER_MODELS[tier as keyof typeof TIER_MODELS].llm,
+    }));
 
-for (const tier of tiers) {
+for (const { tier, id } of models) {
   test.describe(`${tier} drafting model`, () => {
     let pipe: AnyPipeline;
 
@@ -394,7 +400,7 @@ for (const tier of tiers) {
       const env = transformers.env as unknown as { cacheDir: string; allowRemoteModels: boolean };
       env.cacheDir = CACHE;
       env.allowRemoteModels = true;
-      pipe = (await transformers.pipeline("text-generation", TIER_MODELS[tier].llm, {
+      pipe = (await transformers.pipeline("text-generation", id, {
         dtype: "q4",
         device: "cpu",
       })) as unknown as AnyPipeline;

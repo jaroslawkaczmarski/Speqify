@@ -4,11 +4,14 @@ import { Icons, Trackers } from "@speqify/ui";
 import {
   GITHUB_MEDIA_BRANCH,
   githubLogin,
-  listGithubRepos,
+  listProjects,
   pollDeviceFlow,
+  projectId,
   startDeviceFlow,
+  withProject,
   type DeviceCode,
   type GithubConfig,
+  type TrackerProject,
 } from "@speqify/core";
 import {
   GITHUB_APP,
@@ -17,7 +20,7 @@ import {
   githubSignInAvailable,
   withLatestToken,
 } from "@/lib/github-app";
-import { RepoPicker, type RepoRef } from "@/panel/RepoPicker";
+import { ProjectPicker } from "@/panel/ProjectPicker";
 import { Label } from "./ui";
 
 type Auth = Pick<GithubConfig, "token" | "auth" | "login" | "refreshToken" | "expiresAt">;
@@ -45,9 +48,11 @@ export function GithubConnect({
         }
       : null,
   );
-  const [repo, setRepo] = useState<RepoRef | null>(() =>
-    initial ? { owner: initial.owner, repo: initial.repo } : null,
-  );
+  const [repo, setRepo] = useState<TrackerProject | null>(() => {
+    if (!initial) return null;
+    const id = projectId(initial);
+    return { id, name: id };
+  });
   const [uploadMedia, setUploadMedia] = useState(Boolean(initial?.uploadMedia));
   const [usePat, setUsePat] = useState(
     // Sign-in first, unless the saved connection uses a token.
@@ -70,26 +75,29 @@ export function GithubConnect({
       ...a,
     })) as GithubConfig;
     if (fresh.token !== a.token) setAuth({ ...a, ...fresh });
-    return listGithubRepos(fresh);
+    return listProjects(fresh);
   }, [authKey]);
 
   const cfg: GithubConfig | null =
     auth && repo
-      ? {
-          kind: "github",
-          owner: repo.owner,
-          repo: repo.repo,
-          token: auth.token,
-          ...(auth.auth === "app"
-            ? {
-                auth: "app" as const,
-                login: auth.login,
-                refreshToken: auth.refreshToken,
-                expiresAt: auth.expiresAt,
-              }
-            : {}),
-          ...(uploadMedia ? { uploadMedia: true } : {}),
-        }
+      ? withProject<GithubConfig>(
+          {
+            kind: "github",
+            owner: "",
+            repo: "",
+            token: auth.token,
+            ...(auth.auth === "app"
+              ? {
+                  auth: "app" as const,
+                  login: auth.login,
+                  refreshToken: auth.refreshToken,
+                  expiresAt: auth.expiresAt,
+                }
+              : {}),
+            ...(uploadMedia ? { uploadMedia: true } : {}),
+          },
+          repo,
+        )
       : null;
 
   return (
@@ -143,7 +151,8 @@ export function GithubConnect({
             New issues go here. You can switch to another repository on the panel's review screen
             too.
           </div>
-          <RepoPicker
+          <ProjectPicker
+            kind="github"
             load={load}
             value={repo}
             onPick={setRepo}

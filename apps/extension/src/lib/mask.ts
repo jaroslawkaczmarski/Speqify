@@ -85,12 +85,16 @@ const LABEL_WORDS = new RegExp(
 const NAME_LABEL = /^\s*name\s*[:*]?\s*$/i;
 const NON_TEXT_INPUTS = new Set(["submit", "button", "reset", "image", "hidden", "checkbox", "radio", "range", "color", "file"]);
 
-/** A label's own text, without the text of a field inside it (a <select>'s options). */
-function ownText(label: Element): string {
+/** An element's text, without the text of a field inside it (a <select>'s options), of scripts
+ *  and styles, and of the parts `skip` names. Stops once it is longer than any name. */
+export function ownText(el: Element, skip?: (parent: Element) => boolean): string {
   let text = "";
-  const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.parentElement?.closest("select, textarea, datalist")) text += node.nodeValue ?? "";
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node && text.length < 1000; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    const field = parent?.closest("select, textarea, datalist, script, style, noscript");
+    if (parent && ((field && field !== el) || skip?.(parent))) continue;
+    text += node.nodeValue ?? "";
   }
   return text;
 }
@@ -102,7 +106,7 @@ export function labelledPersonal(el: Element): boolean {
   if (tag !== "input" && tag !== "textarea" && tag !== "select") return false;
   const field = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   if (tag === "input" && NON_TEXT_INPUTS.has((field as HTMLInputElement).type)) return false;
-  const texts = [...(field.labels ?? [])].map(ownText);
+  const texts = [...(field.labels ?? [])].map((l) => ownText(l));
   for (const id of el.getAttribute("aria-labelledby")?.split(/\s+/) ?? []) {
     const ref = id && document.getElementById(id);
     if (ref) texts.push(ownText(ref));
@@ -201,6 +205,9 @@ export interface Masker {
   clear(): void;
   /** True for a field whose value must not be recorded while masking is on. */
   isSensitiveField(el: Element): boolean;
+  /** True when masking is on and the element is in a part of the page the user asked to blur. */
+  isHidden(el: Element): boolean;
+  maskText(text: string): string;
 }
 
 /** Whether the field blur is actually in effect, checked on an off-screen probe field. */
@@ -259,6 +266,15 @@ export function createMasker(): Masker {
     if (supportsHighlights()) CSS.highlights.delete(HIGHLIGHT_NAME);
   };
 
+  const isHidden = (el: Element) =>
+    selectors.some((s) => {
+      try {
+        return el.closest(s) !== null;
+      } catch {
+        return false;
+      }
+    });
+
   return {
     get active() {
       return applied;
@@ -308,15 +324,10 @@ export function createMasker(): Masker {
     },
     clear,
     isSensitiveField(el) {
-      if (el.matches(SENSITIVE_FIELDS) || labelledPersonal(el)) return true;
-      return selectors.some((s) => {
-        try {
-          return el.closest(s) !== null;
-        } catch {
-          return false;
-        }
-      });
+      return el.matches(SENSITIVE_FIELDS) || labelledPersonal(el) || isHidden(el);
     },
+    isHidden,
+    maskText,
   };
 }
 

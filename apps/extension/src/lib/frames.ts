@@ -1,4 +1,6 @@
-// Still frames from a recording, for an agent that can look at images but not at video.
+// Pictures of a capture (its screenshot, moments of its recording) for a model that can look at
+// images but not at video.
+import type { DraftRecord } from "@/panel/drafts-db";
 
 export interface Frame {
   /** Base64 JPEG, without the data: prefix. */
@@ -26,8 +28,29 @@ export async function scaledJpeg(
   return { data: canvas.toDataURL("image/jpeg", 0.85).split(",")[1] ?? "", mimeType: "image/jpeg" };
 }
 
+/** Frames of a recording at its steps' moments and its end, at most `max`. Throws when the
+ *  browser can't read the recording. */
+export async function recordingFrames(
+  rec: Pick<DraftRecord, "video" | "recordedAt" | "durationMs" | "context">,
+  max?: number,
+): Promise<Frame[]> {
+  const start = rec.recordedAt;
+  if (!rec.video || !start) return [];
+  const steps = (rec.context?.steps ?? []).map((s) => s.at - start).filter((t) => t >= 0);
+  const duration = rec.durationMs ?? (steps.length ? Math.max(...steps) + 2000 : 10_000);
+  return framesAt(rec.video, frameMoments(steps, duration, max));
+}
+
+/** What a model that writes the issue gets to see, as data URLs: the screenshot, or a few moments
+ *  of the recording. */
+export async function pagePictures(rec: DraftRecord): Promise<string[]> {
+  const shot = rec.context?.screenshot;
+  const pictures = shot ? [await scaledJpeg(shot)] : await recordingFrames(rec, 4);
+  return pictures.map((p) => `data:${p.mimeType};base64,${p.data}`);
+}
+
 /** Frames of `video` at the given moments (ms from its start), scaled to at most 1280 px. */
-export async function framesAt(video: Blob, moments: number[]): Promise<Frame[]> {
+async function framesAt(video: Blob, moments: number[]): Promise<Frame[]> {
   const url = URL.createObjectURL(video);
   const el = document.createElement("video");
   el.muted = true;
@@ -61,7 +84,7 @@ export async function framesAt(video: Blob, moments: number[]): Promise<Frame[]>
 
 /** The moments worth a frame: just after each step (when the page has reacted), and the end.
  *  At most `max`, spread over the steps when there are more. */
-export function frameMoments(stepsMs: number[], durationMs: number, max = 6): number[] {
+function frameMoments(stepsMs: number[], durationMs: number, max = 6): number[] {
   const after = stepsMs.map((t) => t + 700).filter((t) => t < durationMs);
   const picked =
     after.length <= max - 1

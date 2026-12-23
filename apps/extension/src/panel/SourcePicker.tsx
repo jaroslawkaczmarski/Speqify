@@ -226,6 +226,7 @@ export function SourcePicker({
   onSettings,
   draftsCount = 0,
   error,
+  notice,
   aiNotReady,
   agent,
 }: {
@@ -235,6 +236,8 @@ export function SourcePicker({
   onSettings: (section?: string) => void;
   draftsCount?: number;
   error?: string | null;
+  /** What happened to the last capture ("The capture is in Drafts."). */
+  notice?: string | null;
   aiNotReady?: string | null;
   /** In agent mode: the queue replaces Drafts, the connection line shows under the heading and
    *  the warning (if any) is the agent's. */
@@ -335,6 +338,22 @@ export function SourcePicker({
             }}
           >
             {error}
+          </div>
+        )}
+        {notice && (
+          <div
+            role="status"
+            style={{
+              marginBottom: 14,
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "var(--sp-surface-2)",
+              border: "1px solid var(--sp-border)",
+              color: "var(--sp-text-2)",
+              fontSize: 14,
+            }}
+          >
+            {notice}
           </div>
         )}
 

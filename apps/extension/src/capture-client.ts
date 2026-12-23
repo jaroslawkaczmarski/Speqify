@@ -138,10 +138,13 @@ export class MaskUnavailable extends Error {
 
 /** Same cap as the page's own buffers. */
 const MAX = 100;
-const keepLast = <T>(list: T[]) => list.slice(-MAX);
+const MAX_STEPS = 500;
 /** Entries from several pages, in the order they happened. */
-const merge = <T extends { at: number }>(lists: T[][]) =>
-  keepLast(lists.flat().sort((a, b) => a.at - b.at));
+const merge = <T extends { at: number }>(lists: T[][], max = MAX) =>
+  lists
+    .flat()
+    .sort((a, b) => a.at - b.at)
+    .slice(-max);
 const samePath = (a: string, b: string) => {
   try {
     const [x, y] = [new URL(a), new URL(b)];
@@ -199,7 +202,11 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
   let reportedSinceJoin: string | null = null; // the last URL the tab reported since then
 
   const record = (step: ReproStep) => {
-    if (opts.trackSteps) steps.push(step);
+    if (!opts.trackSteps) return;
+    // Scrolling reports its position again and again: only where it ended matters.
+    if (step.kind === "scroll" && steps[steps.length - 1]?.kind === "scroll") steps.pop();
+    steps.push(step);
+    if (steps.length > MAX_STEPS) steps.shift();
   };
   const shownUrl = (url: string) => (opts.mask ? maskText(url) : url);
 
@@ -374,7 +381,7 @@ export async function startSession(opts: SessionOptions): Promise<CaptureSession
         network: merge(all.map((b) => b.network)),
         errors: merge(all.map((b) => b.errors)),
         // Steps arrive from the pages and from tab updates; order them by time.
-        steps: merge([steps]),
+        steps: merge([steps], MAX_STEPS),
       };
     },
     stop() {

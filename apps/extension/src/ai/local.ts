@@ -32,6 +32,20 @@ type Pending = {
   onProgress?: (p: LoadProgress) => void;
 };
 const pending = new Map<number, Pending>();
+/** The same calls, to wait for. */
+const inFlight = new Set<Promise<unknown>>();
+
+/** Stop using the worker. Whatever it had loaded is gone with it: the next loadLocal reloads on
+ *  the main thread. */
+function dropWorker(w: Worker): void {
+  w.terminate();
+  if (worker === w) worker = null;
+  workerUsable = false;
+  usingWorker = false;
+  loadedTier = null;
+  asrLoaded = false;
+  genLoaded = false;
+}
 
 function spawnWorker(): Worker | null {
   try {
@@ -50,14 +64,7 @@ function spawnWorker(): Worker | null {
       const err = new Error(`Local model worker failed: ${e.message || "could not start"}`);
       for (const p of pending.values()) p.reject(err);
       pending.clear();
-      workerUsable = false;
-      usingWorker = false;
-      // Whatever it had loaded is gone with it: the next loadLocal reloads on the main thread.
-      loadedTier = null;
-      asrLoaded = false;
-      genLoaded = false;
-      if (worker === w) worker = null;
-      w.terminate();
+      dropWorker(w);
     };
     w.onmessage = (e: MessageEvent) => {
       answered = true;
@@ -91,11 +98,18 @@ function callWorker<T>(
   onProgress?: (p: LoadProgress) => void,
   transfer?: Transferable[],
 ): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
+  const call = new Promise<T>((resolve, reject) => {
     const id = ++seq;
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, onProgress });
     worker!.postMessage({ id, method, payload }, transfer ?? []);
   });
+  const settled = call.then(
+    () => {},
+    () => {},
+  );
+  inFlight.add(settled);
+  void settled.then(() => inFlight.delete(settled));
+  return call;
 }
 
 const engine = () => import("./engine");
@@ -139,13 +153,29 @@ export function localLoaded(tier: LocalTier, needAsr: boolean, needLlm: boolean)
   return loadedTier === tier && (!needAsr || asrLoaded) && (!needLlm || genLoaded);
 }
 
-export async function loadLocal(
+let loading: Promise<void> = Promise.resolve();
+
+/** Load models, one load at a time: a capture that ends while its models are still loading waits
+ *  for that load instead of starting a second copy. */
+export function loadLocal(
   tier: LocalTier,
   onProgress?: (p: LoadProgress) => void,
   flags: LoadFlags = {},
 ): Promise<void> {
-  const needAsr = flags.needAsr ?? true;
-  const needLlm = flags.needLlm ?? true;
+  const { needAsr = true, needLlm = true } = flags;
+  if (localLoaded(tier, needAsr, needLlm)) return Promise.resolve();
+  const load = loading.then(() => loadNow(tier, needAsr, needLlm, onProgress));
+  // A failed load is its caller's to report; the next one still gets its turn.
+  loading = load.catch(() => {});
+  return load;
+}
+
+async function loadNow(
+  tier: LocalTier,
+  needAsr: boolean,
+  needLlm: boolean,
+  onProgress?: (p: LoadProgress) => void,
+): Promise<void> {
   if (localLoaded(tier, needAsr, needLlm)) return;
   if (loadedTier !== tier) {
     asrLoaded = false;
@@ -165,10 +195,11 @@ export async function loadLocal(
         if (needLlm) genLoaded = true;
         return;
       } catch {
-        // Worker failed (bundling/runtime) — drop it and use the main thread.
-        workerUsable = false;
-        worker?.terminate();
-        worker = null;
+        // Worker failed (bundling/runtime): drop it and use the main thread. But first let it
+        // finish what it can still do, such as transcribing with the model it already has while
+        // the drafting model failed to load.
+        while (inFlight.size) await Promise.all(inFlight);
+        if (worker) dropWorker(worker);
       }
     }
   }
