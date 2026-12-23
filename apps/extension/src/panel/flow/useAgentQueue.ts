@@ -86,32 +86,29 @@ export function useAgentQueue({
    *  note still being transcribed is waited for first. `note` is what the user typed on the
    *  end-of-capture screen for a capture without a voice note. */
   const writeMyself = async (id: string, note?: string) => {
-    const take = (d: DraftRecord): DraftRecord => {
-      const rec = note !== undefined && d.queue?.held ? { ...d, transcript: note.trim() } : d;
-      if (rec.queue?.state === "transcribing")
-        return { ...rec, queue: { ...rec.queue, held: true } };
-      const ticket = stubDraft(rec.context, rec.transcript);
-      return { ...rec, title: rec.title || ticket.title, ticket, queue: undefined };
-    };
     let taken: DraftRecord | null;
-    let unsaved: string | null = null;
     try {
-      taken = await updateDraft(id, take);
-      refresh();
+      taken = await updateDraft(id, (d) => {
+        const rec = note !== undefined && d.queue?.held ? { ...d, transcript: note.trim() } : d;
+        if (rec.queue?.state === "transcribing")
+          return { ...rec, queue: { ...rec.queue, held: true } };
+        const ticket = stubDraft(rec.context, rec.transcript);
+        return { ...rec, title: rec.title || ticket.title, ticket, queue: undefined };
+      });
     } catch (e) {
-      // It couldn't be saved (no space left): go on with it as it is here, and say so.
-      const rec = drafts.find((d) => d.id === id);
-      taken = rec ? take(rec) : null;
-      unsaved = e instanceof Error ? e.message : String(e);
+      // It is still in the agent's queue, so it isn't the user's to write yet. The
+      // end-of-capture screen stays, with the note typed there.
+      if (flow.state === "transcribing") flow.reset();
+      flow.setError(
+        `Speqify couldn’t take this capture out of the agent’s queue: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      return goTo("home");
     }
-    if (!taken)
-      flow.reset(); // deleted meanwhile
-    else if (!taken.queue) flow.resume(taken);
-    else {
-      flow.waitForNote();
-      setWaitingFor(id);
-    }
-    if (unsaved) flow.setError(`Speqify couldn’t save this capture: ${unsaved}`);
+    refresh();
+    if (!taken) return flow.reset(); // deleted meanwhile
+    if (!taken.queue) return flow.resume(taken);
+    flow.waitForNote();
+    setWaitingFor(id);
   };
   useEffect(() => {
     if (!waitingFor || drafts.some((d) => d.id === waitingFor && d.queue?.state === "transcribing"))

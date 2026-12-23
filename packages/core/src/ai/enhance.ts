@@ -57,11 +57,13 @@ export function selectContextHighlights(
 
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-/** The top of the stack. A long line loses its middle: it ends with the file, line and column. */
+/** The top of the stack. Chrome's starts with the message, which can take many lines: its first
+ *  one is enough. A long line loses its middle: it ends with the file, line and column. */
 function shortStack(stack: string): string {
   const half = STACK_LINE_CHARS / 2;
-  return stack
-    .split("\n")
+  const lines = stack.split("\n");
+  const top = lines.findIndex((l) => /:\d+:\d+\)?\s*$/.test(l));
+  return [...lines.slice(0, top > 0 ? 1 : 0), ...lines.slice(Math.max(top, 0))]
     .slice(0, STACK_LINES)
     .map((l) => (l.length > STACK_LINE_CHARS ? `${l.slice(0, half)}…${l.slice(1 - half)}` : l))
     .join("\n");

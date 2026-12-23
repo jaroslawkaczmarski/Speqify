@@ -164,6 +164,20 @@ describe("composeMarkdown with observed steps", () => {
 });
 
 describe("composeAdf with a lot of context", () => {
+  it("keeps the frames of an error whose message takes many lines", () => {
+    const ctx = emptyContext({
+      url: "https://x.test/",
+      title: "X",
+      userAgent: "UA",
+      viewport: { w: 1, h: 1, dpr: 1 },
+    });
+    const message = Array.from({ length: 20 }, (_, i) => `issue ${i}`).join("\n");
+    ctx.errors = [
+      { message, stack: `ZodError: ${message}\n    at parse (https://x.test/a.js:1:42)`, at: 1 },
+    ];
+    expect(composeMarkdown(ticket, ctx)).toContain("at parse (https://x.test/a.js:1:42)");
+  });
+
   it("stays within what Jira accepts, and gives up stacks before steps", () => {
     const ctx = emptyContext({
       url: "https://x.test/",
