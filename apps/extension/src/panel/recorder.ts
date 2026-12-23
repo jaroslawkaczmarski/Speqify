@@ -248,6 +248,7 @@ export async function startRecording(opts: StartOptions): Promise<ActiveRecorder
   };
   const file = recordFile(recordStream, "video", cleanup, opts.onPiece);
   const startedAt = Date.now();
+  if (sound) opts.listener?.begin();
 
   // User clicked the browser's "Stop sharing".
   displayStream.getVideoTracks()[0]?.addEventListener("ended", () => onEnded?.());
@@ -392,5 +393,7 @@ export async function recordVoiceNote(
     mic.getTracks().forEach((t) => t.stop());
     sound.close();
   };
-  return { analyser: sound.analyser, ...recordFile(mic, "audio", cleanup, onPiece) };
+  const file = recordFile(mic, "audio", cleanup, onPiece);
+  listener?.begin();
+  return { analyser: sound.analyser, ...file };
 }

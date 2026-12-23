@@ -21,6 +21,9 @@ export interface LoadProgress {
 let worker: Worker | null = null;
 let workerUsable = typeof Worker !== "undefined";
 let usingWorker = false;
+/** A run failed in the worker. Transformers.js starts each run after the one before and doesn't
+ *  get over a failed one, so no model runs in this worker any more. */
+let broken = false;
 /** What the worker (or the main thread) has in memory. */
 let asrLoaded: string | null = null;
 let llmLoaded: string | null = null;
@@ -36,13 +39,14 @@ const pending = new Map<number, Pending>();
 /** The same calls, to wait for. */
 const inFlight = new Set<Promise<unknown>>();
 
-/** Stop using the worker. Whatever it had loaded is gone with it: the next loadLocal reloads on
- *  the main thread. */
-function dropWorker(w: Worker): void {
+/** Stop using this worker. Whatever it had loaded is gone with it: the next loadLocal reloads in a
+ *  new one, or on the main thread when workers don't work here. */
+function dropWorker(w: Worker, usable: boolean): void {
   w.terminate();
   if (worker === w) worker = null;
-  workerUsable = false;
+  workerUsable = usable;
   usingWorker = false;
+  broken = false;
   asrLoaded = null;
   llmLoaded = null;
 }
@@ -64,7 +68,7 @@ function spawnWorker(): Worker | null {
       const err = new Error(`Local model worker failed: ${e.message || "could not start"}`);
       for (const p of pending.values()) p.reject(err);
       pending.clear();
-      dropWorker(w);
+      dropWorker(w, false);
     };
     w.onmessage = (e: MessageEvent) => {
       answered = true;
@@ -129,6 +133,23 @@ function callWorker<T>(
   return call;
 }
 
+/** Have the worker run a model. */
+async function runInWorker<T>(...[method, payload, options]: Parameters<typeof callWorker>) {
+  const w = worker;
+  try {
+    return await callWorker<T>(method, payload, options);
+  } catch (e) {
+    if (worker === w && !options?.signal?.aborted) broken = true;
+    throw e;
+  }
+}
+
+/** Let the worker finish what it can still do, such as transcribing with the model it already has
+ *  while the drafting model failed to load. */
+async function workerDone(): Promise<void> {
+  while (inFlight.size) await Promise.all(inFlight);
+}
+
 const engine = () => import("./engine");
 
 // On-device model weights (~0.7 GB) are cached by Transformers.js in the Cache
@@ -164,13 +185,22 @@ export interface LoadFlags {
   needAsr?: boolean;
   /** Load Qwen (text → ticket). */
   needLlm?: boolean;
+  /** The user is recording. Fail rather than use the main thread: that would freeze the panel, and
+   *  with it the Stop button and a recording drawn on a canvas. */
+  recording?: boolean;
 }
 
 /** The build that writes, not only the model: they are separate downloads. */
 const llmKey = ({ llm, quick }: LocalModels) => (quick ? `${llm} 8-bit` : llm);
 
-const isLoaded = (models: LocalModels, needAsr: boolean, needLlm: boolean): boolean =>
-  (!needAsr || asrLoaded === models.stt) && (!needLlm || llmLoaded === llmKey(models));
+const isLoaded = (
+  models: LocalModels,
+  { needAsr, needLlm, recording }: Required<LoadFlags>,
+): boolean =>
+  !broken &&
+  (usingWorker || !recording) &&
+  (!needAsr || asrLoaded === models.stt) &&
+  (!needLlm || llmLoaded === llmKey(models));
 
 let loading: Promise<void> = Promise.resolve();
 
@@ -181,9 +211,9 @@ export function loadLocal(
   onProgress?: (p: LoadProgress) => void,
   flags: LoadFlags = {},
 ): Promise<void> {
-  const { needAsr = true, needLlm = true } = flags;
-  if (isLoaded(models, needAsr, needLlm)) return Promise.resolve();
-  const load = loading.then(() => loadNow(models, needAsr, needLlm, onProgress));
+  const wanted = { needAsr: true, needLlm: true, recording: false, ...flags };
+  if (isLoaded(models, wanted)) return Promise.resolve();
+  const load = loading.then(() => loadNow(models, wanted, onProgress));
   // A failed load is its caller's to report; the next one still gets its turn.
   loading = load.catch(() => {});
   return load;
@@ -191,19 +221,23 @@ export function loadLocal(
 
 async function loadNow(
   models: LocalModels,
-  needAsr: boolean,
-  needLlm: boolean,
+  flags: Required<LoadFlags>,
   onProgress?: (p: LoadProgress) => void,
 ): Promise<void> {
-  if (isLoaded(models, needAsr, needLlm)) return;
+  if (isLoaded(models, flags)) return;
+  const { needAsr, needLlm, recording } = flags;
   const ortPath = (browser.runtime.getURL as (p: string) => string)("/ort/");
   const payload: EngineLoadOpts = { models, ortPath, needAsr, needLlm };
-  // The engine lets go of a model that isn't one of these.
+  if (broken && worker) {
+    await workerDone();
+    if (worker) dropWorker(worker, true);
+  }
+  // The engine starts by letting go of a model that isn't one of these.
+  if (asrLoaded !== models.stt) asrLoaded = null;
+  if (llmLoaded !== llmKey(models)) llmLoaded = null;
   const done = () => {
     if (needAsr) asrLoaded = models.stt;
-    else if (asrLoaded !== models.stt) asrLoaded = null;
     if (needLlm) llmLoaded = llmKey(models);
-    else if (llmLoaded !== llmKey(models)) llmLoaded = null;
   };
 
   if (workerUsable) {
@@ -213,16 +247,17 @@ async function loadNow(
         await callWorker<boolean>("load", payload, { onProgress });
         usingWorker = true;
         done();
-        return;
-      } catch {
-        // Worker failed (bundling/runtime): drop it and use the main thread. But first let it
-        // finish what it can still do, such as transcribing with the model it already has while
-        // the drafting model failed to load.
-        while (inFlight.size) await Promise.all(inFlight);
-        if (worker) dropWorker(worker);
+        return broken ? await loadNow(models, flags, onProgress) : undefined;
+      } catch (e) {
+        // After the recording this is tried again.
+        if (recording) throw e;
+        // Worker failed (bundling/runtime): drop it and use the main thread.
+        await workerDone();
+        if (worker) dropWorker(worker, false);
       }
     }
   }
+  if (recording) throw new Error("The models can't run in the background here");
 
   usingWorker = false;
   const eng = await engine();
@@ -232,14 +267,14 @@ async function loadNow(
 
 export async function localTranscribe(pcm: Float32Array, lang?: string): Promise<Transcript> {
   if (usingWorker && worker)
-    return callWorker<Transcript>("transcribe", { pcm, lang }, { transfer: [pcm.buffer] });
+    return runInWorker<Transcript>("transcribe", { pcm, lang }, { transfer: [pcm.buffer] });
   return (await engine()).engineTranscribe(pcm, lang);
 }
 
 /** Get the drafting model ready while the user is still talking. */
 export async function localPrepare(system: string): Promise<void> {
   // On the main thread it would freeze the panel in the middle of a recording.
-  if (usingWorker && worker) await callWorker<void>("prepare", { system });
+  if (usingWorker && worker) await runInWorker<void>("prepare", { system });
 }
 
 export async function localGenerate(
@@ -248,7 +283,7 @@ export async function localGenerate(
   opts?: GenerateOptions,
   hooks: GenerateHooks = {},
 ): Promise<string> {
-  if (usingWorker && worker) return callWorker<string>("generate", { system, user, opts }, hooks);
+  if (usingWorker && worker) return runInWorker<string>("generate", { system, user, opts }, hooks);
   return (await engine()).engineGenerate(system, user, opts, hooks);
 }
 

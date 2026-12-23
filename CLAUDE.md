@@ -153,23 +153,24 @@ pixels, not on recorded frames.
   The e2e fixtures are served from a plain-http, non-localhost host on purpose: content-script
   code must work outside secure contexts (no `crypto.randomUUID`).
 - **AI layer (`src/ai/`)** is the real model client (core has none): `local.ts` (Transformers.js
-  Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `writer.ts` (Qwen at
-  work: reads the system prompt ahead while the user records, streams the answer, stops on cancel;
-  on WASM it yields between tokens, or the worker would hear a cancel only at the end), `live.ts`
-  (every note goes to Whisper in ~20 s pieces, cut at pauses: with a full half-minute window the
-  small models sometimes loop on one word. Silence is left out: they make words up for it and take
-  the note's language from them. The panel's note is transcribed during the recording;
-  on-device only, because until Stop the user can still discard it), `models.ts` (model per tier;
-  the 8-bit "Quicker drafts" build is a separate download with its own flag, light tier only),
-  `chrome-ai.ts` (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for
-  local drafting with a JSON `responseConstraint`), `remote.ts` (OpenAI-compatible chat +
-  transcription; asks for `json_schema` output and retries without it), `presets.ts` (server and
-  cloud presets; `withLivingModel` moves saved settings off models their provider shut down),
-  `prompt.ts` (`buildDraftSystem`/`buildDraftUser` — honors `autoLabels`,
-  `translateTo` and the note's language, and injects per-type Templates for Nano and remote
-  models; the downloaded Qwen model gets a `brief` prompt without them, as it can't follow
-  them and every answer token costs time on the CPU), `download-store.ts` (local model download state),
-  `index.ts` (`draftTicket`/`transcribeAudio`). Edit AI behaviour here, not in core.
+  Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`; a failed run breaks a
+  worker for every later one, so it starts a new one, and while the user records nothing falls back
+  to the main thread), `writer.ts` (Qwen at work: reads the system prompt ahead while the user
+  records, streams the answer, stops on cancel; on WASM it yields between tokens, or the worker
+  would hear a cancel only at the end), `live.ts` (every note goes to Whisper in ~20 s pieces, cut
+  at pauses: with a full half-minute window the small models sometimes loop on one word. Silence is
+  left out: they make words up for it and take the note's language from them. The panel's note is
+  transcribed during the recording; on-device only, because until Stop the user can still discard
+  it), `models.ts` (model per tier; the 8-bit "Quicker drafts" build is a separate download with
+  its own flag, light tier only), `chrome-ai.ts` (Chrome's built-in Gemini Nano via the Prompt API
+  — `probeNano`/`nanoGenerate`, preferred for local drafting with a JSON `responseConstraint`),
+  `remote.ts` (OpenAI-compatible chat + transcription; asks for `json_schema` output and retries
+  without it), `presets.ts` (server and cloud presets; `withLivingModel` moves saved settings off
+  models their provider shut down), `prompt.ts` (`buildDraftSystem`/`buildDraftUser` — honors
+  `autoLabels`, `translateTo` and the note's language, and injects per-type Templates for Nano and
+  remote models; the downloaded Qwen model gets a `brief` prompt without them, as it can't follow
+  them and every answer token costs time on the CPU), `download-store.ts` (local model download
+  state), `index.ts` (`draftTicket`/`transcribeAudio`). Edit AI behaviour here, not in core.
 - **Capture flow (`src/panel/flow/`)**: `useCaptureFlow.ts` is the state machine from Start to
   "Issue created" (`sidepanel/App.tsx` only composes screens). Each capture is one `Run`
   (`run.ts`) with its own `AbortController`, so late work of a cancelled capture can't reach the

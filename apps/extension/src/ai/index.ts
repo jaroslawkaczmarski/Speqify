@@ -72,9 +72,11 @@ export function warmUp(ai: AiConfig, labels: Promise<string[] | undefined>): voi
   const needLlm =
     ai.draftWriter === "browser" && writerDownloaded(ai) && browserWriter(ai, spoken) === "qwen";
   const load = async () => {
-    if (needAsr) await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false });
+    const recording = true;
+    if (needAsr)
+      await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false, recording });
     if (!needLlm) return;
-    await loadLocal(localModels(ai), undefined, { needAsr: false, needLlm: true });
+    await loadLocal(localModels(ai), undefined, { needAsr: false, needLlm: true, recording });
     const offered = await labels;
     await localPrepare(
       buildDraftSystem({
@@ -94,13 +96,13 @@ export function warmUp(ai: AiConfig, labels: Promise<string[] | undefined>): voi
 /** Transcribes a note while it's being recorded, when Whisper runs in this browser. Never through
  *  a server or an API: until Stop the user can still throw the note away. */
 export function listen(ai: AiConfig): LiveTranscript | null {
-  return ai.voiceSource === "browser" && ai.speechDownloaded ? whisper(ai) : null;
+  return ai.voiceSource === "browser" && ai.speechDownloaded ? whisper(ai, true) : null;
 }
 
-const whisper = (ai: AiConfig) =>
+const whisper = (ai: AiConfig, recording: boolean) =>
   new LiveTranscript(async (pcm, lang) => {
     // Speech model only — the drafting model loads at draft time, if local.
-    await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false });
+    await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false, recording });
     return localTranscribe(pcm, lang);
   }, ai.detectedLang);
 
@@ -168,7 +170,7 @@ export async function transcribeAudio(
   signal?.throwIfAborted();
   const remote = voiceEndpoint(ai);
   if (!remote) {
-    const note = whisper(ai);
+    const note = whisper(ai, false);
     signal?.addEventListener("abort", () => note.cancel(), { once: true });
     const second = 16_000;
     for (let at = 0; at < pcm.length; at += second / 20)
