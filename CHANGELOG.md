@@ -6,6 +6,8 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-23
+
 ### Added
 - **See the draft while it's being written** by the downloaded Qwen model, instead of waiting
   for all of it.

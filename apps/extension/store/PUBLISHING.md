@@ -19,7 +19,7 @@ every store are in [`listing.md`](./listing.md).
 > (<https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop>, item id
 > `gcjngkjjehgkdnlnmmanmbghggplfcop`); updates are uploaded by hand. AMO: public with 0.7.0
 > (<https://addons.mozilla.org/firefox/addon/speqify/>). Edge: 0.7.0 submitted 2026-12-18, in review
-> then. Opera: package 310833 (0.7.0) submitted 2026-12-18, not public yet. GitHub Releases: v0.8.0.
+> then. Opera: package 310833 (0.7.0) submitted 2026-12-18, not public yet. GitHub Releases: v0.9.0.
 >
 > **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
 > attaches `speqify-chrome.zip`, `speqify-firefox.zip`, `speqify-opera.zip` and
