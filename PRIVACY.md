@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-12-13_
+_Last updated: 2026-12-23_
 
 Speqify is a browser extension that turns a screenshot or screen recording, plus your voice
 note, into a structured issue and submits it to your issue tracker. **Speqify has no backend
@@ -27,11 +27,12 @@ All of the following stays on your device and is never transmitted to us:
 
 - **Settings** (selected tracker, AI configuration, capture defaults, ticket templates), in
   the browser's extension storage.
-- **Tracker tokens and AI API keys** that you enter, in the browser's extension storage.
-  Each one is sent only to the service it belongs to, to authenticate the requests you
+- **Tracker tokens and AI API keys** that you enter, and the GitHub sign-in token if you use
+  "Sign in with GitHub", in the browser's extension storage. Each one is sent only to the service it belongs to, to authenticate the requests you
   trigger.
-- **Drafts**, including the screen recording of a capture you pause, in the browser's
-  IndexedDB, until you submit or delete the draft. Captures waiting for your AI agent are kept
+- **Drafts**, in the browser's IndexedDB. Speqify saves each capture there by itself, a
+  recording while it is still being made, so closing the panel doesn't lose it. A capture stays,
+  with its recording, until you create its issue, discard it or delete the draft. Captures waiting for your AI agent are kept
   there too, with the voice note until it is transcribed; once an issue is created, only its
   title and link stay listed until you clear the list.
 - **On-device AI models**, if you download them, in the browser's cache.
@@ -65,17 +66,26 @@ act:
 
 1. **Your issue tracker**: Jira, GitHub, Linear or GitLab, including self-hosted instances
    at a domain you provide. When you create an issue, Speqify sends the ticket (title,
-   description, labels and the captured page context you kept) to that tracker's API with
+   description, type, priority, labels and the captured page context you kept) to that tracker's API with
    the token you provided. Where the tracker accepts uploads (Jira, Linear, GitLab), the
    screenshot is attached, and so is the screen recording, including your voice, unless you
    untick "Attach the recording to the issue". GitHub's API has no attachment upload, so for
    GitHub they are attached only if you turn on attachments for that connection: Speqify then
    commits them to a `speqify-attachments` branch of the repository, where anyone who can read
    the repository can open them (everyone, in a public repository) until someone deletes
-   them. While it drafts a ticket with automatic labels on, Speqify also reads the project's
-   list of labels from the tracker with the same token, so the draft uses labels the project
-   already has; that request sends nothing from your capture. Your use of that tracker is
+   them. When it drafts a ticket with automatic labels on, and just before it creates an issue,
+   Speqify also reads from the tracker, with the same token, what labels, issue types and
+   priorities the project has, so it uses only those; these requests send nothing from your
+   capture. Your use of that tracker is
    governed by **its** privacy policy.
+
+   Speqify asks the tracker for two more things only when you press a button for them: the list
+   of projects, repositories or teams your connection reaches, so you can pick where an issue
+   goes, and open issues similar to yours ("Look for similar issues"), for which it sends the
+   words of the issue's title to the tracker's search. If you choose "Sign in with GitHub", you
+   approve Speqify's GitHub App on github.com and pick the repositories it may use; Speqify gets
+   a token from GitHub that reaches only those repositories (issues, plus their files for the
+   optional attachments), keeps it in your browser and renews it with GitHub while you use it.
 2. **An AI service you choose (optional).** By default, transcription and drafting run in
    your browser: Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where
    available. You can choose instead:
@@ -84,7 +94,9 @@ act:
      the video.
    - for **drafting**, a model server you run on your computer (for example Ollama) or a cloud
      API (for example OpenAI or OpenRouter). Speqify sends it the transcript and the captured
-     page context.
+     page context, as text. Pictures go along only if you turn on "Let the model see the page"
+     (off by default): then it also gets the screenshot, or up to four still frames of the
+     recording.
 
    Each request goes to **that** address, with your key when it needs one.
 3. **Your own AI agent (optional).** If you choose "Your AI agent" in Settings, a small program

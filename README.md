@@ -9,11 +9,14 @@ web app, capture what's wrong, and it drafts a clean ticket and submits it to
 
 - **Capture** a screenshot, a screen recording, a dragged area, or a picked DOM element.
 - **Describe it your way:** type it yourself, or turn the mic on and dictate — Speqify
-  transcribes your voice and the AI drafts the title, description, type, and labels.
+  transcribes your voice and the AI drafts the title, description, type, priority and labels.
 - **Context comes for free:** the page URL, console & network errors, and a
   reproduction-step timeline (clicks, inputs, scrolls, navigation) are captured and
   attached — so the ticket is actually actionable. The recording is uploaded too, on
   trackers that can host it.
+- **Review before it goes:** mark up the screenshot (arrow, box, blur), look for similar open
+  issues, and pick the project. **Alt+Shift+S** stops a recording from the page. Captures save
+  themselves in Drafts, so closing the panel doesn't lose one.
 
 > **No backend, no accounts.** Your tracker tokens and AI keys live only in your browser
 > (`chrome.storage.local`). Nothing is sent to a Speqify server — there isn't one.
@@ -38,11 +41,13 @@ cloud endpoint only if you want to. Settings → Voice & AI picks each half sepa
 **Who writes the issue:**
 
 - **A small model in your browser (default):** a Qwen3 model via Transformers.js, or Chrome's
-  built-in **Gemini Nano** where available.
+  built-in **Gemini Nano** where available. Nano drafts in English, German, French, Spanish and
+  Japanese only, so other languages go to Qwen once you download it; Settings can pick one.
 - **A model server on your computer:** Ollama, LM Studio, llama.cpp or any OpenAI-compatible
   server.
 - **A cloud API:** OpenAI directly, **OpenRouter** (for hosted Claude or Gemini), or any
-  OpenAI-compatible endpoint. You supply the URL + key.
+  OpenAI-compatible endpoint. You supply the URL + key, and can let the model see the
+  screenshot too (off by default).
 - **Your own AI agent:** Claude Code, Codex, Claude Desktop or any MCP client writes the
   issues through the Speqify connector ([`apps/connector`](./apps/connector)). Record bugs back
   to back; each waits in the panel's agent queue until you ask your agent to file them
@@ -97,8 +102,8 @@ podman compose run --rm e2e         # build + browser tests (Playwright image)
 ```
 
 **The browser tests** (`apps/extension/e2e/`) load the built extension in headless Chromium
-inside the Playwright container: capture, blur, reproduction steps across navigations, and
-"Copy as prompt". Run them before a release. `E2E_WHISPER=1 podman compose run --rm e2e` adds
+inside the Playwright container: capture, blur, reproduction steps across navigations, what
+happens to a capture that is cancelled or cut short, and "Copy as prompt". Run them before a release. `E2E_WHISPER=1 podman compose run --rm e2e` adds
 on-device Polish transcription, which downloads Whisper tiny on each run.
 
 **For everyday use the browser runs on your HOST, not in the container.** Build the extension inside the

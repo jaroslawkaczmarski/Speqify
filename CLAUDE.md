@@ -18,9 +18,10 @@ the user opts into a tier in Settings). The store picks each half separately (`a
 `localServer` and `cloud` are OpenAI-compatible endpoints the user supplies (drafting via
 `/chat/completions`, transcription via `/audio/transcriptions`, sent as 16 kHz WAV, not the
 video). In browser mode, drafting prefers **Chrome's built-in Gemini Nano** (Prompt API,
-`src/ai/chrome-ai.ts`) when the browser reports it available, and falls back to the downloaded
-Qwen model. There is no separate hosted Anthropic/Google provider path — use OpenRouter for
-hosted Claude/Gemini.
+`src/ai/chrome-ai.ts`) when the browser reports it available and it speaks the note's and the
+ticket's language (en, de, fr, es, ja), and otherwise the downloaded Qwen model;
+`ai.browserWriter` (`auto | nano | qwen`) lets the user pick. There is no separate hosted
+Anthropic/Google provider path — use OpenRouter for hosted Claude/Gemini.
 
 **Agent mode** (`draftWriter: "agent"`, design in `docs/design/agent-mode/spec.md`): the user's
 own AI agent writes the issues. Captures go to a queue (IndexedDB drafts with a `queue` field)
@@ -41,7 +42,7 @@ Vite (landing) · Zustand · Tailwind v4 · Vitest.
 | `apps/extension` | The MV3 extension — background, side panel, options, content scripts | WXT + React |
 | `apps/connector` | `speqify-mcp`: the MCP server an AI agent runs to read queued captures and send issues back (esbuild bundle, `dist/speqify-mcp.mjs`) | plain TS |
 | `apps/landing` | Marketing site (+ `changelog.mjs`: `CHANGELOG.md` → `/changelog`) | Vite + React |
-| `packages/core` | Domain logic: `Ticket`/Zod schema, capture context types (incl. `ReproStep`), AI text helpers (`buildContextDigest`, `extractJson`, `describeStep` — NOT a model client), tracker adapters (github/jira/linear/gitlab) with screenshot/recording attachments (`attachesScreenshot`/`attachesRecording`; GitHub commits them to a `speqify-attachments` branch, opt-in per connection), and each tracker's label list (`listLabels`; `pickLabels` keeps a draft to labels the tracker has). Only dep is `zod`. Has the Vitest tests. | plain TS |
+| `packages/core` | Domain logic: `Ticket`/Zod schema, capture context types (incl. `ReproStep`), AI text helpers (`buildContextDigest`, `extractJson`, `describeStep` — NOT a model client), tracker adapters (github/jira/linear/gitlab) with screenshot/recording attachments (`attachesScreenshot`/`attachesRecording`; GitHub commits them to a `speqify-attachments` branch, opt-in per connection), each tracker's label list (`listLabels`; `pickLabels` keeps a draft to labels the tracker has), its projects (`listProjects`/`withProject`), its own names for the ticket's type and priority (`fields.ts`, never invented) and similar open issues (`findSimilar`). Jira gets ADF made from the Markdown (`markdown-adf.ts`). Once the create request has left it isn't aborted (`request.ts`), so a cancel can't hide an issue that exists. Only dep is `zod`. Has the Vitest tests. | plain TS |
 | `packages/ui` | Shared icons + Tailwind design tokens (`tokens.css`) | React |
 
 Dependency flow: `extension → core + ui`, `landing → ui`, `core` and `connector` are standalone.
@@ -155,17 +156,26 @@ pixels, not on recorded frames.
   Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`), `chrome-ai.ts`
   (Chrome's built-in Gemini Nano via the Prompt API — `probeNano`/`nanoGenerate`, preferred for
   local drafting with a JSON `responseConstraint`), `remote.ts` (OpenAI-compatible chat +
-  transcription), `prompt.ts` (`buildDraftSystem`/`buildDraftUser` — honors `autoLabels`,
+  transcription; asks for `json_schema` output and retries without it), `presets.ts` (server and
+  cloud presets; `withLivingModel` moves saved settings off models their provider shut down),
+  `prompt.ts` (`buildDraftSystem`/`buildDraftUser` — honors `autoLabels`,
   `translateTo` and the note's language, and injects per-type Templates for Nano and remote
   models; the downloaded Qwen model gets a `brief` prompt without them, as it can't follow
   them and every answer token costs time on the CPU), `download-store.ts` (local model download state),
   `index.ts` (`draftTicket`/`transcribeAudio`). Edit AI behaviour here, not in core.
-- **Recording (`src/panel/recorder.ts`)** honors the source picker: `quality`→height constraint,
-  `tab`/`area`/`element`→`preferCurrentTab`, `window`→raw surface. For `area`/`element` (and for
-  click rings when cursor highlight is on) frames are piped through a canvas to crop + draw rings;
-  crop/ring coordinate mapping assumes a current-tab capture.
-- **Drafts** (`src/panel/drafts-db.ts`) persist paused captures — including the recorded video
-  Blob — in **IndexedDB** (`speqify`/`drafts`), too big for `chrome.storage`.
+- **Capture flow (`src/panel/flow/`)**: `useCaptureFlow.ts` is the state machine from Start to
+  "Issue created" (`sidepanel/App.tsx` only composes screens). Each capture is one `Run`
+  (`run.ts`) with its own `AbortController`, so late work of a cancelled capture can't reach the
+  next one, and with one saved record. A run saves itself from the start: a recording piece by
+  piece, then edits as they're made. `useAgentQueue.ts` is agent mode's half.
+- **Recording (`src/panel/recorder.ts`)** always opens the browser's standard share picker
+  (`quality`→height constraint). For `area`/`element` (and for click rings when cursor highlight
+  is on) frames are piped through a canvas, one drawing per new video frame, to crop + draw
+  rings; crop/ring coordinate mapping assumes a current-tab capture.
+- **Drafts** (`src/panel/drafts-db.ts`) persist captures, including the recorded video Blob, in
+  **IndexedDB** (`speqify`, stores `drafts`, `media` and `pieces`), too big for `chrome.storage`. The panel
+  holds a Web Lock per recording; pieces whose lock is gone belong to a closed panel and become a
+  draft the next time one opens (`rescueRecordings`).
 - **Pre-build asset step (`pnpm assets`)** runs before every dev/build/zip: `scripts/copy-ort.mjs`
   copies ONNX Runtime Web's `.wasm`/`.mjs` into `public/ort/` (must be same-origin under the CSP),
   and `scripts/gen-icons.mjs` generates the icon set. Don't skip it.
