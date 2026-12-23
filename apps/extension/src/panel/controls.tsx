@@ -114,8 +114,8 @@ export function RecordingWaveform({
         analyser.getByteFrequencyData(data);
         for (let i = 0; i < children.length; i++) {
           const v = (data[i * step] ?? 0) / 255; // 0..1
-          children[i].style.height = `${Math.max(3, Math.min(height, v * height * 1.6))}px`;
-          children[i].style.opacity = "0.9";
+          children[i]!.style.height = `${Math.max(3, Math.min(height, v * height * 1.6))}px`;
+          children[i]!.style.opacity = "0.9";
         }
       } else {
         for (const c of children) {
