@@ -62,6 +62,7 @@ if ! changed_in "$root"; then
   if changed_in '^packages/ui/'; then filters+=("--filter=...@speqify/ui"); fi
   if changed_in '^apps/extension/'; then filters+=("--filter=@speqify/extension"); fi
   if changed_in '^apps/landing/'; then filters+=("--filter=@speqify/landing"); fi
+  if changed_in '^apps/connector/'; then filters+=("--filter=speqify-mcp"); fi
   if [ ${#filters[@]} -eq 0 ]; then
     echo "pre-push: no package or workspace config changed, nothing to check" >&2
     exit 0
