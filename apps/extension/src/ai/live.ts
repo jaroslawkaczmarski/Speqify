@@ -99,7 +99,8 @@ export class LiveTranscript implements SoundListener {
     // recording may have started before anyone could listen.
     const missing = this.startedAt === null ? 0 : performance.now() - this.startedAt - this.heardMs;
     this.complete = this.heardMs > 0 && missing < LATE_S * 1000;
-    this.take(this.blocks.length);
+    if (this.complete) this.take(this.blocks.length);
+    else this.cancel();
   }
 
   /** The whole note, or null when part of it wasn't heard. */
