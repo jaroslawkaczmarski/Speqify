@@ -302,8 +302,8 @@ export function Onboarding({
                 Allow the microphone
               </h1>
               <div style={{ fontSize: 16, color: "var(--sp-text-3)", marginTop: 5 }}>
-                Needed to record voice notes. With local models, audio is transcribed on-device and
-                never uploaded.
+                Needed to record voice notes. Speqify turns them into text on this computer, with a
+                model you download once.
               </div>
               <div
                 style={{
@@ -374,7 +374,7 @@ export function Onboarding({
                 }}
               >
                 <Icons.Lock size={17} style={{ flexShrink: 0, marginTop: 1 }} />
-                <div>Local-first · no account · your audio and keys never leave your browser.</div>
+                <div>Local-first · no account · your voice becomes text on this computer.</div>
               </div>
             </div>
             <ProgressDots step={step} total={total} />

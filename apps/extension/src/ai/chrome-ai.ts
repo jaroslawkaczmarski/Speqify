@@ -1,7 +1,6 @@
 // Chrome's built-in on-device model (Gemini Nano) via the Prompt API.
 // When present we use it for DRAFTING — it's GPU-accelerated by Chrome, runs off
-// our main thread, and needs no ~0.7 GB download of our own. Speech-to-text still
-// uses Whisper (Nano can't transcribe).
+// our main thread, and needs no ~0.7 GB download of our own.
 
 interface Expected {
   type: "text";

@@ -10,19 +10,13 @@ import {
   type BrowserWriter,
   type DraftWriter,
   type RemoteEndpoint,
-  type VoiceSource,
 } from "@/store";
 import { useLocalDownload, type DownloadKind } from "@/ai/download-store";
-import { TIER_MODELS, writerDownloaded, writesQuick } from "@/ai/models";
+import { writerDownloaded, writesQuick } from "@/ai/models";
+import { removePack } from "@/ai/speech-cache";
+import { SPEECH_LANGUAGES, packFile, speechLanguage, type SpeechLanguage } from "@/ai/speech-packs";
 import { webGpuSupport, type GpuSupport } from "@/ai/webgpu";
-import {
-  DRAFT_CLOUDS,
-  DRAFT_SERVERS,
-  OTHER,
-  VOICE_CLOUDS,
-  VOICE_SERVERS,
-  type Preset,
-} from "@/ai/presets";
+import { DRAFT_CLOUDS, DRAFT_SERVERS, OTHER, type Preset } from "@/ai/presets";
 import { probeNano, type NanoStatus } from "@/ai/chrome-ai";
 import { draftReady, transcribeReady } from "@/ai";
 import { newPairingCode } from "@/agent/channel";
@@ -59,31 +53,6 @@ function baseOf(r: RemoteEndpoint): string {
 }
 
 const NOTES: Record<string, (r: RemoteEndpoint) => ReactNode> = {
-  speaches: (r) => (
-    <>
-      Speaches only uses models it has downloaded. Download this one once:{" "}
-      <code>
-        curl -X POST {baseOf(r) || "http://localhost:8000/v1"}/models/
-        {r.model.trim() || "Systran/faster-whisper-large-v3"}
-      </code>
-    </>
-  ),
-  localai: () => (
-    <>
-      Use the name you installed the Whisper model under (LocalAI’s guide installs it as{" "}
-      <code>whisper-1</code>). If LocalAI turns Speqify away as a cross-site request, start it with{" "}
-      <code>LOCALAI_API_KEY</code> set to a key you choose and enter that key under “My server needs
-      an API key”: requests with a valid key get through.
-    </>
-  ),
-  whispercpp: () => (
-    <>
-      Start <code>whisper-server</code> with <code>--inference-path /v1/audio/transcriptions</code>{" "}
-      so it answers at this address, and <code>-l auto</code> so Auto-detect works (otherwise it
-      assumes English). It uses the model it was started with (<code>-m</code>), whatever the Model
-      field says.
-    </>
-  ),
   ollama: () => (
     <>
       Ollama turns browser extensions away unless it is started with{" "}
@@ -104,7 +73,6 @@ export function VoiceSection({
   const { ai, setAi } = useSettings();
   const id = useId();
   const agent = ai.draftWriter === "agent";
-  const anyBrowser = ai.voiceSource === "browser" || ai.draftWriter === "browser";
   return (
     <div style={{ maxWidth: 864 }}>
       <SectionHeading
@@ -116,7 +84,7 @@ export function VoiceSection({
       <WriterCard ai={ai} setAi={setAi} highlightAgent={focusTarget === "agent"} />
       {agent && <AgentExtras onNavigate={onNavigate} />}
 
-      {anyBrowser && (
+      {ai.draftWriter === "browser" && (
         <div style={{ marginTop: 17 }}>
           <GpuStatus />
         </div>
@@ -128,30 +96,9 @@ export function VoiceSection({
       <SubHeading>Behaviour</SubHeading>
       <RowsCard>
         <Row
-          htmlFor={`${id}-lang`}
-          title="Detected language"
-          desc="On this device, Auto-detect first checks which language you speak: a few seconds, longer with Best speech and no WebGPU. Pick your language to skip it."
-        >
-          <select
-            id={`${id}-lang`}
-            aria-describedby={`${id}-lang-desc`}
-            className="sp-input"
-            style={{ width: 192, height: 38, padding: "0 12px" }}
-            value={ai.detectedLang}
-            onChange={(e) => setAi({ detectedLang: e.target.value })}
-          >
-            <option value="auto">Auto-detect</option>
-            <option value="en">English</option>
-            <option value="pl">Polish</option>
-            <option value="de">German</option>
-            <option value="es">Spanish</option>
-          </select>
-        </Row>
-        <Row
           htmlFor={`${id}-translate`}
           title="Translate transcript to"
           desc={`The final issue body is rewritten in this language, regardless of what you spoke.${agent ? " Your agent gets this as an instruction." : ""}`}
-          border
         >
           <select
             id={`${id}-translate`}
@@ -257,52 +204,8 @@ function ModelCard({
 }
 
 function VoiceCard({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
-  const ready = (voiceSource: VoiceSource) => transcribeReady({ ...ai, voiceSource });
-  const options: TileOption<VoiceSource>[] = [
-    {
-      id: "browser",
-      icon: <Icons.Lock size={16} />,
-      title: "In your browser",
-      example: "Whisper, running inside this browser.",
-      facts: [
-        ["Privacy", "Your voice stays on this computer."],
-        ["Quality", "Good. The larger sizes handle accents and other languages better."],
-        ["Speed", "A few seconds, longer without WebGPU."],
-        ["Cost", "Free."],
-        ["Setup", "One download of 0.1 to 0.3 GB."],
-      ],
-      ready: ready("browser"),
-    },
-    {
-      id: "localServer",
-      icon: <Icons.Layers size={16} />,
-      title: "A speech server on this computer",
-      example: "Speaches, LocalAI, whisper.cpp or another server you run yourself.",
-      facts: [
-        ["Privacy", "Your voice stays on this computer."],
-        ["Quality", "As good as the model you load, up to Whisper large-v3."],
-        ["Speed", "Depends on the model and your computer."],
-        ["Cost", "Free."],
-        ["Setup", "Install a server, then paste its address."],
-      ],
-      // Its default address counts as set up, but nothing says a server runs there.
-      ready: null,
-    },
-    {
-      id: "cloud",
-      icon: <Icons.Globe size={16} />,
-      title: "A cloud API",
-      example: "OpenAI’s gpt-transcribe or a compatible API, with your own key.",
-      facts: [
-        ["Privacy", "The sound of your note goes to that provider, not the video."],
-        ["Quality", "High."],
-        ["Speed", "A few seconds."],
-        ["Cost", "You pay the provider per use."],
-        ["Setup", "Paste an API key."],
-      ],
-      ready: ready("cloud"),
-    },
-  ];
+  const id = useId();
+  const lang = speechLanguage(ai.voiceLang);
   return (
     <ModelCard
       id={VOICE_CARD_ID}
@@ -311,64 +214,118 @@ function VoiceCard({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
       flow="speech → text · transcribes your recording"
       step="Step 1"
     >
-      <OptionTiles
-        label="Where your voice becomes text"
-        options={options}
-        selected={ai.voiceSource}
-        onSelect={(voiceSource) => setAi({ voiceSource })}
-        minWidth={230}
-      />
-      <div style={{ marginTop: 17 }}>
-        {ai.voiceSource === "browser" ? (
-          <>
-            <div
-              style={{ fontSize: 14, color: "var(--sp-text-3)", marginBottom: 14, lineHeight: 1.5 }}
-            >
-              Whisper turns your voice into text inside this browser. Nothing downloads until you
-              click below.
-            </div>
-            <LocalQuality ai={ai} setAi={setAi} />
-            <LocalStatus kind="speech" ai={ai} setAi={setAi} />
-          </>
-        ) : ai.voiceSource === "localServer" ? (
-          <RemoteForm
-            remote={ai.voiceLocalServer}
-            onRemote={(p) => setAi({ voiceLocalServer: { ...ai.voiceLocalServer, ...p } })}
-            presets={VOICE_SERVERS}
-            presetsLabel="Server"
-            addressLabel="Server address"
-            addressHint="http://localhost:8000/v1"
-            modelHint="Systran/faster-whisper-large-v3"
-            onThisComputer={{ sent: "The sound of your note is" }}
-            note={
-              <>
-                Calls{" "}
-                <code>{baseOf(ai.voiceLocalServer) || "{endpoint}"}/audio/transcriptions</code> with
-                the sound of your note only, as a WAV file.
-              </>
-            }
-          />
-        ) : (
-          <RemoteForm
-            remote={ai.voiceCloud}
-            onRemote={(p) => setAi({ voiceCloud: { ...ai.voiceCloud, ...p } })}
-            presets={VOICE_CLOUDS}
-            presetsLabel="Provider"
-            addressLabel="Endpoint URL"
-            addressHint="https://api.example.com/v1"
-            modelHint="gpt-transcribe"
-            note={
-              <>
-                Calls <code>{baseOf(ai.voiceCloud) || "{endpoint}"}/audio/transcriptions</code>.
-                Speqify sends only the sound of your note, as a WAV file, not the video.
-              </>
-            }
-          />
+      <p style={{ fontSize: 14, color: "var(--sp-text-3)", margin: "0 0 14px", lineHeight: 1.5 }}>
+        Your voice becomes text inside this browser. No recording is sent anywhere for that, and
+        nothing downloads until you click below.
+      </p>
+      {!transcribeReady(ai) && ai.voiceBefore && (
+        <StatusBox
+          tone="warn"
+          icon={<Icons.Alert size={19} />}
+          title="Voice needs a new model"
+          text={
+            ai.voiceBefore === "remote"
+              ? "Speqify no longer sends your voice to a server or an API; the address and key you saved for that are deleted. Choose the language you speak and download its model."
+              : "Speqify moved to a better and quicker speech model, and removed the old one. Choose the language you speak and download its model."
+          }
+          style={{ marginBottom: 14 }}
+        />
+      )}
+      <Label htmlFor={`${id}-lang`}>Language you speak</Label>
+      <select
+        id={`${id}-lang`}
+        aria-describedby={`${id}-lang-hint`}
+        className="sp-input"
+        style={{ width: "100%", maxWidth: 340, height: 38, padding: "0 12px" }}
+        value={lang?.code ?? ""}
+        onChange={(e) => setAi({ voiceLang: e.target.value })}
+      >
+        {!lang && (
+          <option value="" disabled>
+            Choose a language
+          </option>
         )}
+        {SPEECH_LANGUAGES.map((l) => (
+          <option key={l.code} value={l.code}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+      <div id={`${id}-lang-hint`} style={HINT_STYLE}>
+        Notes are understood only in the language chosen here. One that isn’t in the list isn’t
+        supported yet: type your notes instead.
       </div>
+      {lang && <SpeechModel ai={ai} setAi={setAi} lang={lang} />}
     </ModelCard>
   );
 }
+
+const listOf = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** The model for the chosen language, and the others that were downloaded. */
+function SpeechModel({ ai, setAi, lang }: { ai: AiConfig; setAi: SetAi; lang: SpeechLanguage }) {
+  const { active, kind, pack: loading } = useLocalDownload();
+  const spokenBy = (pack: string) =>
+    listOf.format(SPEECH_LANGUAGES.filter((l) => l.pack === pack).map((l) => l.name));
+  const remove = async (pack: string) => {
+    await removePack(pack);
+    setAi({ speechPacks: ai.speechPacks.filter((p) => p !== pack) });
+  };
+  const others = ai.speechPacks.filter((p) => p !== lang.pack);
+  const alone = spokenBy(lang.pack) === lang.name;
+  return (
+    <>
+      <ModelStatus
+        kind="speech"
+        name={`${lang.name} speech model`}
+        downloaded={ai.speechPacks.includes(lang.pack)}
+        downloading={active && kind === "speech" && loading === lang.pack}
+        about={`${sizeOf(lang.pack)} on this computer${
+          alone
+            ? ""
+            : ` · also knows ${listOf.format(
+                SPEECH_LANGUAGES.filter((l) => l.pack === lang.pack && l !== lang).map(
+                  (l) => l.name,
+                ),
+              )}`
+        }`}
+        offer={`${sizeOf(lang.pack)} download from Hugging Face`}
+        onRemove={() => void remove(lang.pack)}
+      />
+      {others.length > 0 && (
+        <ul style={{ listStyle: "none", margin: "10px 0 0", padding: 0 }}>
+          {others.map((pack) => (
+            <li
+              key={pack}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                fontSize: 13,
+                padding: "3px 0",
+              }}
+            >
+              <span style={{ color: "var(--sp-text-3)", lineHeight: 1.45 }}>
+                Also on this computer: {spokenBy(pack)} ({sizeOf(pack)})
+              </span>
+              <button
+                type="button"
+                className="sp-btn sp-btn-ghost sp-btn-sm"
+                aria-label={`Remove the model for ${spokenBy(pack)}`}
+                style={{ marginLeft: "auto" }}
+                onClick={() => void remove(pack)}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const sizeOf = (pack: string) => `${Math.round(packFile(pack).bytes / 1e6)} MB`;
 
 function WriterCard({
   ai,
@@ -556,10 +513,9 @@ function BrowserWriterSetup({
   const hasNano = nano === "available";
   const qwen = (
     <>
-      {/* The size is shared; when Voice also runs in the browser its card shows the picker. */}
-      {ai.voiceSource !== "browser" && <LocalQuality ai={ai} setAi={setAi} />}
+      <LocalQuality ai={ai} setAi={setAi} />
       <QuickWriter ai={ai} setAi={setAi} />
-      <LocalStatus kind="llm" ai={ai} setAi={setAi} />
+      <WriterModel ai={ai} setAi={setAi} />
     </>
   );
   if (!hasNano) {
@@ -769,7 +725,7 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
   const id = useId();
   return (
     <div style={{ marginBottom: 14 }}>
-      <Label id={`${id}-label`}>Model size · shared by both models in your browser</Label>
+      <Label id={`${id}-label`}>Model size</Label>
       <div
         role="group"
         aria-labelledby={`${id}-label`}
@@ -786,16 +742,8 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
               key={t.id}
               type="button"
               aria-pressed={sel}
-              // Changing size invalidates the downloaded models the new tier doesn't share.
-              onClick={() => {
-                const from = TIER_MODELS[ai.localTier];
-                const to = TIER_MODELS[t.id];
-                setAi({
-                  localTier: t.id,
-                  speechDownloaded: ai.speechDownloaded && from.stt === to.stt,
-                  llmDownloaded: ai.llmDownloaded && from.llm === to.llm,
-                });
-              }}
+              // Each size is a download of its own.
+              onClick={() => setAi({ localTier: t.id, llmDownloaded: sel && ai.llmDownloaded })}
               style={{
                 textAlign: "left",
                 cursor: "pointer",
@@ -825,7 +773,7 @@ function LocalQuality({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
                   lineHeight: 1.4,
                 }}
               >
-                {t.desc} · {t.whisper} / {t.qwen}
+                {t.desc} · {t.qwen}
               </span>
             </button>
           );
@@ -864,18 +812,47 @@ function QuickWriter({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
   );
 }
 
-function LocalStatus({ kind, ai, setAi }: { kind: DownloadKind; ai: AiConfig; setAi: SetAi }) {
-  // Download state lives in a standalone store so it survives switching sections.
-  const { active, kind: dlKind, progress, error, start, clearError } = useLocalDownload();
-  const downloading = active && dlKind === kind;
+/** The drafting model that runs in the browser. */
+function WriterModel({ ai, setAi }: { ai: AiConfig; setAi: SetAi }) {
+  const { active, kind } = useLocalDownload();
   const gpu = useWebGpu();
-  const t = tierInfo(ai.localTier);
-  const speech = kind === "speech";
-  const { name: modelName, size } = speech
-    ? { name: t.whisper, size: t.speechSize }
-    : writerInfo(ai, gpu);
-  const downloaded = speech ? ai.speechDownloaded : writerDownloaded(ai);
-  const noun = speech ? "speech → text" : "drafting";
+  const { name, size } = writerInfo(ai, gpu);
+  return (
+    <ModelStatus
+      kind="llm"
+      name={name}
+      downloaded={writerDownloaded(ai)}
+      downloading={active && kind === "llm"}
+      about={`${size} on-device · drafting model`}
+      offer={`${size} download · ${tierInfo(ai.localTier).memory}`}
+      onRemove={() =>
+        setAi(writesQuick(ai) ? { quickDownloaded: false } : { llmDownloaded: false })
+      }
+    />
+  );
+}
+
+/** Whether a model is on this computer, with its download or a way to remove it. */
+function ModelStatus({
+  kind,
+  name,
+  downloaded,
+  downloading,
+  about,
+  offer,
+  onRemove,
+}: {
+  kind: DownloadKind;
+  name: string;
+  downloaded: boolean;
+  downloading: boolean;
+  /** Shown once it's here, and before that. */
+  about: string;
+  offer: string;
+  onRemove: () => void;
+}) {
+  // Download state lives in a standalone store so it survives switching sections.
+  const { active, progress, error, start, clearError } = useLocalDownload();
 
   // Warn before the tab is closed mid-download (closing would abort it).
   useEffect(() => {
@@ -895,27 +872,13 @@ function LocalStatus({ kind, ai, setAi }: { kind: DownloadKind; ai: AiConfig; se
         icon={downloaded ? <Icons.Check size={19} stroke={2.4} /> : <Icons.Layers size={19} />}
         title={
           downloading
-            ? `Downloading ${modelName}… ${progress}%`
-            : downloaded
-              ? `${modelName} installed`
-              : `${modelName} not downloaded`
+            ? `Downloading ${name}… ${progress}%`
+            : `${name} ${downloaded ? "installed" : "not downloaded"}`
         }
-        text={downloaded ? `${size} on-device · ${noun} model` : `${size} download · ${t.memory}`}
+        text={downloaded ? about : offer}
         action={
           downloaded ? (
-            <button
-              type="button"
-              className="sp-btn sp-btn-ghost sp-btn-sm"
-              onClick={() =>
-                setAi(
-                  speech
-                    ? { speechDownloaded: false }
-                    : writesQuick(ai)
-                      ? { quickDownloaded: false }
-                      : { llmDownloaded: false },
-                )
-              }
-            >
+            <button type="button" className="sp-btn sp-btn-ghost sp-btn-sm" onClick={onRemove}>
               Remove
             </button>
           ) : (
@@ -929,7 +892,7 @@ function LocalStatus({ kind, ai, setAi }: { kind: DownloadKind; ai: AiConfig; se
               }}
             >
               <Icons.Arrow size={13} style={{ transform: "rotate(90deg)" }} />{" "}
-              {downloading ? "Downloading…" : `Download ${modelName}`}
+              {downloading ? "Downloading…" : `Download ${name}`}
             </button>
           )
         }
@@ -960,8 +923,10 @@ function LocalStatus({ kind, ai, setAi }: { kind: DownloadKind; ai: AiConfig; se
           </div>
         </>
       )}
-      {error && (
-        <div style={{ fontSize: 13, color: "var(--sp-danger)", marginTop: 10 }}>{error}</div>
+      {error?.kind === kind && (
+        <div role="alert" style={{ fontSize: 13, color: "var(--sp-danger)", marginTop: 10 }}>
+          {error.text}
+        </div>
       )}
     </div>
   );
@@ -1053,7 +1018,7 @@ function GpuStatus() {
       >
         <Icons.Check size={14} stroke={2.4} />{" "}
         <span>
-          <b>GPU acceleration active</b> (WebGPU) — models in your browser run fast.
+          <b>GPU acceleration active</b> (WebGPU) — the model in your browser runs fast.
         </span>
       </div>
     );
@@ -1071,7 +1036,7 @@ function GpuStatus() {
         lineHeight: 1.5,
       }}
     >
-      <b>No GPU acceleration (WebGPU off)</b> — models in your browser run on the CPU and can be
+      <b>No GPU acceleration (WebGPU off)</b> — the model in your browser runs on the CPU and can be
       slow. Fastest fix: pick a server or API above. To enable WebGPU: {GPU_TIPS[browserKind()]}
     </div>
   );

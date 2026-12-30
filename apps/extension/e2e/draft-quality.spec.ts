@@ -38,8 +38,7 @@ type Lang = "pl" | "en" | "de";
 interface Case {
   name: string;
   note: string;
-  /** The language transcription reports for the note: on-device Whisper always knows it, a
-   *  remote endpoint on Auto-detect doesn't. */
+  /** The language of the note, when it was spoken: the one chosen in Settings. */
   noteLang?: Lang;
   /** Settings → Translate transcript to. */
   translateTo: "off" | "en" | "pl";
@@ -389,7 +388,7 @@ const models: { tier: string; id: string; quick?: boolean }[] = process.env.E2E_
   ? listed(process.env.E2E_DRAFT_MODELS).map((id) => ({ tier: id.split("/").pop()!, id }))
   : listed(process.env.E2E_DRAFT_TIERS || "light").map((tier) => ({
       tier,
-      id: TIER_MODELS[(tier === "quick" ? "light" : tier) as keyof typeof TIER_MODELS].llm,
+      id: TIER_MODELS[(tier === "quick" ? "light" : tier) as keyof typeof TIER_MODELS],
       quick: tier === "quick",
     }));
 

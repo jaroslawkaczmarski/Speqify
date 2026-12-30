@@ -11,6 +11,7 @@ import {
   draftReady,
   draftTicket,
   listen,
+  notUnderstood,
   transcribeAudio,
   transcribeReady,
   warmUp,
@@ -392,6 +393,14 @@ export function useCaptureFlow({
       const note = heard ?? (await transcribeAudio(ai, audio ?? video, run.signal));
       if (run.over) return;
       transcript = note.text;
+      const problem = notUnderstood(note);
+      if (problem) {
+        // Left undrafted, so it can be heard again in another language.
+        setError(
+          `${problem} and open this capture again from Drafts. Or describe the issue below.`,
+        );
+        return review(stubDraft(ctx));
+      }
       void run.update({ transcript, noteLang: note.lang });
       setPhase("draft");
       const ticket =

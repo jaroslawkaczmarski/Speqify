@@ -2,7 +2,7 @@
 // answers the agent, transcribes queued captures in the background, and says what happened.
 import { useEffect, useRef, useState } from "react";
 import type { TrackerConfig } from "@speqify/core";
-import { transcribeAudio, transcribeReady } from "@/ai";
+import { notUnderstood, transcribeAudio, transcribeReady } from "@/ai";
 import { trackerLabels } from "@/lib/tracker-labels";
 import { listDrafts, updateDraft, type DraftRecord } from "@/panel/drafts-db";
 import { trackerDisplay, useSettings } from "@/store";
@@ -180,6 +180,8 @@ export function useAgentMode(opts: {
         );
         if (!started || !voiceReady) return;
         const note = await transcribeAudio(latest.current.ai, started.audio ?? started.video);
+        const problem = notUnderstood(note);
+        if (problem) throw new Error(`${problem} and try again.`);
         await patchQueued(next.id, (d) =>
           transcribing(d)
             ? {

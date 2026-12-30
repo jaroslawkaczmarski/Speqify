@@ -2,15 +2,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { browser } from "#imports";
 import { projectId, type TicketType, type TrackerConfig, type TrackerKind } from "@speqify/core";
-import {
-  DRAFT_CLOUDS,
-  DRAFT_SERVERS,
-  VOICE_CLOUDS,
-  VOICE_SERVERS,
-  startingEndpoint,
-  withLivingModel,
-} from "@/ai/presets";
+import { DRAFT_CLOUDS, DRAFT_SERVERS, startingEndpoint, withLivingModel } from "@/ai/presets";
 import { defaultTemplates, type TemplateMap } from "@/ai/prompt";
+import { packsHere } from "@/ai/speech-cache";
+import { browserLanguage, spokenFrom } from "@/ai/speech-packs";
 import { DEFAULT_PORT, type AgentClient } from "@/agent/constants";
 
 const SETTINGS_KEY = "speqify-settings-v2";
@@ -44,15 +39,11 @@ const chromeStorage: StateStorage = {
   },
 };
 
-/** Where speech becomes text: Whisper in this browser, a speech server on this computer, or a
- *  cloud API. */
-export type VoiceSource = "browser" | "localServer" | "cloud";
 /** Who writes the issue from the text and the page: a small model in this browser, a model
  *  server on this computer, a cloud API, or the user's own AI agent (Settings → Voice & AI). */
 export type DraftWriter = "browser" | "localServer" | "cloud" | "agent";
 
-/** One OpenAI-compatible API endpoint. `model` means the transcription model for
- *  the Voice config and the chat model for the AI/draft config. */
+/** One OpenAI-compatible API endpoint and the chat model to ask there. */
 export interface RemoteEndpoint {
   preset: string;
   endpoint: string;
@@ -60,7 +51,7 @@ export interface RemoteEndpoint {
   model: string;
 }
 
-export type LocalTier = "light" | "medium" | "large";
+export type LocalTier = "light" | "medium";
 
 /** Which model writes in the browser. Chrome's Gemini Nano is quicker and better, but knows only
  *  a few languages: "auto" takes it for those and Qwen, once downloaded, for the rest. */
@@ -80,20 +71,22 @@ export interface AgentSettings {
 }
 
 export interface AiConfig {
-  /** Voice — speech → text (transcription). */
-  voiceSource: VoiceSource;
-  voiceLocalServer: RemoteEndpoint;
-  voiceCloud: RemoteEndpoint;
+  /** Voice — speech → text, by TinyASR in this browser.
+   *  The language the user speaks, one of SPEECH_LANGUAGES; "" when the browser's own isn't. */
+  voiceLang: string;
+  /** The speech models on this computer. A model knows a few languages (src/ai/speech-packs.ts). */
+  speechPacks: string[];
+  /** What turned this user's voice into text before TinyASR did, until they download a model for
+   *  it: Speqify tells them that's needed now. */
+  voiceBefore: "" | "whisper" | "remote";
   /** AI — text → issue (drafting). */
   draftWriter: DraftWriter;
   browserWriter: BrowserWriter;
   draftLocalServer: RemoteEndpoint;
   draftCloud: RemoteEndpoint;
   agent: AgentSettings;
-  /** Quality tier for whichever models run in the browser. Nothing downloads until opt-in. */
+  /** Size of the drafting model that runs in the browser. Nothing downloads until opt-in. */
   localTier: LocalTier;
-  /** True once the tier's Whisper (speech) model is downloaded. */
-  speechDownloaded: boolean;
   /** True once the tier's Qwen (drafting) model is downloaded. Irrelevant when Nano drafts. */
   llmDownloaded: boolean;
   /** Write with the 8-bit build of the smallest Qwen model: much quicker without WebGPU, but a
@@ -105,18 +98,8 @@ export interface AiConfig {
    *  or cloud API that writes the issue. Off unless the user asks for it. */
   sendPictures: boolean;
   /** Behaviour */
-  detectedLang: string;
   translateTo: string;
   autoLabels: boolean;
-}
-
-/** The endpoint transcription uses, or null when Whisper runs in the browser. */
-export function voiceEndpoint(ai: AiConfig): RemoteEndpoint | null {
-  return ai.voiceSource === "localServer"
-    ? ai.voiceLocalServer
-    : ai.voiceSource === "cloud"
-      ? ai.voiceCloud
-      : null;
 }
 
 /** The endpoint drafting uses, or null when the browser's model or the agent writes. */
@@ -161,9 +144,9 @@ interface SettingsState {
 
 export function defaultAiConfig(): AiConfig {
   return {
-    voiceSource: "browser",
-    voiceLocalServer: startingEndpoint(VOICE_SERVERS),
-    voiceCloud: startingEndpoint(VOICE_CLOUDS),
+    voiceLang: browserLanguage(),
+    speechPacks: [],
+    voiceBefore: "",
     draftWriter: "browser",
     browserWriter: "auto",
     draftLocalServer: startingEndpoint(DRAFT_SERVERS),
@@ -176,12 +159,10 @@ export function defaultAiConfig(): AiConfig {
       paired: false,
     },
     localTier: "light",
-    speechDownloaded: false,
     llmDownloaded: false,
     quickWriter: false,
     quickDownloaded: false,
     sendPictures: false,
-    detectedLang: "auto",
     translateTo: "en",
     autoLabels: true,
   };
@@ -196,77 +177,67 @@ const isLoopback = (url: string) => {
 };
 
 /** Bring any stored AI config to today's shape. Runs on every load, so it leaves the current
- *  shape alone apart from filling in fields added since. Older shapes:
+ *  shape alone apart from filling in fields added since and dropping ones that are gone. Older
+ *  shapes:
  *  - v0.1: one `mode` + `remote` for both voice and drafting;
- *  - v0.2–0.5: `voiceMode`/`voiceRemote` and `draftMode`/`draftRemote`, "local" or "remote".
- *  A remote endpoint on this computer becomes the "server on this computer" option, any other
- *  the cloud one, so nobody's setup changes and the label says where data goes. */
+ *  - v0.2–0.5: `voiceMode`/`voiceRemote` and `draftMode`/`draftRemote`, "local" or "remote";
+ *  - v0.6–0.9: `voiceSource` (Whisper in the browser, a server or an API), with
+ *    `speechDownloaded` and `detectedLang`.
+ *  A drafting endpoint on this computer becomes the "server on this computer" option, any other
+ *  the cloud one, so nobody's setup changes and the label says where data goes. What was saved
+ *  for voice alone, API keys included, isn't carried over. */
 function migrateAi(ai: Record<string, unknown> | undefined): AiConfig {
   const base = defaultAiConfig();
   if (!ai) return base;
-  if (ai.voiceSource !== undefined && ai.draftWriter !== undefined) {
-    const a = ai as Partial<AiConfig>;
-    return {
-      ...base,
-      ...a,
-      voiceLocalServer: { ...base.voiceLocalServer, ...(a.voiceLocalServer ?? {}) },
-      voiceCloud: { ...base.voiceCloud, ...(a.voiceCloud ?? {}) },
-      draftLocalServer: { ...base.draftLocalServer, ...(a.draftLocalServer ?? {}) },
-      draftCloud: { ...base.draftCloud, ...(a.draftCloud ?? {}) },
-      agent: { ...base.agent, ...(a.agent ?? {}) },
-    };
-  }
-
-  // v0.1 → the v0.2 split shape.
-  let split = ai;
-  if (ai.voiceMode === undefined || ai.draftMode === undefined) {
-    const oldRemote = (ai.remote ?? {}) as Record<string, string>;
-    const draftMode = ai.mode === "remote" ? "remote" : "local";
-    split = {
-      ...ai,
-      // Keep voice remote only if it had a transcription model; else local Whisper.
-      voiceMode: draftMode === "remote" && (oldRemote.sttModel ?? "").trim() ? "remote" : "local",
-      voiceRemote: {
-        preset: "custom",
-        endpoint: oldRemote.endpoint || base.voiceCloud.endpoint,
-        apiKey: oldRemote.apiKey ?? "",
-        model: oldRemote.sttModel || base.voiceCloud.model,
-      },
-      draftMode,
-      draftRemote: {
-        preset: oldRemote.preset || base.draftCloud.preset,
-        endpoint: oldRemote.endpoint || base.draftCloud.endpoint,
-        apiKey: oldRemote.apiKey ?? "",
-        model: oldRemote.model || base.draftCloud.model,
-      },
-      localTier: ai.localTier === "medium" ? "medium" : "light",
-      speechDownloaded: ai.localDownloaded === true,
-      llmDownloaded: ai.localDownloaded === true,
-    };
-  }
-
-  // The split shape → today's.
-  const voiceRemote = (split.voiceRemote ?? {}) as Partial<RemoteEndpoint>;
-  const draftRemote = (split.draftRemote ?? {}) as Partial<RemoteEndpoint>;
-  const voiceHere = isLoopback(voiceRemote.endpoint ?? "");
-  const draftHere = isLoopback(draftRemote.endpoint ?? "");
-  const voiceSaved = { ...base.voiceCloud, ...voiceRemote };
-  const draftSaved = { ...base.draftCloud, ...draftRemote };
+  const old = { ...ai, ...draftingFrom(ai, base), ...voiceFrom(ai) } as Partial<AiConfig>;
+  const kept = Object.fromEntries(
+    Object.entries(base).map(([key, value]) => [key, old[key as keyof AiConfig] ?? value]),
+  ) as unknown as AiConfig;
   return {
-    ...base,
-    voiceSource: split.voiceMode === "remote" ? (voiceHere ? "localServer" : "cloud") : "browser",
-    voiceLocalServer: voiceHere ? voiceSaved : base.voiceLocalServer,
-    voiceCloud: voiceHere ? base.voiceCloud : voiceSaved,
-    draftWriter: split.draftMode === "remote" ? (draftHere ? "localServer" : "cloud") : "browser",
-    draftLocalServer: draftHere ? draftSaved : base.draftLocalServer,
-    draftCloud: draftHere ? base.draftCloud : draftSaved,
-    localTier:
-      split.localTier === "medium" || split.localTier === "large" ? split.localTier : "light",
-    speechDownloaded: split.speechDownloaded === true,
-    llmDownloaded: split.llmDownloaded === true,
-    detectedLang: typeof split.detectedLang === "string" ? split.detectedLang : base.detectedLang,
-    translateTo: typeof split.translateTo === "string" ? split.translateTo : base.translateTo,
-    autoLabels: split.autoLabels !== false,
+    ...kept,
+    localTier: kept.localTier === "light" ? "light" : "medium", // "large" had the same Qwen
+    draftLocalServer: { ...base.draftLocalServer, ...old.draftLocalServer },
+    draftCloud: { ...base.draftCloud, ...old.draftCloud },
+    agent: { ...base.agent, ...old.agent },
+  };
+}
+
+/** The drafting setup of the shapes before v0.6, in today's fields. */
+function draftingFrom(ai: Record<string, unknown>, base: AiConfig): Partial<AiConfig> {
+  if (ai.draftWriter !== undefined) return {};
+  const single = ai.draftMode === undefined; // v0.1
+  const mode = single ? ai.mode : ai.draftMode;
+  const { preset, endpoint, apiKey, model } = ((single ? ai.remote : ai.draftRemote) ??
+    {}) as Partial<RemoteEndpoint>;
+  const here = isLoopback(endpoint ?? "");
+  const saved = {
+    preset: preset || base.draftCloud.preset,
+    endpoint: endpoint || base.draftCloud.endpoint,
+    apiKey: apiKey ?? "",
+    model: model || base.draftCloud.model,
+  };
+  return {
+    draftWriter: mode === "remote" ? (here ? "localServer" : "cloud") : "browser",
+    ...(here ? { draftLocalServer: saved } : { draftCloud: saved }),
+    ...(single ? { llmDownloaded: ai.localDownloaded === true } : {}),
+  };
+}
+
+/** The language spoken and what turned it into text, from the shapes before v0.10. */
+function voiceFrom(ai: Record<string, unknown>): Partial<AiConfig> {
+  if (ai.voiceLang !== undefined) return {};
+  const remote =
+    ai.voiceSource === "localServer" ||
+    ai.voiceSource === "cloud" ||
+    ai.voiceMode === "remote" ||
+    (ai.mode === "remote" && Boolean((ai.remote as { sttModel?: string } | undefined)?.sttModel));
+  const whisper = ai.speechDownloaded === true || ai.localDownloaded === true;
+  return {
+    // "auto", the usual choice, says nothing: the browser's language it is.
+    voiceLang:
+      spokenFrom(ai.detectedLang === "auto" ? "" : (ai.detectedLang as string | undefined)) ||
+      browserLanguage(),
+    voiceBefore: remote ? "remote" : whisper ? "whisper" : "",
   };
 }
 
@@ -305,7 +276,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: SETTINGS_KEY,
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => chromeStorage),
       partialize: ({ onboarded, tracker, ai, capture, templates }) => ({
         onboarded,
@@ -324,12 +295,13 @@ export const useSettings = create<SettingsState>()(
         // type that matches the ticket instead of the old default for all of them.
         if (version < 2) {
           const ai = migrateAi(p.ai);
-          ai.voiceCloud = withLivingModel(ai.voiceCloud);
           ai.draftCloud = withLivingModel(ai.draftCloud);
           p.ai = ai as AiConfig & Record<string, unknown>;
           if (p.tracker?.kind === "jira" && p.tracker.issueType === "Task")
             p.tracker = { ...p.tracker, issueType: "" };
         }
+        // v2→v3: TinyASR in the browser is the only thing that turns voice into text. `merge`
+        // drops the server, the API and its key saved for that, and a migration is written back.
         return p as SettingsState;
       },
       // New keys (e.g. templates) added after a user first persisted v2 won't be in
@@ -365,6 +337,18 @@ try {
 } catch {
   /* not running as an extension */
 }
+
+// The browser can clear a downloaded model while the setting still says it's here (and an update
+// can move on from one): look once per page, so Settings and the panel ask for it again.
+const stopWaiting = useSettings.persist.onFinishHydration(() => {
+  stopWaiting();
+  packsHere()
+    .then((here) => {
+      const { ai, setAi } = useSettings.getState();
+      if (here.join() !== ai.speechPacks.join()) setAi({ speechPacks: here });
+    })
+    .catch(() => {}); // not running as an extension
+});
 
 /** Whether issues would still go to the same place: names shown to the user can repeat. */
 function sameDestination(a: TrackerConfig | null, b: TrackerConfig | null): boolean {
