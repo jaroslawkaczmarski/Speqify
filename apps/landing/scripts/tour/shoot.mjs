@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { VOICE_FINDER, packFile } from "../../../extension/src/ai/speech-packs.ts";
 
 const { chromium } = await import(pathToFileURL(join(process.env.PLAYWRIGHT_CORE ?? "", "index.mjs")).href);
 const HERE = new URL(".", import.meta.url).pathname;
