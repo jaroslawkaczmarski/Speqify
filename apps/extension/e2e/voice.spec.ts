@@ -1,18 +1,19 @@
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  activateFixture,
   baseCapture,
   expect,
   openPageAndPanel,
   saveSettings,
-  startRecording,
   test,
 } from "./extension";
 
-// On-device transcription of Polish speech with the spoken language on Auto-detect. Opt-in
-// (E2E_WHISPER=1): it downloads Whisper tiny (~75 MB) from Hugging Face on every run.
+// The real speech model: downloaded in Settings, it turns Polish speech into Polish text, and says
+// so when it was told to expect another language. Opt-in (E2E_VOICE=1): it downloads two models
+// (~70 MB) from Hugging Face on every run.
 //
 // The clip is fetched at run time, not committed: the first Polish test utterance of
 // Multilingual LibriSpeech (CC BY 4.0), read from a LibriVox public-domain recording.
@@ -20,8 +21,9 @@ const CLIP_ROWS =
   "https://datasets-server.huggingface.co/rows?dataset=facebook/multilingual_librispeech&config=polish&split=test&offset=0&length=1";
 const WAV = join(tmpdir(), "speqify-e2e-polish.wav");
 
-test.skip(!process.env.E2E_WHISPER, "set E2E_WHISPER=1 to run the on-device transcription test");
-test.use({ browserArgs: [`--use-file-for-fake-audio-capture=${WAV}`] });
+test.skip(!process.env.E2E_VOICE, "set E2E_VOICE=1 to run the speech model");
+// %noloop: heard from the start each time the microphone opens, and silence after it.
+test.use({ browserArgs: [`--use-file-for-fake-audio-capture=${WAV}%noloop`] });
 
 test.beforeAll(async () => {
   const rows = (await (await fetch(CLIP_ROWS)).json()) as {
@@ -62,31 +64,49 @@ test.beforeAll(async () => {
   writeFileSync(WAV, Uint8Array.from(bytes));
 });
 
-test("Polish speech is transcribed in Polish on Auto-detect", async ({
+/** Choose a language in Settings and download its model, unless another language brought it. */
+async function speak(options: Page, language: string) {
+  await options.getByLabel("Language you speak").selectOption(language);
+  await options.getByRole("button", { name: `Download ${language} speech model` }).click();
+  await expect(options.getByText(`${language} speech model installed`)).toBeVisible({
+    timeout: 3 * 60_000,
+  });
+}
+
+/** Say the clip over a screenshot. */
+async function dictate(panel: Page) {
+  await activateFixture(panel.context().serviceWorkers()[0]!);
+  await panel.getByRole("button", { name: /Take screenshot/ }).click();
+  await panel.getByRole("button", { name: /Stop & draft/ }).waitFor({ timeout: 15_000 });
+  await panel.waitForTimeout(19_000); // the clip is 18 s long
+  await panel.getByRole("button", { name: /Stop & draft/ }).click();
+}
+
+test("speech becomes text in the chosen language", async ({
   context,
   serviceWorker,
   extensionId,
 }) => {
-  test.setTimeout(10 * 60_000);
+  test.setTimeout(8 * 60_000);
   await saveSettings(serviceWorker, {
-    capture: { ...baseCapture, mic: true },
-    ai: {
-      voiceMode: "local",
-      draftMode: "local",
-      localTier: "light",
-      speechDownloaded: true,
-      llmDownloaded: false, // no drafting model: the description is the transcript
-      detectedLang: "auto",
-      translateTo: "off",
-      autoLabels: true,
-    },
+    capture: { ...baseCapture, mode: "screenshot", mic: true },
+    // No drafting model: the description is the transcript.
+    ai: { draftWriter: "browser", llmDownloaded: false, translateTo: "off" },
   });
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html#voice`);
+  await speak(options, "Polish");
   const { panel } = await openPageAndPanel(context, serviceWorker, extensionId);
-  await startRecording(panel);
-  await panel.waitForTimeout(19_000); // the clip is 18 s long
-  await panel.getByRole("button", { name: /Stop/ }).first().click();
+  await dictate(panel);
   const description = panel.locator("textarea").first();
-  await description.waitFor({ timeout: 8 * 60_000 });
-  // Before the fix, Auto-detect turned this into an English translation.
-  await expect(description).toHaveValue(/Staliśmy wszyscy bezradni/);
+  await expect(description).toHaveValue(/^Staliśmy wszyscy bezradni.*swego naturalnego końca\.$/s, {
+    timeout: 60_000,
+  });
+  await panel.getByRole("button", { name: "Discard" }).click();
+
+  await speak(options, "English");
+  await dictate(panel);
+  await expect(panel.getByText(/expected English and couldn’t make out any/)).toBeVisible({
+    timeout: 60_000,
+  });
 });

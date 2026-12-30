@@ -19,7 +19,7 @@ every store are in [`listing.md`](./listing.md).
 > (<https://chromewebstore.google.com/detail/speqify/gcjngkjjehgkdnlnmmanmbghggplfcop>, item id
 > `gcjngkjjehgkdnlnmmanmbghggplfcop`); updates are uploaded by hand. AMO: public with 0.7.0
 > (<https://addons.mozilla.org/firefox/addon/speqify/>). Edge: 0.7.0 submitted 2026-12-18, in review
-> then. Opera: package 310833 (0.7.0) submitted 2026-12-18, not public yet. GitHub Releases: v0.9.0.
+> then. Opera: package 310833 (0.7.0) submitted 2026-12-18, not public yet. GitHub Releases: v0.10.0.
 >
 > **Without a store:** pushing a `v<version>` tag runs `.github/workflows/release.yml`, which
 > attaches `speqify-chrome.zip`, `speqify-firefox.zip`, `speqify-opera.zip` and
@@ -154,8 +154,8 @@ The **same `chrome.zip`** is used. Text for every field is in [`listing.md`](./l
 2. <https://addons.mozilla.org/developers/> → **Submit a New Add-on** → choose **listed**
    (public on AMO) or **unlisted** (self-distributed signed XPI).
 3. Upload `speqifyextension-<ver>-firefox.zip`.
-4. **Source code is required** (the build is bundled/minified, uses onnxruntime-web). See
-   the caveat below.
+4. **Source code is required** (the build is bundled/minified and contains WebAssembly:
+   onnxruntime-web and TinyASR). See the caveat below.
 5. The add-on **id** is fixed by `browser_specific_settings.gecko.id`
    (`speqify@8cells.dev`) — **permanent**, do not change it later.
 6. Listing details (summary, description, category, screenshots, privacy policy, notes to
@@ -174,6 +174,11 @@ The **same `chrome.zip`** is used. Text for every field is in [`listing.md`](./l
 > A reviewer reproduces with `pnpm install` then
 > `pnpm --filter @speqify/extension zip:firefox` (Node ≥22, pnpm 9.15). Just upload
 > `speqifyextension-<ver>-sources.zip` alongside the extension.
+>
+> TinyASR's WebAssembly is in the sources as built files (`apps/extension/public/tinyasr`), with
+> what built them (`apps/extension/tinyasr`): a pinned commit, a pinned Rust image and no
+> dependencies, so `podman compose run --rm tinyasr --check` gets the same bytes. The note for the
+> reviewer is in `listing.md`.
 
 ### Self-distribution (no public listing)
 Sign an unlisted XPI you host yourself (needs AMO API creds from the Developer Hub):
@@ -237,5 +242,6 @@ notes for the full plan.
 - [ ] Assets ready: logo 300×300, screenshots 1280×800
 - [ ] Permission / `<all_urls>` justifications and data disclosures in `listing.md` still
       accurate (and the Firefox manifest's `data_collection_permissions` still matches)
-- [ ] Browser tests passed: `E2E_WHISPER=1 podman compose run --rm e2e` (repository README)
+- [ ] Browser tests passed: `E2E_VOICE=1 podman compose run --rm e2e` (repository README)
+- [ ] When `apps/extension/tinyasr` changed: `podman compose run --rm tinyasr --check`
 - [ ] Correct zip per store (`chrome.zip` for Chrome/Edge, `firefox.zip` for AMO)

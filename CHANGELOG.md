@@ -6,6 +6,32 @@ All notable changes to Speqify are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-30
+
+### Added
+- **A new speech model, TinyASR.** It writes down your note while you talk, on your computer and
+  without a graphics card, and makes far fewer mistakes than Whisper tiny did. One download of 30
+  to 40 MB per language.
+- **Choose the language you speak** in Settings → Voice & AI, out of more than 70. Speqify suggests
+  your browser's. Models you download stay when you switch to another language.
+- When you spoke but Speqify couldn't make out a word in the chosen language, it says so and keeps
+  the capture, so you can fix the language and have the note written down again.
+
+### Changed
+- **Voice needs one download after this update**, also if you had Whisper: the panel and Settings
+  tell you, and until then you can type your notes. What drafts your issues stays as you set it up,
+  with its downloads.
+- Your voice is always turned into text on your computer. It leaves your browser only inside a
+  recording you attach to an issue.
+
+### Removed
+- Whisper, the “Best speech” size and the automatic language detection. The update frees the disk
+  space Whisper took. “Best speech” becomes “Accurate”, with the same drafting model.
+- Speech servers and cloud APIs as the source of voice notes, with the addresses and keys saved for
+  them. Servers and APIs that draft your issues aren't affected.
+- Voice notes in languages the new model doesn't know, such as Catalan, Filipino, Nepali, Swahili
+  and Welsh. Type the note in those.
+
 ## [0.9.0] — 2026-12-23
 
 ### Added

@@ -4,10 +4,12 @@ import {
   baseCapture,
   expect,
   openPageAndPanel,
+  pretendSpeech,
   saveSettings,
   startRecording,
   stopRecording,
   test,
+  voiceReady,
 } from "./extension";
 
 // What happens to a capture when things don't go straight from Start to "Issue created": it is
@@ -26,26 +28,25 @@ const ISSUES = `${GITLAB}/api/v4/projects/*/issues`;
 
 const endpoint = { preset: "custom", endpoint: AI, apiKey: "k", model: "m" };
 const cloudAi = {
-  voiceSource: "cloud",
-  voiceCloud: endpoint,
+  ...voiceReady,
   draftWriter: "cloud",
   draftCloud: endpoint,
 };
 const tracker = { kind: "gitlab", baseUrl: GITLAB, token: "t", projectId: "acme/web" };
 
 /** Requests the test answers when it wants to, in the order they came. */
-function held() {
-  const routes: Route[] = [];
+function held<T = Route>() {
+  const requests: T[] = [];
   const waiters: (() => void)[] = [];
   return {
-    handler: (route: Route) => {
-      routes.push(route);
+    handler: (request: T) => {
+      requests.push(request);
       waiters.splice(0).forEach((w) => w());
     },
-    count: () => routes.length,
-    nth: async (n: number): Promise<Route> => {
-      while (routes.length <= n) await new Promise<void>((r) => waiters.push(r));
-      return routes[n]!;
+    count: () => requests.length,
+    nth: async (n: number): Promise<T> => {
+      while (requests.length <= n) await new Promise<void>((r) => waiters.push(r));
+      return requests[n]!;
     },
   };
 }
@@ -104,25 +105,24 @@ test("a cancelled capture keeps to itself, and waits in Drafts", async ({
     capture: { ...baseCapture, mode: "screenshot", mic: true },
     ai: cloudAi,
   });
+  const notes = held<(text: string) => void>();
+  await pretendSpeech(context, serviceWorker, () => new Promise(notes.handler));
   const { panel } = await openPageAndPanel(context, serviceWorker, extensionId);
-  const transcriptions = held();
-  await panel.route(`${AI}/audio/transcriptions`, transcriptions.handler);
   await panel.route(`${AI}/chat/completions`, async (r) => {
     const first = r.request().postData()!.includes("the first note");
     await r.fulfill(draftAnswer(first ? "First capture" : "Second capture"));
   });
 
   await dictate(panel, serviceWorker);
-  const first = await transcriptions.nth(0);
+  const first = await notes.nth(0);
   await panel.getByRole("button", { name: "Cancel" }).click();
   await expect(panel.getByText("The capture is in Drafts.")).toBeVisible();
 
   await dictate(panel, serviceWorker);
-  const second = await transcriptions.nth(1);
-  // The first one's answer comes late, while the second is waiting for its own. Its request was
-  // aborted, so there may be nobody left to answer.
-  await first.fulfill({ json: { text: "the first note" } }).catch(() => {});
-  await second.fulfill({ json: { text: "the second note" } });
+  const second = await notes.nth(1);
+  // The first one's text comes late, while the second is waiting for its own.
+  first("the first note");
+  second("the second note");
   await expect(title(panel)).toHaveValue("Second capture");
 
   // The cancelled one drafts itself when it's opened again.
@@ -132,7 +132,7 @@ test("a cancelled capture keeps to itself, and waits in Drafts", async ({
   await drafts(panel).click();
   await expect(panel.getByText("not drafted yet")).toBeVisible();
   await panel.getByRole("button", { name: /^Resume/ }).click();
-  await (await transcriptions.nth(2)).fulfill({ json: { text: "the first note" } });
+  (await notes.nth(2))("the first note");
   await expect(title(panel)).toHaveValue("First capture");
 });
 
@@ -228,9 +228,9 @@ test("a model server without structured output or pictures, and one that says no
     ai: { ...cloudAi, sendPictures: true },
     tracker,
   });
+  await pretendSpeech(context, serviceWorker, () => "A note.");
   const { panel } = await openPageAndPanel(context, serviceWorker, extensionId);
   await routeTracker(panel);
-  await panel.route(`${AI}/audio/transcriptions`, (r) => r.fulfill({ json: { text: "A note." } }));
   type Body = {
     temperature?: number;
     response_format?: { type: string };
@@ -341,7 +341,7 @@ test("a capture queued for the agent and written here instead is drafted once", 
   // The agent writes, and there is nothing to transcribe with yet.
   await saveSettings(serviceWorker, {
     capture,
-    ai: { ...cloudAi, voiceCloud: { ...endpoint, apiKey: "" }, draftWriter: "agent" },
+    ai: { ...cloudAi, speechPacks: [], draftWriter: "agent" },
   });
   const { panel } = await openPageAndPanel(context, serviceWorker, extensionId);
   await dictate(panel, serviceWorker);
@@ -349,8 +349,8 @@ test("a capture queued for the agent and written here instead is drafted once", 
   await panel.close();
 
   await saveSettings(serviceWorker, { capture, ai: cloudAi });
+  await pretendSpeech(context, serviceWorker, () => "A note.");
   const next = await context.newPage();
-  await next.route(`${AI}/audio/transcriptions`, (r) => r.fulfill({ json: { text: "A note." } }));
   let drafted = 0;
   await next.route(`${AI}/chat/completions`, (r) => r.fulfill(draftAnswer(`Draft ${++drafted}`)));
   await next.goto(`chrome-extension://${extensionId}/sidepanel.html`);
@@ -445,44 +445,120 @@ test("a recording drawn on a canvas (click rings) keeps its frames", async ({
   expect(frames).toBeGreaterThan(30);
 });
 
+test("a note in another language than the chosen one", async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const capture = { ...baseCapture, mode: "screenshot" as const, mic: true };
+  await saveSettings(serviceWorker, { capture, ai: cloudAi });
+  // The speech model gives no text for a language it wasn't asked for.
+  let text = "";
+  await pretendSpeech(context, serviceWorker, () => text);
+  const { panel } = await openPageAndPanel(context, serviceWorker, extensionId);
+  await panel.route(`${AI}/chat/completions`, (r) => r.fulfill(draftAnswer("Drafted later")));
+  await dictate(panel, serviceWorker);
+  await expect(panel.getByText(/expected English and couldn’t make out any/)).toBeVisible();
+  await expect(title(panel)).toBeVisible();
+  // The note is kept: with the right language chosen, it's heard again.
+  await panel.keyboard.press("Escape");
+  await drafts(panel).click();
+  text = "A note.";
+  await panel.getByRole("button", { name: /^Resume/ }).click();
+  await expect(title(panel)).toHaveValue("Drafted later");
+});
+
+/** Settings as they are stored after Speqify has read them. */
+async function storedSettings(panel: Page) {
+  const stored = await panel.evaluate(
+    async () =>
+      (await chrome.storage.local.get("speqify-settings-v2"))["speqify-settings-v2"] as string,
+  );
+  return JSON.parse(stored) as {
+    version: number;
+    state: { ai: Record<string, unknown>; tracker: { issueType: string } };
+  };
+}
+
+test("settings from 0.9.0: voice moves to this computer, drafting stays", async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const old = {
+    voiceSource: "cloud",
+    voiceLocalServer: { ...endpoint, apiKey: "voice-server-key", model: "whisper-1" },
+    voiceCloud: { ...endpoint, apiKey: "voice-key", model: "gpt-transcribe" },
+    draftWriter: "cloud",
+    draftCloud: { ...endpoint, apiKey: "draft-key" },
+    localTier: "large",
+    speechDownloaded: true,
+    llmDownloaded: true,
+    detectedLang: "pl",
+    translateTo: "de",
+    autoLabels: false,
+  };
+  await saveSettings(serviceWorker, { capture: baseCapture, ai: old }, 2);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(panel.getByText(/no longer through a server or an API.*Polish/)).toBeVisible();
+  const { version, state } = await storedSettings(panel);
+  expect(version).toBe(3);
+  expect(state.ai).toMatchObject({
+    voiceLang: "pl",
+    speechPacks: [],
+    voiceBefore: "remote",
+    draftWriter: "cloud",
+    draftCloud: { apiKey: "draft-key" },
+    localTier: "medium", // the same drafting model as "large", so it needs no download
+    llmDownloaded: true,
+    translateTo: "de",
+    autoLabels: false,
+  });
+  expect(JSON.stringify(state)).not.toMatch(/voice-key|voice-server-key|voiceCloud|whisper-1/);
+
+  // Whisper on this computer: a new model to download.
+  await panel.close();
+  const local = { ...old, voiceSource: "browser", detectedLang: "auto" };
+  await saveSettings(serviceWorker, { capture: baseCapture, ai: local }, 2);
+  const next = await context.newPage();
+  await next.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  await expect(next.getByText(/a new speech model.*English/)).toBeVisible();
+});
+
 test("settings from 0.7.0 move off the models that were shut down", async ({
   context,
   serviceWorker,
   extensionId,
 }) => {
-  await saveSettings(serviceWorker, {
-    capture: baseCapture,
-    ai: {
-      ...cloudAi,
-      voiceCloud: { ...endpoint, endpoint: "https://api.openai.com/v1", model: "whisper-1" },
-      draftCloud: {
-        ...endpoint,
-        endpoint: "https://openrouter.ai/api/v1",
-        model: "anthropic/claude-3.5-haiku",
+  await saveSettings(
+    serviceWorker,
+    {
+      capture: baseCapture,
+      ai: {
+        voiceSource: "browser",
+        draftWriter: "cloud",
+        draftCloud: {
+          ...endpoint,
+          endpoint: "https://openrouter.ai/api/v1",
+          model: "anthropic/claude-3.5-haiku",
+        },
       },
-      voiceLocalServer: { ...endpoint, endpoint: "http://localhost:8080/v1", model: "whisper-1" },
+      tracker: {
+        kind: "jira",
+        site: "acme",
+        email: "a@b.c",
+        token: "t",
+        projectKey: "WEB",
+        issueType: "Task",
+      },
     },
-    tracker: {
-      kind: "jira",
-      site: "acme",
-      email: "a@b.c",
-      token: "t",
-      projectKey: "WEB",
-      issueType: "Task",
-    },
-  });
+    1,
+  );
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
   await home(panel);
-  const stored = await panel.evaluate(
-    async () =>
-      (await chrome.storage.local.get("speqify-settings-v2"))["speqify-settings-v2"] as string,
-  );
-  const { state } = JSON.parse(stored) as {
-    state: { ai: Record<string, { model: string }>; tracker: { issueType: string } };
-  };
-  expect(state.ai.voiceCloud!.model).toBe("gpt-transcribe");
-  expect(state.ai.draftCloud!.model).toBe("~anthropic/claude-haiku-latest");
-  expect(state.ai.voiceLocalServer!.model).toBe("whisper-1"); // the user's own server
+  const { state } = await storedSettings(panel);
+  expect(state.ai.draftCloud).toMatchObject({ model: "~anthropic/claude-haiku-latest" });
   expect(state.tracker.issueType).toBe("");
 });

@@ -36,7 +36,7 @@
         "description": "Three browser extensions that turn a bug into a tracker issue, compared: where recordings go, voice narration, AI, price, trackers and browsers.",
         "inLanguage": "en",
         "datePublished": "2026-12-10",
-        "dateModified": "2026-12-12",
+        "dateModified": "2026-12-30",
         "image": "https://speqify.app/og.png",
         "mainEntityOfPage": {
           "@type": "WebPage",
@@ -102,7 +102,7 @@
     <main>
       <a class="home" href="/">← Speqify</a>
       <h1>Speqify, Jam and BugShot compared</h1>
-      <p class="updated">Last updated <time datetime="2026-12-12">2026-12-12</time>. What we say about Jam and BugShot comes from their own public pages, checked on 2026-12-10 (<a href="#sources">sources</a>).</p>
+      <p class="updated">Last updated <time datetime="2026-12-30">2026-12-30</time>. What we say about Jam and BugShot comes from their own public pages, checked on 2026-12-10 (<a href="#sources">sources</a>).</p>
 
       <div class="prose">
         <p class="lead">All three are browser extensions that turn a bug you see on a web page into an issue in your tracker. They differ in where your recordings go, whether you can talk the bug through, and what you pay.</p>
@@ -143,7 +143,7 @@
             </tr>
             <tr>
               <th>Where recordings go</th>
-              <td class="us">They stay in your browser until you create the issue, then go to your tracker (and to your own AI endpoint, if you set one up).</td>
+              <td class="us">They stay in your browser until you create the issue, then go to your tracker. An AI you connect yourself gets a few still frames at most.</td>
               <td>Stored by Jam in Google Cloud Platform, Central US region. “Jams don't expire from inactivity”; a custom retention schedule is an Enterprise feature.</td>
               <td>Straight from your browser to your tracker, Slack or webhook. “We do not store user data on external servers.”</td>
             </tr>
@@ -155,13 +155,13 @@
             </tr>
             <tr>
               <th>Voice</th>
-              <td class="us">Talk while you record. Transcribed on your computer (Whisper), or by an endpoint you choose.</td>
+              <td class="us">Talk while you record. Transcribed on your computer, in more than 70 languages.</td>
               <td>Microphone in recordings; transcription and captions.</td>
               <td>No. Recordings “capture video without microphone or system audio”.</td>
             </tr>
             <tr>
               <th>AI that writes the issue</th>
-              <td class="us">On your computer by default (Whisper and a small Qwen3 model, or Chrome's built-in Gemini Nano where available), or any OpenAI-compatible endpoint you set up.</td>
+              <td class="us">On your computer by default (a small Qwen3 model, or Chrome's built-in Gemini Nano where available), or any OpenAI-compatible endpoint you set up.</td>
               <td>Jam AI, which “uses Google Gemini”. AI summaries: 30 a month on Free, 200 on Team.</td>
               <td>Optional: your own key for a cloud model, a local endpoint such as Ollama, or Chrome's built-in AI.</td>
             </tr>

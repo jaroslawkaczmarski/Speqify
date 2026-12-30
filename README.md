@@ -24,23 +24,19 @@ web app, capture what's wrong, and it drafts a clean ticket and submits it to
 
 ## AI — local-first, bring your own
 
-Transcription and drafting default to running **entirely on your device**; reach for a
-cloud endpoint only if you want to. Settings → Voice & AI picks each half separately.
+Transcription always runs **on your device**. So does drafting by default; reach for a cloud
+endpoint only if you want to. Both are set up in Settings → Voice & AI.
 
-**Voice (speech → text):**
-
-- **In your browser (default):** Whisper via
-  [Transformers.js](https://github.com/huggingface/transformers.js) / ONNX Runtime Web
-  (WebGPU). Offline, no key — nothing leaves the browser.
-- **A speech server on your computer:** any OpenAI-compatible `/audio/transcriptions` server
-  you run (Speaches, whisper.cpp's server, LocalAI…), with full-size models such as Whisper
-  large-v3. Nothing leaves your computer.
-- **A cloud API:** OpenAI's or any compatible transcription endpoint, with your key. Speqify
-  sends the sound alone, as audio, never the video.
+**Voice (speech → text):** [TinyASR](https://github.com/dkaraush/tinyasr), a small speech model
+that runs in the browser as WebAssembly on the processor, without a GPU. Choose the language you
+speak, one of more than 70, and download its model once, 30 to 40 MB; it writes down your note
+while you talk. It understands only the chosen language, and a language it has no model for isn't
+supported: type the note then.
 
 **Who writes the issue:**
 
-- **A small model in your browser (default):** a Qwen3 model via Transformers.js, or Chrome's
+- **A small model in your browser (default):** a Qwen3 model via
+  [Transformers.js](https://github.com/huggingface/transformers.js) / ONNX Runtime Web, or Chrome's
   built-in **Gemini Nano** where available. Nano drafts in English, German, French, Spanish and
   Japanese only, so other languages go to Qwen once you download it; Settings can pick one, and
   offers a quicker 8-bit Qwen to computers without WebGPU.
@@ -99,13 +95,14 @@ podman compose run --rm install     # deps (frozen lockfile)
 podman compose run --rm ext-build   # extension → apps/extension/.output/chrome-mv3
 podman compose up landing-dev       # landing → http://localhost:5173
 podman compose run --rm audit       # pnpm audit
+podman compose run --rm tinyasr     # rebuild the speech engine's WebAssembly (--check: compare)
 podman compose run --rm e2e         # build + browser tests (Playwright image)
 ```
 
 **The browser tests** (`apps/extension/e2e/`) load the built extension in headless Chromium
 inside the Playwright container: capture, blur, reproduction steps across navigations, what
-happens to a capture that is cancelled or cut short, and "Copy as prompt". Run them before a release. `E2E_WHISPER=1 podman compose run --rm e2e` adds
-on-device Polish transcription, which downloads Whisper tiny on each run.
+happens to a capture that is cancelled or cut short, and "Copy as prompt". Run them before a release. `E2E_VOICE=1 podman compose run --rm e2e` adds
+the real speech model, which downloads two languages on each run.
 
 **For everyday use the browser runs on your HOST, not in the container.** Build the extension inside the
 container, then load the unpacked output on the host (below). Hardening: `--cap-drop=ALL`,
@@ -142,6 +139,15 @@ instructions: <https://speqify.app/#install>.
 
 `chrome://extensions` → enable **Developer mode** → **Load unpacked** →
 `apps/extension/.output/chrome-mv3`. (`pnpm ext:dev` does this for you in a dev profile.)
+
+## Credits
+
+Speech recognition is [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0), built from its
+sources by `apps/extension/tinyasr` and shipped with its licence. Its models, trained on
+[YODAS v3](https://huggingface.co/datasets/espnet/yodas3) (CC BY 3.0), and
+[Silero VAD](https://github.com/snakers4/silero-vad) (MIT), which finds the speech in a recording,
+are downloaded from [Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR) when you ask
+for a language.
 
 ## Contributing & license
 

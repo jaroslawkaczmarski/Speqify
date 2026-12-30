@@ -2,18 +2,19 @@
 // release, on the host (the container has no Firefox), after building in the container:
 //
 //   podman compose run --rm shell bash -lc "corepack pnpm ext:build:firefox"
-//   node apps/extension/scripts/firefox-check.mjs [--phases shot,local,settings] [--headed] [--quick]
+//   node apps/extension/scripts/firefox-check.mjs [--phases shot,settings,local] [--headed] [--quick]
 //
 // Phases:
-//   shot      screenshot + voice note with a stand-in AI endpoint and a stand-in GitLab: the
+//   shot      screenshot + voice note with a stand-in speech model, AI endpoint and GitLab: the
 //             personal-data blur on the page, the screenshot upload, the created issue.
-//   local     the same with on-device models (downloads ~1 GB from Hugging Face). Times the
-//             first run (download + load + inference) and a second one (inference only), and
-//             checks that the panel never asks for persistent storage. With --quick the 8-bit
-//             drafting model writes (Settings' "Quicker drafts").
-//   settings  Download in Settings → Voice & AI asks Firefox for persistent storage.
+//   settings  Downloading the Polish speech model (~40 MB from Hugging Face) in Settings →
+//             Voice & AI works and asks Firefox for persistent storage.
+//   local     a Polish voice note with that model and the drafting model in the browser (downloads
+//             ~0.6 GB more). Times the first run (which also downloads and loads the drafting
+//             model) and a second one, and checks that the panel never asks for persistent
+//             storage. With --quick the 8-bit drafting model writes (Settings' "Quicker drafts").
 //
-// No dependencies: Node 22+ and Firefox 140+ on PATH. The voice clip is the Polish
+// No dependencies: Node 22.18+ and Firefox 140+ on PATH. The voice clip is the Polish
 // Multilingual LibriSpeech utterance e2e/voice.spec.ts uses, fetched at run time. Screenshots,
 // uploads and report.json go to apps/extension/.output/firefox-check/.
 //
@@ -30,10 +31,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { VOICE_FINDER, packFile } from "../src/ai/speech-packs.ts";
 
 const { values: opts } = parseArgs({
   options: {
-    phases: { type: "string", default: "shot,local,settings" },
+    phases: { type: "string", default: "shot,settings,local" },
     headed: { type: "boolean", default: false },
     quick: { type: "boolean", default: false },
     "limit-min": { type: "string", default: "25" },
@@ -49,6 +51,11 @@ const UUID = "3b1f5d9e-7c2a-4e8b-9f10-5a6c7d8e9f01";
 const SIDEPANEL = `moz-extension://${UUID}/sidepanel.html`;
 const CLIP_ROWS =
   "https://datasets-server.huggingface.co/rows?dataset=facebook/multilingual_librispeech&config=polish&split=test&offset=0&length=1";
+
+const SPEECH_PACK = "pl-cs-sk";
+const SPEECH_FILES = [VOICE_FINDER.url, packFile(SPEECH_PACK).url];
+/** What the stand-in speech model hears. */
+const NOTE = "When I click Save on the customer form nothing happens.";
 
 /** Whether text reads as Polish: its letters or its most common short words. */
 function polish(text) {
@@ -140,9 +147,6 @@ function startStub() {
     }
     const rec = { method: req.method, path, bytes: body.length };
     requests.push(rec);
-    if (path.endsWith("/audio/transcriptions")) {
-      return reply(200, { text: "When I click Save on the customer form nothing happens." });
-    }
     if (path.endsWith("/chat/completions")) {
       const msgs = JSON.parse(body.toString() || "{}").messages ?? [];
       rec.system = String(msgs.find((m) => m.role === "system")?.content ?? "");
@@ -353,7 +357,7 @@ async function main() {
     const inReview = "!!document.querySelector('textarea')";
     const saveSettings = async (state) => {
       await P(
-        `browser.storage.local.set({ "speqify-settings-v2": ${JSON.stringify(JSON.stringify({ state, version: 1 }))} }).then(() => 1)`,
+        `browser.storage.local.set({ "speqify-settings-v2": ${JSON.stringify(JSON.stringify({ state, version: 3 }))} }).then(() => 1)`,
       );
     };
     const reloadPanel = async () => {
@@ -380,8 +384,9 @@ async function main() {
       maskSelectors: "",
     };
     const aiBase = {
+      voiceLang: "pl",
+      speechPacks: [],
       localTier: "light",
-      detectedLang: "auto",
       translateTo: "off",
       autoLabels: true,
     };
@@ -394,20 +399,36 @@ async function main() {
         capture,
         ai: {
           ...aiBase,
-          voiceMode: "remote",
-          voiceRemote: { preset: "custom", endpoint: `${STUB}/v1`, apiKey: "", model: "whisper-1" },
-          draftMode: "remote",
-          draftRemote: {
+          speechPacks: [SPEECH_PACK],
+          draftWriter: "cloud",
+          draftCloud: {
             preset: "custom",
             endpoint: `${STUB}/v1`,
             apiKey: "",
             model: "stub-model",
           },
-          speechDownloaded: false,
           llmDownloaded: false,
         },
       });
+      // Settings keep only the speech models that are in the cache.
+      await P(
+        `caches.open("speqify-speech").then((c) => Promise.all(${JSON.stringify(SPEECH_FILES)}.map((f) => c.put(f, new Response(""))))).then(() => 1)`,
+      );
       await reloadPanel();
+      await P(`(() => {
+        const W = window.Worker;
+        window.Worker = function (url, options) {
+          if (!String(url).includes("speech-worker")) return new W(url, options);
+          const worker = {
+            terminate() {},
+            postMessage({ id, method }) {
+              const heard = method === "finish" ? { text: ${JSON.stringify(NOTE)}, spoken: true } : undefined;
+              setTimeout(() => worker.onmessage({ data: { id, heard } }));
+            },
+          };
+          return worker;
+        };
+        return 1; })()`);
       // The page is masked only while the screenshot is taken: note every filter each field gets.
       await evaluate(
         page,
@@ -453,6 +474,42 @@ async function main() {
         GITLAB_LABELS.every((l) => system.includes(JSON.stringify(l))),
         system.split("\n").find((l) => l.includes('"labels"')),
       );
+      await P(`caches.delete("speqify-speech").then(() => 1)`);
+    }
+
+    // Settings, with Download pressed the way a person does it.
+    const downloadSpeech = async () => {
+      await systemTab(`moz-extension://${UUID}/options.html#voice`, true);
+      await sleep(3000);
+      const options = await findContext("options.html");
+      const clicked = options ? await realClick("Download Polish speech model", options) : false;
+      let seen = "";
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10_000 && !seen.includes("persistent-storage")) {
+        seen = await prompts();
+        await sleep(250);
+      }
+      const installed = "document.body.innerText.includes('Polish speech model installed')";
+      const readyAfter = clicked ? await waitFor(installed, 3 * 60_000, options) : null;
+      if (options) await shot(options, "settings");
+      await inChrome("gBrowser.removeTab(gBrowser.selectedTab); 1");
+      return { clicked, prompts: seen, readyAfter };
+    };
+
+    if (PHASES.includes("settings")) {
+      await saveSettings({
+        onboarded: true,
+        tracker,
+        capture,
+        ai: { ...aiBase, draftWriter: "browser", llmDownloaded: true },
+      });
+      const S = (report.settings = await downloadSpeech());
+      check("settings: the speech model downloads", S.readyAfter !== null, S);
+      check(
+        "settings: Download asks Firefox for persistent storage",
+        S.prompts.includes("persistent-storage"),
+        S.prompts,
+      );
     }
 
     if (PHASES.includes("local")) {
@@ -464,14 +521,14 @@ async function main() {
         capture: { ...capture, mask: false },
         ai: {
           ...aiBase,
-          voiceSource: "browser",
+          speechPacks: [SPEECH_PACK],
           draftWriter: "browser",
-          speechDownloaded: true,
           llmDownloaded: true,
           quickWriter: opts.quick,
           quickDownloaded: true,
         },
       });
+      if (!PHASES.includes("settings")) L.speech = await downloadSpeech();
       await reloadPanel();
       L.gpu = await P("navigator.gpu ? 'navigator.gpu' : 'no navigator.gpu'");
       L.crossOriginIsolated = await P("String(self.crossOriginIsolated)");
@@ -538,16 +595,17 @@ async function main() {
             (await P("Boolean(document.querySelector('[aria-label=\"The draft so far\"]'))"))
           )
             firstTextAt = Date.now();
-          await sleep(1000);
+          await sleep(200);
         }
         const end = Date.now();
         const reached = await P(inReview);
         await shot(panel, `local-${name}`);
+        const seconds = (ms) => Math.round(ms / 100) / 10;
         const result = {
           reached,
-          transcribeSec: Math.round(((draftAt ?? end) - t0) / 1000),
-          firstTextSec: firstTextAt === null ? null : Math.round((firstTextAt - t0) / 1000),
-          draftSec: draftAt === null ? null : Math.round((end - draftAt) / 1000),
+          transcribeSec: seconds((draftAt ?? end) - t0),
+          firstTextSec: firstTextAt === null ? null : seconds(firstTextAt - t0),
+          draftSec: draftAt === null ? null : seconds(end - draftAt),
           fields: JSON.parse(
             await P(
               "JSON.stringify([...document.querySelectorAll('input[type=text], input:not([type]), textarea')].map((e) => e.value).filter(Boolean))",
@@ -582,38 +640,6 @@ async function main() {
           persistCalls: L.persistCalls,
           prompts: L.prompts,
         },
-      );
-    }
-
-    if (PHASES.includes("settings")) {
-      const S = (report.settings = {});
-      await saveSettings({
-        onboarded: true,
-        tracker,
-        capture,
-        ai: {
-          ...aiBase,
-          voiceMode: "local",
-          draftMode: "local",
-          speechDownloaded: false,
-          llmDownloaded: true,
-        },
-      });
-      await systemTab(`moz-extension://${UUID}/options.html#voice`, true);
-      await sleep(3000);
-      const options = await findContext("options.html");
-      S.clicked = options ? await realClick("Download ", options) : false;
-      const t0 = Date.now();
-      let seen = "";
-      while (Date.now() - t0 < 10_000 && !seen.includes("persistent-storage")) {
-        seen = await prompts();
-        await sleep(500);
-      }
-      S.prompts = seen;
-      check(
-        "settings: Download asks Firefox for persistent storage",
-        seen.includes("persistent-storage"),
-        S,
       );
     }
   } catch (e) {

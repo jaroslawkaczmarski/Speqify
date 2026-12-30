@@ -19,10 +19,12 @@ public disclosure.
   minimally-scoped tokens and revoke them on shared or compromised machines.
 - **Captured page context** (page URL, console/network errors, observed steps,
   screenshot, optional voice note / screen recording) flows like this:
-  - **Local AI tier (default):** transcription (Whisper) and drafting (Qwen3 or
-    Chrome's Gemini Nano) run entirely on-device — the context never leaves the browser.
-  - **Remote endpoint tier:** the recorded audio and a redacted page-context digest
-    are POSTed to the OpenAI-compatible endpoint **you** configure, to transcribe + draft.
+  - **Transcription** (TinyASR) always runs on-device: the sound of a voice note is never sent
+    anywhere to become text.
+  - **Local drafting (default):** Qwen3 or Chrome's Gemini Nano run on-device too — the context
+    never leaves the browser.
+  - **Drafting through an endpoint:** the note's text and a redacted page-context digest
+    are POSTed to the OpenAI-compatible endpoint **you** configure.
   - **On submit:** the redacted context is embedded in the tracker issue you create.
     You can toggle individual groups (console/network errors, steps) off in the Review screen.
 - **Redaction (defense-in-depth).** Before any context leaves the browser it passes a

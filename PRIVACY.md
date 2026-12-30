@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-30_
 
 Speqify is a browser extension that turns a screenshot or screen recording, plus your voice
 note, into a structured issue and submits it to your issue tracker. **Speqify has no backend
@@ -15,11 +15,11 @@ data leaves your browser.
 - **No Speqify servers, no accounts, no telemetry.**
 - Your settings, tracker tokens and AI keys are stored **only in your browser**.
 - Data leaves your browser only when you act, and only to **services you configure
-  yourself**: your issue tracker, and optionally an AI service you choose (a speech or model
-  server, a cloud API, or your own AI agent).
-- Your voice is recorded only while you record with the microphone on. It is part of the
-  screen recording, which stays in your browser unless you attach it to an issue or have
-  chosen a cloud speech API to transcribe it (then only the sound is sent there).
+  yourself**: your issue tracker, and optionally an AI service you choose to write the issue
+  (a model server, a cloud API, or your own AI agent).
+- Your voice is recorded only while you record with the microphone on, and becomes text on your
+  computer. Its sound leaves your browser only as part of a screen recording that you attach to
+  an issue.
 
 ## What Speqify stores, and where
 
@@ -51,8 +51,8 @@ Uninstalling the extension removes this local data.
   recording, the buffers above, and a timeline of reproduction steps (clicks, typing into
   fields, the Enter, Escape and Tab keys, scrolling, navigation). Password, payment and one-time-code fields are
   never recorded verbatim. All of it is shown to you for review before anything is sent.
-- **The microphone,** only while you record with it on. Your voice note is transcribed (on
-  your device by default) to draft the issue.
+- **The microphone,** only while you record with it on. Your voice note is transcribed on
+  your device to draft the issue.
 
 **Blur personal data** (optional, off by default) blurs personal fields and paints over
 email addresses and phone numbers on the page while you capture, and hides the same values in
@@ -86,19 +86,14 @@ act:
    approve Speqify's GitHub App on github.com and pick the repositories it may use; Speqify gets
    a token from GitHub that reaches only those repositories (issues, plus their files for the
    optional attachments), keeps it in your browser and renews it with GitHub while you use it.
-2. **An AI service you choose (optional).** By default, transcription and drafting run in
-   your browser: Whisper and a small Qwen model, or Chrome's built-in Gemini Nano where
-   available. You can choose instead:
-   - for **transcription**, a speech server you run on your computer or a cloud speech API
-     (OpenAI-compatible). Speqify sends it the sound of your voice note alone, as audio, never
-     the video.
-   - for **drafting**, a model server you run on your computer (for example Ollama) or a cloud
-     API (for example OpenAI or OpenRouter). Speqify sends it the transcript and the captured
-     page context, as text. Pictures go along only if you turn on "Let the model see the page"
-     (off by default): then it also gets the screenshot, or up to four still frames of the
-     recording.
-
-   Each request goes to **that** address, with your key when it needs one.
+2. **An AI service you choose to write the issue (optional).** Your voice is always turned into
+   text in your browser, and by default the issue is written there too, by a small Qwen model or
+   Chrome's built-in Gemini Nano where available. You can choose a model server you run on your
+   computer (for example Ollama) or a cloud API (for example OpenAI or OpenRouter) to write it
+   instead. Speqify sends it the text of your note and the captured page context. Pictures go along
+   only if you turn on "Let the model see the page" (off by default): then it also gets the
+   screenshot, or up to four still frames of the recording. Each request goes to **that** address,
+   with your key when it needs one.
 3. **Your own AI agent (optional).** If you choose "Your AI agent" in Settings, a small program
    you install yourself, the Speqify connector, runs on your computer as a tool of your agent
    (for example Claude Code). While the side panel is open, Speqify talks to it over your

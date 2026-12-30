@@ -1,6 +1,7 @@
 # Agent mode: "Your AI agent writes the issues" (UI design spec)
 
-Status: design, not implemented. Mockup: [`mockup.html`](./mockup.html) (serve the repository root over
+Status: design. Since 0.10.0 the voice half differs from what is drawn here: one speech model per
+spoken language, always on this computer (no Whisper, no speech server or cloud API). Mockup: [`mockup.html`](./mockup.html) (serve the repository root over
 HTTP, or open the file directly; it links `packages/ui/src/tokens.css`). Frame names such as **C3** below
 refer to the captions in the mockup.
 
