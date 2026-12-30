@@ -1,9 +1,9 @@
 import { browser } from "#imports";
-import type { EngineLoadOpts, Transcript } from "./engine";
+import type { EngineLoadOpts } from "./engine";
 // `?worker` is Vite's canonical worker import — it bundles local-worker.ts (and
 // its transformers/engine deps) into a separate file and gives us a constructor.
 import LocalWorker from "./local-worker?worker";
-import type { LocalModels } from "./models";
+import type { LocalModel } from "./models";
 import type { GenerateHooks, GenerateOptions } from "./writer";
 
 export interface LoadProgress {
@@ -24,9 +24,8 @@ let usingWorker = false;
 /** A run failed in the worker. Transformers.js starts each run after the one before and doesn't
  *  get over a failed one, so no model runs in this worker any more. */
 let broken = false;
-/** What the worker (or the main thread) has in memory. */
-let asrLoaded: string | null = null;
-let llmLoaded: string | null = null;
+/** The model the worker (or the main thread) has in memory. */
+let loaded: string | null = null;
 let seq = 0;
 
 type Pending = {
@@ -47,8 +46,7 @@ function dropWorker(w: Worker, usable: boolean): void {
   workerUsable = usable;
   usingWorker = false;
   broken = false;
-  asrLoaded = null;
-  llmLoaded = null;
+  loaded = null;
 }
 
 function spawnWorker(): Worker | null {
@@ -105,11 +103,9 @@ function callWorker<T>(
   method: string,
   payload: unknown,
   {
-    transfer,
     signal,
     ...on
   }: Pick<Pending, "onProgress" | "onText"> & {
-    transfer?: Transferable[];
     /** Asks the worker to stop; it still answers, a moment later. */
     signal?: AbortSignal;
   } = {},
@@ -118,7 +114,7 @@ function callWorker<T>(
   const w = worker!;
   const call = new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, ...on });
-    w.postMessage({ id, method, payload }, transfer ?? []);
+    w.postMessage({ id, method, payload });
   });
   const stop = () => w.postMessage({ id, method: "stop" });
   signal?.addEventListener("abort", stop, { once: true });
@@ -144,16 +140,15 @@ async function runInWorker<T>(...[method, payload, options]: Parameters<typeof c
   }
 }
 
-/** Let the worker finish what it can still do, such as transcribing with the model it already has
- *  while the drafting model failed to load. */
+/** Let the worker finish what it can still do. */
 async function workerDone(): Promise<void> {
   while (inFlight.size) await Promise.all(inFlight);
 }
 
 const engine = () => import("./engine");
 
-// On-device model weights (~0.7 GB) are cached by Transformers.js in the Cache
-// API under the extension origin. That storage is "best-effort" by default, so
+// The drafting model's weights (~0.7 GB) are cached by Transformers.js in the Cache
+// API under the extension origin, like the speech packs (speech-cache.ts). That storage is "best-effort" by default, so
 // the browser may EVICT it under disk pressure — the model then silently
 // re-downloads on next use even though chrome.storage still flags it installed
 // (that flag lives in durable storage; the weights don't). Requesting persistent
@@ -181,64 +176,48 @@ export async function requestPersistentStorage(): Promise<void> {
 }
 
 export interface LoadFlags {
-  /** Load Whisper (speech → text). */
-  needAsr?: boolean;
-  /** Load Qwen (text → ticket). */
-  needLlm?: boolean;
   /** The user is recording. Fail rather than use the main thread: that would freeze the panel, and
    *  with it the Stop button and a recording drawn on a canvas. */
   recording?: boolean;
 }
 
 /** The build that writes, not only the model: they are separate downloads. */
-const llmKey = ({ llm, quick }: LocalModels) => (quick ? `${llm} 8-bit` : llm);
+const keyOf = ({ llm, quick }: LocalModel) => (quick ? `${llm} 8-bit` : llm);
 
-const isLoaded = (
-  models: LocalModels,
-  { needAsr, needLlm, recording }: Required<LoadFlags>,
-): boolean =>
-  !broken &&
-  (usingWorker || !recording) &&
-  (!needAsr || asrLoaded === models.stt) &&
-  (!needLlm || llmLoaded === llmKey(models));
+const isLoaded = (model: LocalModel, { recording }: LoadFlags): boolean =>
+  !broken && (usingWorker || !recording) && loaded === keyOf(model);
 
 let loading: Promise<void> = Promise.resolve();
 
-/** Load models, one load at a time: a capture that ends while its models are still loading waits
- *  for that load instead of starting a second copy. */
+/** Load the drafting model, one load at a time: a capture that ends while it is still loading
+ *  waits for that load instead of starting a second copy. */
 export function loadLocal(
-  models: LocalModels,
+  model: LocalModel,
   onProgress?: (p: LoadProgress) => void,
   flags: LoadFlags = {},
 ): Promise<void> {
-  const wanted = { needAsr: true, needLlm: true, recording: false, ...flags };
-  if (isLoaded(models, wanted)) return Promise.resolve();
-  const load = loading.then(() => loadNow(models, wanted, onProgress));
+  if (isLoaded(model, flags)) return Promise.resolve();
+  const load = loading.then(() => loadNow(model, flags, onProgress));
   // A failed load is its caller's to report; the next one still gets its turn.
   loading = load.catch(() => {});
   return load;
 }
 
 async function loadNow(
-  models: LocalModels,
-  flags: Required<LoadFlags>,
+  model: LocalModel,
+  flags: LoadFlags,
   onProgress?: (p: LoadProgress) => void,
 ): Promise<void> {
-  if (isLoaded(models, flags)) return;
-  const { needAsr, needLlm, recording } = flags;
+  if (isLoaded(model, flags)) return;
+  const { recording } = flags;
   const ortPath = (browser.runtime.getURL as (p: string) => string)("/ort/");
-  const payload: EngineLoadOpts = { models, ortPath, needAsr, needLlm };
+  const payload: EngineLoadOpts = { model, ortPath };
   if (broken && worker) {
     await workerDone();
     if (worker) dropWorker(worker, true);
   }
-  // The engine starts by letting go of a model that isn't one of these.
-  if (asrLoaded !== models.stt) asrLoaded = null;
-  if (llmLoaded !== llmKey(models)) llmLoaded = null;
-  const done = () => {
-    if (needAsr) asrLoaded = models.stt;
-    if (needLlm) llmLoaded = llmKey(models);
-  };
+  // The engine starts by letting go of the model it had.
+  loaded = null;
 
   if (workerUsable) {
     if (!worker) worker = spawnWorker();
@@ -246,8 +225,8 @@ async function loadNow(
       try {
         await callWorker<boolean>("load", payload, { onProgress });
         usingWorker = true;
-        done();
-        return broken ? await loadNow(models, flags, onProgress) : undefined;
+        loaded = keyOf(model);
+        return broken ? await loadNow(model, flags, onProgress) : undefined;
       } catch (e) {
         // After the recording this is tried again.
         if (recording) throw e;
@@ -257,18 +236,12 @@ async function loadNow(
       }
     }
   }
-  if (recording) throw new Error("The models can't run in the background here");
+  if (recording) throw new Error("The model can't run in the background here");
 
   usingWorker = false;
   const eng = await engine();
   await eng.engineLoad(payload, (p) => onProgress?.(p as LoadProgress));
-  done();
-}
-
-export async function localTranscribe(pcm: Float32Array, lang?: string): Promise<Transcript> {
-  if (usingWorker && worker)
-    return runInWorker<Transcript>("transcribe", { pcm, lang }, { transfer: [pcm.buffer] });
-  return (await engine()).engineTranscribe(pcm, lang);
+  loaded = keyOf(model);
 }
 
 /** Get the drafting model ready while the user is still talking. */
@@ -285,37 +258,4 @@ export async function localGenerate(
 ): Promise<string> {
   if (usingWorker && worker) return runInWorker<string>("generate", { system, user, opts }, hooks);
   return (await engine()).engineGenerate(system, user, opts, hooks);
-}
-
-/** Decode an audio Blob into mono Float32 PCM at 16 kHz (Whisper's expected rate).
- *  Stays on the main thread — AudioContext isn't available inside a worker. */
-export async function blobToPcm16k(blob: Blob): Promise<Float32Array> {
-  const arrayBuffer = await blob.arrayBuffer();
-  const AC: typeof AudioContext =
-    window.AudioContext ??
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new AC();
-  let decoded: AudioBuffer;
-  try {
-    decoded = await ctx.decodeAudioData(arrayBuffer);
-  } finally {
-    void ctx.close();
-  }
-  return toPcm16k(decoded);
-}
-
-/** Sound as mono Float32 PCM at 16 kHz. */
-export async function toPcm16k(sound: AudioBuffer): Promise<Float32Array> {
-  if (sound.sampleRate === 16000 && sound.numberOfChannels === 1) {
-    return sound.getChannelData(0).slice();
-  }
-  // Resample to 16 kHz mono (some browsers ignore a requested AudioContext rate).
-  const frames = Math.max(1, Math.ceil(sound.duration * 16000));
-  const offline = new OfflineAudioContext(1, frames, 16000);
-  const source = offline.createBufferSource();
-  source.buffer = sound;
-  source.connect(offline.destination);
-  source.start();
-  const rendered = await offline.startRendering();
-  return rendered.getChannelData(0).slice();
 }

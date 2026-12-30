@@ -1,6 +1,5 @@
-import { extFromMime, isLocalEndpoint, isSafeEndpoint } from "@speqify/core";
+import { isLocalEndpoint, isSafeEndpoint } from "@speqify/core";
 import type { RemoteEndpoint } from "@/store";
-import type { Transcript } from "./engine";
 
 /** Call an OpenAI-compatible API. An answer that isn't OK is returned, not thrown. */
 async function call(
@@ -54,29 +53,6 @@ function reasonIn(body: string): string {
   }
   const text = (typeof reason === "string" ? reason : JSON.stringify(reason)).trim();
   return text.length > 300 ? `${text.slice(0, 300)}…` : text;
-}
-
-/** OpenAI-compatible /audio/transcriptions. The language is known only when the user picked one:
- *  the plain JSON response, the one every compatible server supports, doesn't say. */
-export async function remoteTranscribe(
-  cfg: RemoteEndpoint,
-  audio: Blob,
-  lang?: string,
-  signal?: AbortSignal,
-): Promise<Transcript> {
-  const model = cfg.model.trim();
-  const spoken = lang && lang !== "auto" ? lang : undefined;
-  const form = new FormData();
-  form.append("file", audio, `audio.${extFromMime(audio.type, "webm")}`);
-  form.append("model", model);
-  // OpenAI's gpt-transcribe takes a list of languages and refuses the single one that every
-  // other model and server knows.
-  if (spoken) form.append(model.startsWith("gpt-transcribe") ? "languages[]" : "language", spoken);
-  const what = "Your voice note wasn't transcribed";
-  const res = await call(what, cfg, "/audio/transcriptions", { body: form, signal });
-  if (!res.ok) throw await failure(what, res);
-  const data = (await res.json()) as { text?: string };
-  return { text: data.text ?? "", lang: spoken };
 }
 
 export interface ChatRequest {

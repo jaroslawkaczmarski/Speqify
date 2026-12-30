@@ -11,13 +11,14 @@ transcribes + drafts the ticket; the page context (console / network / errors / 
 reproduction steps / screenshot / picked element) is attached. **No backend, no accounts** —
 tracker tokens and AI keys live only in `chrome.storage.local`.
 
-**AI is local-first.** The default runs entirely on-device with Transformers.js / ONNX Runtime Web
-(Whisper for speech-to-text + a small Qwen3 instruct model — 0.6B/1.7B ONNX — for drafting; nothing downloads until
-the user opts into a tier in Settings). The store picks each half separately (`ai.voiceSource`:
-`browser | localServer | cloud`; `ai.draftWriter`: `browser | localServer | cloud | agent`);
-`localServer` and `cloud` are OpenAI-compatible endpoints the user supplies (drafting via
-`/chat/completions`, transcription via `/audio/transcriptions`, sent as 16 kHz WAV, not the
-video). In browser mode, drafting prefers **Chrome's built-in Gemini Nano** (Prompt API,
+**AI is local-first.** Speech-to-text always runs on-device: TinyASR as WebAssembly on the CPU, with
+one ~35 MB model ("pack") per group of languages. The user picks the language they speak in
+Settings (`ai.voiceLang`) and downloads its pack; there is no auto-detect, no server or cloud
+option, and a language without a pack isn't supported (the note is typed). Drafting defaults to a
+small Qwen3 instruct model (0.6B/1.7B ONNX) on Transformers.js / ONNX Runtime Web. Nothing
+downloads until the user asks for it. `ai.draftWriter` (`browser | localServer | cloud | agent`)
+picks what drafts; `localServer` and `cloud` are OpenAI-compatible endpoints the user supplies
+(`/chat/completions`). In browser mode, drafting prefers **Chrome's built-in Gemini Nano** (Prompt API,
 `src/ai/chrome-ai.ts`) when the browser reports it available and it speaks the note's and the
 ticket's language (en, de, fr, es, ja), and otherwise the downloaded Qwen model;
 `ai.browserWriter` (`auto | nano | qwen`) lets the user pick. There is no separate hosted
@@ -59,7 +60,8 @@ podman compose run --rm ext-build    # pnpm ext:build → apps/extension/.output
 podman compose up landing-dev        # landing (vite) → http://localhost:5173
 podman compose run --rm check        # oxlint + typecheck + test (CHECK_FILTER=<turbo --filter args>)
 podman compose run --rm audit        # pnpm audit
-podman compose run --rm e2e          # build + Playwright browser tests (E2E_WHISPER=1 adds Whisper)
+podman compose run --rm e2e          # build + Playwright browser tests (E2E_VOICE=1 adds the speech model)
+podman compose run --rm tinyasr      # rebuild TinyASR's WebAssembly (--check compares it with the committed one)
 podman compose run --rm shell        # shell; run other scripts as `corepack pnpm <script>`
 ```
 
@@ -108,13 +110,13 @@ via `podman compose run --rm check`; enable once per clone: `git config core.hoo
 run by hand: `.githooks/pre-push`). Do not run checks after every change or add a test for every
 small addition; run them when shipping (`/ship`), or one focused test when diagnosing a bug.
 Before a release, also run by hand: `podman compose run --rm audit`, the browser tests
-(`podman compose run --rm e2e`, plus `E2E_WHISPER=1` when transcription changed and
+(`podman compose run --rm e2e`, plus `E2E_VOICE=1` when transcription changed and
 `E2E_DRAFT=1 E2E_DRAFT_TIERS=light,quick,medium` when the drafting prompt or model changed), and a
 smoke test of the built extension in the host browser (real share dialog, microphone, WebGPU,
 tracker). For Firefox, build with `pnpm ext:build:firefox` in the container, then run
 `node apps/extension/scripts/firefox-check.mjs` on the host: a dependency-free WebDriver BiDi
 check of blur, screenshot upload, labels, on-device models with their timings, and the
-persistent-storage prompt (it downloads ~0.7 GB of models; `--phases shot` skips them). It
+persistent-storage prompt (it downloads ~0.6 GB of models; `--phases shot` skips them). It
 can't drive Firefox's screen-share picker or microphone prompt, so check those by hand.
 The browser tests live in `apps/extension/e2e/` (Playwright, in the
 `mcr.microsoft.com/playwright` image whose tag must equal `@playwright/test`'s version).
@@ -135,7 +137,7 @@ pixels, not on recorded frames.
 - **WXT** generates the MV3 manifest from `apps/extension/wxt.config.ts`. Permissions:
   `sidePanel, activeTab, scripting, storage, tabs` + `host_permissions: ["<all_urls>"]` (host access
   is what lets it call tracker APIs directly, bypassing CORS — that's the whole reason it's an
-  extension and not a web app). CSP includes `'wasm-unsafe-eval'` so ONNX Runtime can run on-device.
+  extension and not a web app). CSP includes `'wasm-unsafe-eval'` so TinyASR and ONNX Runtime can run on-device.
 - Entry points (`src/entrypoints/`): `background.ts` (service worker), `sidepanel/` (main React UI),
   `options/` (settings, opens as a tab), `capture.content.ts` (buffers console/network/errors,
   the element picker and the drag-to-select area picker, and, while a capture session is
@@ -152,24 +154,31 @@ pixels, not on recorded frames.
   session or closing the panel disconnects the port, which stops recording and unmasks the page.
   The e2e fixtures are served from a plain-http, non-localhost host on purpose: content-script
   code must work outside secure contexts (no `crypto.randomUUID`).
+- **Speech to text** (`src/ai/speech*.ts`, `live.ts`): `speech-packs.ts` lists the languages and
+  their packs (pinned Hugging Face revision, sizes, SHA-256), `speech-cache.ts` downloads and keeps
+  them in a Cache of their own, `speech.ts` talks to a worker (`speech-worker.ts` →
+  `speech-engine.ts`) apart from the drafting one. Chromium runs it on up to four threads
+  (`speech-threads.ts`, `speech-helper.ts`); Firefox's extension pages can't share memory, so one
+  thread there. `live.ts` feeds the note a second at a time while the user records, so after Stop
+  only the end is left; when some of that sound went missing, the recording is transcribed instead.
+  A pack hears only its own languages: speech in another one comes back as no text with
+  `spoken: true`, and the panel names the language it expected. The WebAssembly in
+  `public/tinyasr/` is committed and built from a pinned commit by `tinyasr/build.sh`; TinyASR is
+  Apache-2.0 only since ded454f (GPL before), so never pin an older one.
 - **AI layer (`src/ai/`)** is the real model client (core has none): `local.ts` (Transformers.js
-  Whisper + Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`; a failed run breaks a
+  Qwen, WebGPU, run off-thread by `local-worker.ts` → `engine.ts`; a failed run breaks a
   worker for every later one, so it starts a new one, and while the user records nothing falls back
   to the main thread), `writer.ts` (Qwen at work: reads the system prompt ahead while the user
   records, streams the answer, stops on cancel; on WASM it yields between tokens, or the worker
-  would hear a cancel only at the end), `live.ts` (every note goes to Whisper in ~20 s pieces, cut
-  at pauses: with a full half-minute window the small models sometimes loop on one word. Silence is
-  left out: they make words up for it and take the note's language from them. The panel's note is
-  transcribed during the recording; on-device only, because until Stop the user can still discard
-  it), `models.ts` (model per tier; the 8-bit "Quicker drafts" build is a separate download with
+  would hear a cancel only at the end), `models.ts` (model per tier; the 8-bit "Quicker drafts" build is a separate download with
   its own flag, light tier only), `chrome-ai.ts` (Chrome's built-in Gemini Nano via the Prompt API
   — `probeNano`/`nanoGenerate`, preferred for local drafting with a JSON `responseConstraint`),
-  `remote.ts` (OpenAI-compatible chat + transcription; asks for `json_schema` output and retries
+  `remote.ts` (OpenAI-compatible chat; asks for `json_schema` output and retries
   without it), `presets.ts` (server and cloud presets; `withLivingModel` moves saved settings off
   models their provider shut down), `prompt.ts` (`buildDraftSystem`/`buildDraftUser` — honors
   `autoLabels`, `translateTo` and the note's language, and injects per-type Templates for Nano and
   remote models; the downloaded Qwen model gets a `brief` prompt without them, as it can't follow
-  them and every answer token costs time on the CPU), `download-store.ts` (local model download
+  them and every answer token costs time on the CPU), `download-store.ts` (model download
   state), `index.ts` (`draftTicket`/`transcribeAudio`). Edit AI behaviour here, not in core.
 - **Capture flow (`src/panel/flow/`)**: `useCaptureFlow.ts` is the state machine from Start to
   "Issue created" (`sidepanel/App.tsx` only composes screens). Each capture is one `Run`

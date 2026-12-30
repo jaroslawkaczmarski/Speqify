@@ -930,7 +930,7 @@ function Row({
       {d.queue && (d.queue.state === "failed" || d.queue.state === "needsVoice") && (
         <div style={{ fontSize: 13, color: "var(--sp-text-2)", marginTop: 6, marginLeft: 56 }}>
           {d.queue.state === "needsVoice"
-            ? "The Voice model isn’t downloaded. This capture continues by itself once it is."
+            ? "The speech model isn’t downloaded. This capture continues by itself once it is."
             : failureText(d.queue)}
         </div>
       )}

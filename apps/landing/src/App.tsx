@@ -313,7 +313,7 @@ function CrossBrowserSection() {
 
 const FEATURES = [
   { icon: <Icons.Crosshair size={24} />, title: "Tab, area, or element", body: "Record the whole tab, a region you drag, or a single element, or take a screenshot. Speqify attaches it with the URL, viewport, and DOM path — no manual snipping." },
-  { icon: <Icons.Mic size={24} />, title: "Voice notes, transcribed", body: "Talk through it like you would in standup. Speqify transcribes it on-device with Whisper — or with your own endpoint — in dozens of languages." },
+  { icon: <Icons.Mic size={24} />, title: "Voice notes, transcribed", body: "Talk through it like you would in standup. Speqify writes it down on your computer, in the language you choose out of more than 70." },
   { icon: <Icons.Sparkles size={24} />, title: "AI-drafted structure", body: "Title, description, type, and labels — all auto-filled. Always editable before send." },
   { icon: <Icons.Bug size={24} />, title: "Page context attached", body: "Console errors, failed requests, and the steps you took — clicks, typing, page changes — go into the issue, so whoever picks it up can reproduce it." },
   { icon: <Icons.EyeOff size={24} />, title: "Blur personal data", body: "Turn it on and form fields, emails, and phone numbers are blurred on the page while you capture, and hidden in the recorded steps. Best-effort, so check before you send." },
@@ -558,7 +558,7 @@ const OSS_CARDS = [
   {
     icon: <Icons.Cog size={24} />,
     title: "Self-host the AI",
-    body: "Run Whisper + Qwen on-device, or point Speqify at any OpenAI-compatible endpoint you control.",
+    body: "Your voice becomes text on your computer. A small Qwen model there writes the issue, or any OpenAI-compatible endpoint you control.",
   },
 ];
 
@@ -638,7 +638,7 @@ function AiChoices() {
         <div style={{ fontSize: 14, fontWeight: 600, color: "var(--sp-indigo-600)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12 }}>Who writes the issue</div>
         <h2 style={{ fontSize: "clamp(28px, 4.5vw, 43px)", fontWeight: 650, letterSpacing: "-0.02em", margin: 0 }}>Your choice of AI, never ours</h2>
         <p style={{ fontSize: 18, color: "var(--sp-text-3)", marginTop: 14, lineHeight: 1.5 }}>
-          Speqify captures the page and transcribes your voice: in your browser, with a speech server on your computer (full-size Whisper models), or through a cloud API. Then one of these turns it into the issue. Switch any time in Settings.
+          Speqify captures the page and turns your voice into text on your computer. Then one of these turns it into the issue. Switch any time in Settings.
         </p>
       </div>
       <div style={{ maxWidth: 1368, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : isTablet ? "repeat(2, 1fr)" : "repeat(4, 1fr)", gap: 19 }}>

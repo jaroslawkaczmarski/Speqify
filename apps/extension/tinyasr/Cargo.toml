@@ -1,0 +1,22 @@
+# TinyASR (https://github.com/dkaraush/tinyasr) for the browser: its C API plus memory for
+# JavaScript, as WebAssembly. build.sh builds it; src/ai/speech-engine.ts runs it.
+[package]
+name = "speqify-tinyasr"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# build.sh puts TinyASR's sources here, at the revision it pins.
+tinyasr = { path = "upstream", features = ["c-api"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

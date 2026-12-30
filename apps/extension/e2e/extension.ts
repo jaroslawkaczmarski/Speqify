@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { VOICE_FINDER, packFile } from "../src/ai/speech-packs";
 
 /** The `chrome` API inside the extension's service worker, as far as these helpers use it. */
 declare const chrome: {
@@ -98,7 +99,8 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
-/** Store Speqify's settings the way the extension persists them. */
+/** Store Speqify's settings the way the extension persists them. `version` is the one that wrote
+ *  them: 3 is today's. */
 export async function saveSettings(
   serviceWorker: Worker,
   state: {
@@ -107,9 +109,50 @@ export async function saveSettings(
     tracker?: unknown;
     onboarded?: boolean;
   },
+  version = 3,
 ): Promise<void> {
-  const blob = JSON.stringify({ state: { onboarded: true, tracker: null, ...state }, version: 1 });
+  const blob = JSON.stringify({ state: { onboarded: true, tracker: null, ...state }, version });
   await serviceWorker.evaluate((s) => chrome.storage.local.set({ "speqify-settings-v2": s }), blob);
+}
+
+/** Settings with a speech model downloaded: needs `pretendSpeech`, or the real download. */
+export const voiceReady = { voiceLang: "en", speechPacks: ["en-ru-uk"] };
+
+/** Answer for the speech model, so a test decides what a note says and when. Without `transcribe`
+ *  the model only looks downloaded. Call it before the extension's pages open. */
+export async function pretendSpeech(
+  context: BrowserContext,
+  serviceWorker: Worker,
+  transcribe: () => string | Promise<string> = () => "",
+): Promise<void> {
+  const files = [VOICE_FINDER.url, ...voiceReady.speechPacks.map((id) => packFile(id).url)];
+  await serviceWorker.evaluate(async (urls) => {
+    const cache = await caches.open("speqify-speech");
+    for (const url of urls) await cache.put(url, new Response(""));
+  }, files);
+  await context.exposeFunction("speqifyTestTranscribe", transcribe);
+  await context.addInitScript(() => {
+    if (location.protocol !== "chrome-extension:") return;
+    const page = globalThis as unknown as { speqifyTestTranscribe: () => Promise<string> };
+    /** Speaks src/ai/speech-worker.ts's protocol. */
+    class SpeechWorker {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      postMessage({ id, method }: { id: number; method: string }) {
+        const heard = async () =>
+          method === "finish"
+            ? { text: await page.speqifyTestTranscribe(), spoken: true }
+            : undefined;
+        void heard().then((heard) => this.onmessage?.({ data: { id, heard } }));
+      }
+      terminate() {}
+    }
+    const RealWorker = globalThis.Worker;
+    globalThis.Worker = function (url: string | URL, options?: WorkerOptions) {
+      return String(url).includes("speech-worker")
+        ? new SpeechWorker()
+        : new RealWorker(url, options);
+    } as unknown as typeof Worker;
+  });
 }
 
 /** Open the fixture page and the side panel (as a tab), with the fixture as the active tab. */

@@ -1,19 +1,12 @@
-// Web Worker that runs the local models off the panel's main thread, so heavy
+// Web Worker that runs the local drafting model off the panel's main thread, so heavy
 // inference no longer freezes the UI. It speaks a tiny request/response protocol
 // with local.ts. All the real work lives in engine.ts (shared with the
 // main-thread fallback).
-import {
-  engineGenerate,
-  engineLoad,
-  enginePrepare,
-  engineTranscribe,
-  type EngineLoadOpts,
-} from "./engine";
+import { engineGenerate, engineLoad, enginePrepare, type EngineLoadOpts } from "./engine";
 import type { GenerateOptions } from "./writer";
 
 type WorkerReq =
   | { id: number; method: "load"; payload: EngineLoadOpts }
-  | { id: number; method: "transcribe"; payload: { pcm: Float32Array; lang?: string } }
   | { id: number; method: "prepare"; payload: { system: string } }
   | {
       id: number;
@@ -37,8 +30,6 @@ async function answer(req: WorkerReq): Promise<unknown> {
     case "load":
       await engineLoad(req.payload, (progress) => post({ id, type: "progress", progress }));
       return true;
-    case "transcribe":
-      return engineTranscribe(req.payload.pcm, req.payload.lang);
     case "prepare":
       return enginePrepare(req.payload.system);
     case "generate": {

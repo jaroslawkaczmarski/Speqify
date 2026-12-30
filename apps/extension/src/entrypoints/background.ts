@@ -18,9 +18,7 @@ export default defineBackground(() => {
   // (Opera's manifest has no commands.)
   browser.commands?.onCommand.addListener((command) => {
     if (command !== STOP_COMMAND) return;
-    browser.runtime
-      .sendMessage({ type: "SPEQIFY_STOP" } satisfies PanelRequest)
-      .catch(() => {}); // no panel is open, so nothing is recording
+    browser.runtime.sendMessage({ type: "SPEQIFY_STOP" } satisfies PanelRequest).catch(() => {}); // no panel is open, so nothing is recording
   });
 
   if (import.meta.env.FIREFOX) {
@@ -30,9 +28,9 @@ export default defineBackground(() => {
     const sidebarAction = (browser as unknown as { sidebarAction?: { toggle(): Promise<void> } })
       .sidebarAction;
     browser.action.onClicked.addListener(() => {
-      void sidebarAction?.toggle().catch((err: unknown) =>
-        console.warn("[speqify] sidebar toggle failed", err),
-      );
+      void sidebarAction
+        ?.toggle()
+        .catch((err: unknown) => console.warn("[speqify] sidebar toggle failed", err));
     });
   } else {
     // Chromium: clicking the toolbar icon opens the side panel.

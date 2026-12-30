@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { VOICE_FINDER, packFile } from "../../../extension/src/ai/speech-packs.ts";
 
 const { chromium } = await import(pathToFileURL(join(process.env.PLAYWRIGHT_CORE ?? "", "index.mjs")).href);
 const HERE = new URL(".", import.meta.url).pathname;
@@ -26,6 +27,7 @@ const JIRA = "https://acme.atlassian.net";
 const SCALE = Number(process.env.SCALE ?? 2);
 const PAGE = { width: 880, height: 800 };
 const PANEL = { width: 400, height: 800 };
+const SPEECH_PACK = "en-ru-uk";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const TRANSCRIPT =
@@ -77,6 +79,30 @@ try {
     return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html });
   });
 
+  // The speech model: it "hears" the transcript when the script says so.
+  let transcribed;
+  let startTranscribing;
+  const transcribing = new Promise((r) => (startTranscribing = r));
+  await context.exposeFunction("tourTranscribe", () => {
+    startTranscribing();
+    return new Promise((r) => (transcribed = r));
+  });
+  await context.addInitScript(() => {
+    if (!location.href.includes("sidepanel.html")) return;
+    const RealWorker = globalThis.Worker;
+    globalThis.Worker = function (url, options) {
+      if (!String(url).includes("speech-worker")) return new RealWorker(url, options);
+      const worker = {
+        terminate() {},
+        async postMessage({ id, method }) {
+          const heard = method === "finish" ? { text: await globalThis.tourTranscribe(), spoken: true } : undefined;
+          worker.onmessage({ data: { id, heard } });
+        },
+      };
+      return worker;
+    };
+  });
+
   // Panel shims: it lives in a popup window here, not a side panel, so "the last focused
   // window" must mean the normal browser window; and the mic is a synthetic voice-like tone.
   await context.addInitScript(() => {
@@ -123,17 +149,22 @@ try {
       onboarded: true,
       capture: { mode: "recording", source: "tab", mic: true, cursor: true, repro: true, quality: "1080", mask: true, maskSelectors: "" },
       ai: {
-        voiceMode: "remote",
-        voiceRemote: { preset: "openai", endpoint: AI, apiKey: "sk-demo", model: "whisper-1" },
-        draftMode: "remote",
-        draftRemote: { preset: "openai", endpoint: AI, apiKey: "sk-demo", model: "gpt-5-mini" },
+        voiceLang: "en",
+        speechPacks: [SPEECH_PACK],
+        draftWriter: "cloud",
+        draftCloud: { preset: "openai", endpoint: AI, apiKey: "sk-demo", model: "gpt-5-mini" },
         translateTo: "off",
         autoLabels: true,
       },
       tracker: { kind: "jira", site: "acme", email: "qa@acme.example", token: "demo", projectKey: "WEB", issueType: "Bug" },
     },
-    version: 1,
+    version: 3,
   }));
+  // The panel believes a speech model is downloaded when its files are in the cache.
+  await sw.evaluate(async (urls) => {
+    const cache = await caches.open("speqify-speech");
+    for (const url of urls) await cache.put(url, new Response(""));
+  }, [VOICE_FINDER.url, packFile(SPEECH_PACK).url]);
 
   const page = context.pages()[0] ?? (await context.newPage());
   await page.goto(`${SITE}/customers/1042`);
@@ -146,9 +177,6 @@ try {
   const panel = await panelP;
   await panel.setViewportSize(PANEL);
 
-  const transcription = {};
-  transcription.route = new Promise((r) => (transcription.resolve = r));
-  await panel.route(`${AI}/audio/transcriptions`, (r) => transcription.resolve(r));
   await panel.route(`${AI}/chat/completions`, (route) =>
     route.fulfill({
       json: {
@@ -188,10 +216,10 @@ try {
   await shoot("2-recording");
 
   await panel.getByRole("button", { name: /Stop/ }).first().click();
-  const tr = await transcription.route;
+  await transcribing;
   await sleep(800);
   await shoot("3-transcribing");
-  await tr.fulfill({ json: { text: TRANSCRIPT } });
+  transcribed(TRANSCRIPT);
 
   await panel.getByRole("button", { name: /Create issue/ }).waitFor({ timeout: 30_000 });
   await sleep(1200);

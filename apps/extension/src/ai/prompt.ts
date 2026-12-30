@@ -10,11 +10,12 @@ import {
   type Ticket,
   type TicketType,
 } from "@speqify/core";
+import { nameOf } from "./speech-packs";
 
 export interface DraftOptions {
   /** Target language for the ticket body. "off"/"auto"/empty = keep source language. */
   translateTo?: string;
-  /** The language the note was spoken in (a code such as "pl"), when transcription knows it. */
+  /** The language the note was spoken in (a code such as "pl"), when there was one. */
   noteLang?: string;
   /** When false, the model is told to leave labels empty. */
   autoLabels?: boolean;
@@ -106,11 +107,7 @@ export function promptLabels(labels: readonly string[], note: string): string[] 
  *  nothing. Small models follow a named language more often than a code. */
 export function languageName(code?: string): string | undefined {
   if (!code || code === "off" || code === "auto") return undefined;
-  try {
-    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
+  return nameOf(code);
 }
 
 /** The language the ticket is written in, if known: the one to translate to, else the note's. */

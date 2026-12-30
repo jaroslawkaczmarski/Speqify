@@ -6,6 +6,7 @@
 #   podman compose run --rm build        # turbo build (everything)
 #   podman compose run --rm check        # oxlint + typecheck + test (what .githooks/pre-push runs)
 #   podman compose run --rm e2e          # build + browser tests (by hand, before a release)
+#   podman compose run --rm tinyasr      # rebuild the speech engine's WebAssembly
 #   podman compose run --rm audit
 #   podman compose run --rm shell
 #
@@ -75,7 +76,7 @@ services:
       ]
   # Browser tests (apps/extension/e2e), run by hand before a release, not on push. The image
   # tag must equal the @playwright/test version in apps/extension/package.json.
-  # E2E_WHISPER=1 adds the on-device transcription test (downloads ~0.4 GB of models).
+  # E2E_VOICE=1 adds the test of the real speech model (downloads ~70 MB of models).
   # E2E_DRAFT=1 adds the drafting quality check (e2e/draft-quality.spec.ts; E2E_DRAFT_TIERS=light,quick,medium,
   # or E2E_DRAFT_MODELS=<Hugging Face ids> to try other models).
   e2e:
@@ -87,7 +88,7 @@ services:
       COREPACK_HOME: /tmp/.corepack
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       CI: "1"
-      E2E_WHISPER: ${E2E_WHISPER:-}
+      E2E_VOICE: ${E2E_VOICE:-}
       E2E_DRAFT: ${E2E_DRAFT:-}
       E2E_DRAFT_TIERS: ${E2E_DRAFT_TIERS:-}
       E2E_DRAFT_MODELS: ${E2E_DRAFT_MODELS:-}
@@ -98,6 +99,19 @@ services:
         "-lc",
         "npm install -g -s --prefix /tmp/pnpm pnpm@9.15.0 && export PATH=/tmp/pnpm/bin:$PATH && pnpm ext:build && pnpm ext:e2e",
       ]
+  # Rebuilds the speech engine's WebAssembly (apps/extension/public/tinyasr) from TinyASR's sources;
+  # with --check it compares the result with the committed files instead of replacing them.
+  tinyasr:
+    image: docker.io/library/rust:1.101.0-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19
+    working_dir: /app/apps/extension/tinyasr
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    # Building Rust's standard library runs programs there, which Docker forbids by default.
+    tmpfs: ["/tmp:exec"]
+    volumes:
+      - .:/app
+    # Named to bash: the sources package for reviewers (a zip) keeps no executable bit.
+    entrypoint: ["bash", "./build.sh"]
   audit:
     <<: *node
     command:

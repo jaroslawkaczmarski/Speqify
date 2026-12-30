@@ -48,7 +48,7 @@ export interface DraftRecord {
   queue?: QueueItem;
   /** A screenshot's voice note, kept until it is transcribed (a recording's sound is in `video`). */
   audio?: Blob | null;
-  /** The language Whisper heard in the note. */
+  /** The language the note was spoken in. */
   noteLang?: string;
   /** When the recording started and how long it ran, to take frames at the steps' moments. */
   recordedAt?: number;

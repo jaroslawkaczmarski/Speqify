@@ -15,6 +15,8 @@ export default defineConfig({
   // so the workspace deps (@speqify/core, @speqify/ui) and pnpm-lock.yaml are included
   // (WXT's `downloadPackages` can't pack pnpm `link:` deps). Reviewer repro:
   //   pnpm install && pnpm --filter @speqify/extension zip:firefox
+  // The speech engine's WebAssembly comes built, in public/tinyasr; tinyasr/build.sh rebuilds it
+  // from its sources, byte for byte.
   zip: {
     sourcesRoot: resolve(import.meta.dirname, "../.."),
     excludeSources: [
@@ -79,12 +81,12 @@ export default defineConfig({
           description: "Stop recording",
         },
       },
-      // 'wasm-unsafe-eval' lets on-device models (Transformers.js / ONNX Runtime Web) run.
+      // 'wasm-unsafe-eval' lets on-device models (TinyASR, ONNX Runtime Web) run.
       content_security_policy: {
         extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
       },
-      // Isolate the extension's pages, so ONNX Runtime gets SharedArrayBuffer and can run a
-      // model on several CPU threads instead of one. (Firefox doesn't know these keys.)
+      // Isolate the extension's pages, so TinyASR and ONNX Runtime get SharedArrayBuffer and can
+      // run a model on several CPU threads instead of one. (Firefox doesn't know these keys.)
       ...(firefox
         ? {}
         : {
@@ -115,6 +117,12 @@ export default defineConfig({
     };
   },
   hooks: {
+    // Firefox has no isolated extension pages (see the manifest), so no threads either.
+    "build:publicAssets": (wxt, files) => {
+      if (wxt.config.browser !== "firefox") return;
+      const threads = files.findIndex((f) => f.relativeDest === "tinyasr/tinyasr-threads.wasm");
+      if (threads >= 0) files.splice(threads, 1);
+    },
     "build:manifestGenerated": (wxt, manifest) => {
       // Open the full Settings surface in its own tab (it's a wide, desktop layout).
       if (manifest.options_ui) manifest.options_ui.open_in_tab = true;

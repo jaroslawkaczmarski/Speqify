@@ -1,19 +1,15 @@
 import type { AiConfig, LocalTier } from "@/store";
 
-/** HF model ids (transformers.js / ONNX, WebGPU-capable). */
-export const TIER_MODELS: Record<LocalTier, { stt: string; llm: string }> = {
-  light: { stt: "onnx-community/whisper-tiny", llm: "onnx-community/Qwen3-0.6B-ONNX" },
-  medium: { stt: "onnx-community/whisper-base", llm: "onnx-community/Qwen3-1.7B-ONNX" },
-  large: { stt: "onnx-community/whisper-small", llm: "onnx-community/Qwen3-1.7B-ONNX" },
+/** The drafting models that run in the browser: HF ids (transformers.js / ONNX, WebGPU-capable). */
+export const TIER_MODELS: Record<LocalTier, string> = {
+  light: "onnx-community/Qwen3-0.6B-ONNX",
+  medium: "onnx-community/Qwen3-1.7B-ONNX",
 };
 
-/** The models that run in the browser with these settings. */
-export interface LocalModels {
-  /** Speech to text. */
-  stt: string;
-  /** Text to issue. */
+/** The drafting model that runs in the browser with these settings. */
+export interface LocalModel {
   llm: string;
-  /** Use the 8-bit build of `llm`, which always runs on the processor. */
+  /** Use its 8-bit build, which always runs on the processor. */
   quick: boolean;
 }
 
@@ -21,8 +17,8 @@ export interface LocalModels {
 export const writesQuick = (ai: Pick<AiConfig, "localTier" | "quickWriter">): boolean =>
   ai.quickWriter && ai.localTier === "light";
 
-export const localModels = (ai: Pick<AiConfig, "localTier" | "quickWriter">): LocalModels => ({
-  ...TIER_MODELS[ai.localTier],
+export const localModel = (ai: Pick<AiConfig, "localTier" | "quickWriter">): LocalModel => ({
+  llm: TIER_MODELS[ai.localTier],
   quick: writesQuick(ai),
 });
 

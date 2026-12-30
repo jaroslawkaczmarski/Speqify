@@ -5,15 +5,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { browser } from "#imports";
 import { Icons } from "@speqify/ui";
-import {
-  trackerDisplay,
-  useSettings,
-  voiceEndpoint,
-  type AgentSettings,
-  type AiConfig,
-} from "@/store";
+import { trackerDisplay, useSettings, type AgentSettings, type AiConfig } from "@/store";
 import { transcribeReady } from "@/ai";
 import { useLocalDownload } from "@/ai/download-store";
+import { speechLanguage } from "@/ai/speech-packs";
 import { newPairingCode } from "@/agent/channel";
 import { useAgentLink, type PublishedLink } from "@/agent/link-state";
 import {
@@ -30,7 +25,6 @@ import {
 } from "@/agent/constants";
 import { OPEN_HINT, SHORTCUTS } from "@/lib/shortcuts";
 import { Toggle } from "@/panel/controls";
-import { tierInfo } from "./tiers";
 import {
   ClockIcon,
   CommandBlock,
@@ -345,34 +339,9 @@ function StepText({ children }: { children: ReactNode }) {
 }
 
 // ── Voice reminder (spec 4.1) ────────────────────────────────
-/** What step 1 uses, for "step 1: Whisper base, on this computer". */
-function voiceSummary(ai: AiConfig): string {
-  const ep = voiceEndpoint(ai);
-  if (!ep) return `${tierInfo(ai.localTier).whisper}, on this computer`;
-  let host = ep.endpoint.trim();
-  try {
-    host = new URL(host).host;
-  } catch {
-    /* show the address as typed */
-  }
-  return `${ep.model.trim()} at ${host}`;
-}
-
-/** "Set up Voice": move focus to the first Voice field still to fill in. */
-function focusVoiceSetup() {
-  const card = document.getElementById(VOICE_CARD_ID);
-  if (!card) return;
-  const inputs = [...card.querySelectorAll<HTMLInputElement>("input")].filter(
-    (i) => i.offsetParent !== null,
-  );
-  const target: HTMLElement | null =
-    inputs.find((i) => !i.value.trim()) ?? inputs[0] ?? card.querySelector("h2");
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  target?.focus({ preventScroll: true });
-}
-
 function VoiceReminder({ ai }: { ai: AiConfig }) {
   const { active, kind, start, clearError } = useLocalDownload();
+  const lang = speechLanguage(ai.voiceLang);
   if (transcribeReady(ai)) {
     return (
       <p
@@ -393,28 +362,24 @@ function VoiceReminder({ ai }: { ai: AiConfig }) {
         />
         <span>
           Your agent can’t hear audio, so Speqify still turns your voice into text first (step 1:{" "}
-          {voiceSummary(ai)}).
+          {lang!.name}, on this computer).
         </span>
       </p>
     );
   }
-  const inBrowser = ai.voiceSource === "browser";
-  const whisper = tierInfo(ai.localTier).whisper;
-  const what =
-    ai.voiceSource === "browser"
-      ? "the Voice model isn’t downloaded yet."
-      : ai.voiceSource === "localServer"
-        ? "your speech server isn’t set up yet."
-        : "the Voice API isn’t set up yet.";
   return (
     <StatusBox
       role="status"
       tone="warn"
       icon={<Icons.Wave size={19} />}
       title="Your agent can’t hear audio"
-      text={`Speqify turns your voice into text first (step 1, Voice), and ${what}`}
+      text={`Speqify turns your voice into text first (step 1, Voice), and ${
+        lang
+          ? `the ${lang.name} speech model isn’t downloaded yet.`
+          : "no language is chosen there."
+      }`}
       action={
-        inBrowser ? (
+        lang ? (
           <button
             type="button"
             className="sp-btn sp-btn-secondary sp-btn-sm"
@@ -425,15 +390,19 @@ function VoiceReminder({ ai }: { ai: AiConfig }) {
             }}
           >
             {/* Progress shows in the Voice card; this box is a live region, so no percentages. */}
-            {active && kind === "speech" ? "Downloading…" : `Download ${whisper}`}
+            {active && kind === "speech" ? "Downloading…" : `Download the ${lang.name} model`}
           </button>
         ) : (
           <button
             type="button"
             className="sp-btn sp-btn-secondary sp-btn-sm"
-            onClick={focusVoiceSetup}
+            onClick={() => {
+              const choice = document.getElementById(VOICE_CARD_ID)?.querySelector("select");
+              choice?.scrollIntoView({ behavior: "smooth", block: "center" });
+              choice?.focus({ preventScroll: true });
+            }}
           >
-            Set up Voice
+            Choose a language
           </button>
         )
       }

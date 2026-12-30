@@ -11,6 +11,7 @@ import {
   draftReady,
   draftTicket,
   listen,
+  notUnderstood,
   transcribeAudio,
   transcribeReady,
   warmUp,
@@ -392,6 +393,14 @@ export function useCaptureFlow({
       const note = heard ?? (await transcribeAudio(ai, audio ?? video, run.signal));
       if (run.over) return;
       transcript = note.text;
+      const problem = notUnderstood(note);
+      if (problem) {
+        // Left undrafted, so it can be heard again in another language.
+        setError(
+          `${problem} and open this capture again from Drafts. Or describe the issue below.`,
+        );
+        return review(stubDraft(ctx));
+      }
       void run.update({ transcript, noteLang: note.lang });
       setPhase("draft");
       const ticket =
@@ -478,8 +487,8 @@ export function useCaptureFlow({
     goTo(agentWrites() ? "queue" : "drafts");
   };
 
-  /** Open a saved capture. */
-  const resume = (rec: DraftRecord) => {
+  /** Open a saved capture. `byHand`: for the user to write, even if its note is still sound. */
+  const resume = (rec: DraftRecord, byHand = false) => {
     reset();
     const run = newRun(rec);
     const q = rec.queue;
@@ -494,7 +503,7 @@ export function useCaptureFlow({
     setContext(rec.context);
     setFiled(rec.filed ?? null);
     goTo("home");
-    if (!undrafted || !(rec.audio || rec.video)) return review(rec.ticket);
+    if (byHand || !undrafted || !(rec.audio || rec.video)) return review(rec.ticket);
     if (agentWrites()) void enqueue(run, {}, true);
     else void draftFrom(run);
   };

@@ -735,7 +735,10 @@ function SimpleSection({ id }: { id: Section }) {
           >
             <li>No Speqify account and no Speqify server — there is nothing to sign in to.</li>
             <li>Tracker tokens and AI keys are stored only in your browser's local storage.</li>
-            <li>With Voice on this device, your audio is transcribed here and never uploaded.</li>
+            <li>
+              Your voice becomes text on this computer. Its sound leaves only inside a screen
+              recording that you attach to an issue.
+            </li>
             <li>
               Who writes the issue decides where your note goes: “In your browser” and “A model
               server on this computer” write the issue on this computer; “A cloud AI API” sends your

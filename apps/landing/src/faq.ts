@@ -3,7 +3,7 @@
 export const FAQ = [
   {
     q: "Where does my recording go?",
-    a: "Never to us: Speqify has no server. Your voice is transcribed on your computer, by the model in your browser or a speech server you run; if you pick a cloud speech API instead, the sound alone goes there, never the video. If your own AI agent writes the issue, it reads the transcript, the page details, the screenshot and a few frames from the recording. When you create an issue in Jira, Linear, or GitLab, the screen recording, voice included, is attached to it unless you untick “Attach the recording to the issue”.",
+    a: "Never to us: Speqify has no server. Your voice is turned into text on your computer, by a model in your browser. If your own AI agent writes the issue, it reads the transcript, the page details, the screenshot and a few frames from the recording. When you create an issue in Jira, Linear, or GitLab, the screen recording, voice included, is attached to it unless you untick “Attach the recording to the issue”.",
   },
   {
     q: "Can I record pages with customer data?",
@@ -12,6 +12,10 @@ export const FAQ = [
   {
     q: "Which browsers do you support?",
     a: "Chrome, Edge, Brave, and Arc install Speqify from the Chrome Web Store, and Firefox 140 or later from Firefox Add-ons. Opera works too, from the package on GitHub that you load yourself. Safari is planned.",
+  },
+  {
+    q: "Which languages can I speak?",
+    a: "More than 70, among them English, Spanish, French, German, Polish, Ukrainian, Hindi, Arabic, Chinese and Japanese. Choose yours in Settings → Voice & AI and download its speech model once (30 to 40 MB). Speqify understands the language you chose, not a mix. If yours isn't on the list, such as Catalan or Swahili, type the note instead.",
   },
   {
     q: "Can I use Speqify on internal apps?",

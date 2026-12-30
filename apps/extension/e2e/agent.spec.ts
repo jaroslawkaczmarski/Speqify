@@ -7,9 +7,11 @@ import {
   baseCapture,
   expect,
   openPageAndPanel,
+  pretendSpeech,
   saveSettings,
   startRecording,
   test,
+  voiceReady,
 } from "./extension";
 
 // Agent mode end to end: the real connector (apps/connector) runs as the agent's MCP server, this
@@ -100,15 +102,9 @@ const check = async (page: Page, state: string) => {
   expect.soft(await violations(page), state).toEqual([]);
 };
 
-/** Agent mode with a cloud speech API set up, so no Voice banner shows. */
+/** Agent mode with a speech model set up (`pretendSpeech`), so no Voice banner shows. */
 const agentAi = (port: number, autoCreate = false) => ({
-  voiceSource: "cloud",
-  voiceCloud: {
-    preset: "openai",
-    endpoint: "https://ai.speqify.test/v1",
-    apiKey: "k",
-    model: "whisper-1",
-  },
+  ...voiceReady,
   draftWriter: "agent",
   agent: { pairingCode: PAIR, port, client: "claude-code", autoCreate, paired: true },
 });
@@ -128,6 +124,7 @@ test("the agent writes an issue that waits for review", async ({
       ai: agentAi(47611),
     });
     await agent.start();
+    await pretendSpeech(context, serviceWorker);
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await panel.setViewportSize(PANEL);
     // Resizing the panel tab makes it the active one; Speqify captures the active tab.
@@ -228,6 +225,7 @@ test("with “Create issues without asking me”, the issue is created at once",
       tracker: { kind: "github", token: "t", owner: "acme", repo: "web" },
     });
     await agent.start();
+    await pretendSpeech(context, serviceWorker);
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
     await panel.setViewportSize(PANEL);
     // Resizing the panel tab makes it the active one; Speqify captures the active tab.
@@ -278,10 +276,8 @@ test("recordings with a voice note are transcribed in the background, back to ba
       ai: agentAi(47613),
     });
     await agent.start();
+    await pretendSpeech(context, serviceWorker, () => notes[heard++ % notes.length]!);
     const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
-    await panel.route("https://ai.speqify.test/v1/audio/transcriptions", (route) =>
-      route.fulfill({ json: { text: notes[heard++ % notes.length] } }),
-    );
     await panel.setViewportSize(PANEL);
     await activateFixture(serviceWorker);
     await page.bringToFront();

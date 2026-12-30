@@ -5,7 +5,7 @@ import {
   type Ticket,
   type TicketType,
 } from "@speqify/core";
-import { draftEndpoint, voiceEndpoint, type AiConfig, type RemoteEndpoint } from "@/store";
+import { draftEndpoint, type AiConfig, type RemoteEndpoint } from "@/store";
 import {
   DRAFT_KEYS,
   PROMPT_LABELS,
@@ -18,15 +18,16 @@ import {
   type DraftOptions,
   type DraftSoFar,
 } from "./prompt";
-import type { Transcript } from "./engine";
-import { LiveTranscript } from "./live";
-import { blobToPcm16k, loadLocal, localGenerate, localPrepare, localTranscribe } from "./local";
-import { localModels, writerDownloaded } from "./models";
+import { LiveTranscript, type Transcript } from "./live";
+import { loadLocal, localGenerate, localPrepare } from "./local";
+import { localModel, writerDownloaded } from "./models";
 import { nanoGenerate, nanoSpeaks, nanoUsable, probeNano } from "./chrome-ai";
-import { remoteChat, remoteTranscribe } from "./remote";
+import { remoteChat } from "./remote";
+import { nameOf, speechLanguage, type SpeechLanguage } from "./speech-packs";
+import { RATE, soundOf } from "./sound";
 
 export type { LoadProgress } from "./local";
-export type { Transcript } from "./engine";
+export type { Transcript } from "./live";
 export type { DraftSoFar } from "./prompt";
 export { loadLocal, requestPersistentStorage } from "./local";
 
@@ -37,11 +38,14 @@ function remoteUsable(r: RemoteEndpoint): boolean {
   return Boolean(r.apiKey.trim() || isLocalEndpoint(r.endpoint));
 }
 
-/** Can the configured Voice model turn the recording into text? */
-export function transcribeReady(ai: AiConfig): boolean {
-  const remote = voiceEndpoint(ai);
-  return remote ? remoteUsable(remote) : ai.speechDownloaded;
+/** The language the user speaks, when its speech model is on this computer. */
+function heardLanguage(ai: AiConfig): SpeechLanguage | null {
+  const lang = speechLanguage(ai.voiceLang);
+  return lang && ai.speechPacks.includes(lang.pack) ? lang : null;
 }
+
+/** Can a voice note be turned into text? */
+export const transcribeReady = (ai: AiConfig): boolean => heardLanguage(ai) !== null;
 
 /** Can the configured writer draft an issue? The user's agent drafts on its own, later, so a capture never waits for it. */
 export function draftReady(ai: AiConfig): boolean {
@@ -63,20 +67,15 @@ function browserWriter(ai: AiConfig, noteLang?: string): "nano" | "qwen" {
 const targetLanguage = (ai: AiConfig) =>
   ["", "off", "auto"].includes(ai.translateTo) ? undefined : ai.translateTo;
 
-/** Load the downloaded models this capture will need while the user is still talking, and have the
- *  drafting one read the part of its prompt that is known already: it takes seconds, which would
+/** Load the downloaded drafting model while the user is still talking, if this capture will need
+ *  it, and have it read the part of its prompt that is known already: it takes seconds, which would
  *  otherwise pass after Stop. `labels` are the tracker's, when the draft is to pick from them. */
 export function warmUp(ai: AiConfig, labels: Promise<string[] | undefined>): void {
-  const needAsr = ai.voiceSource === "browser" && ai.speechDownloaded;
-  const spoken = ai.detectedLang === "auto" ? undefined : ai.detectedLang;
-  const needLlm =
-    ai.draftWriter === "browser" && writerDownloaded(ai) && browserWriter(ai, spoken) === "qwen";
+  const spoken = heardLanguage(ai)?.code;
+  if (!spoken || ai.draftWriter !== "browser" || !writerDownloaded(ai)) return;
+  if (browserWriter(ai, spoken) !== "qwen") return;
   const load = async () => {
-    const recording = true;
-    if (needAsr)
-      await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false, recording });
-    if (!needLlm) return;
-    await loadLocal(localModels(ai), undefined, { needAsr: false, needLlm: true, recording });
+    await loadLocal(localModel(ai), undefined, { recording: true });
     const offered = await labels;
     await localPrepare(
       buildDraftSystem({
@@ -90,21 +89,14 @@ export function warmUp(ai: AiConfig, labels: Promise<string[] | undefined>): voi
     );
   };
   // The same load runs again when it's needed, and says what's wrong then.
-  load().catch((e: unknown) => console.warn("[speqify] Couldn't load the models early", e));
+  load().catch((e: unknown) => console.warn("[speqify] Couldn't load the drafting model early", e));
 }
 
-/** Transcribes a note while it's being recorded, when Whisper runs in this browser. Never through
- *  a server or an API: until Stop the user can still throw the note away. */
+/** Turns a note into text while it's being recorded, when the speech model is there. */
 export function listen(ai: AiConfig): LiveTranscript | null {
-  return ai.voiceSource === "browser" && ai.speechDownloaded ? whisper(ai, true) : null;
+  const lang = heardLanguage(ai);
+  return lang && new LiveTranscript(lang);
 }
-
-const whisper = (ai: AiConfig, recording: boolean) =>
-  new LiveTranscript(async (pcm, lang) => {
-    // Speech model only — the drafting model loads at draft time, if local.
-    await loadLocal(localModels(ai), undefined, { needAsr: true, needLlm: false, recording });
-    return localTranscribe(pcm, lang);
-  }, ai.detectedLang);
 
 /** Both halves ready — drives the "set up AI" banner on the capture screen. */
 export function aiReady(ai: AiConfig): boolean {
@@ -114,13 +106,16 @@ export function aiReady(ai: AiConfig): boolean {
 export function aiReason(ai: AiConfig): string | null {
   if (aiReady(ai)) return null;
   if (!transcribeReady(ai)) {
-    switch (ai.voiceSource) {
-      case "browser":
-        return "Download the local Voice model in Settings → Voice & AI so your recording can be transcribed.";
-      case "localServer":
-        return "Add your speech server's address and model in Settings → Voice & AI.";
-      case "cloud":
-        return "Add your Voice (transcription) API endpoint, key and model in Settings → Voice & AI.";
+    const lang = speechLanguage(ai.voiceLang);
+    if (!lang)
+      return `Speqify can’t turn ${nameOf(navigator.language.split("-")[0]!)} into text yet. Type your notes, or choose another language you speak in Settings → Voice & AI.`;
+    switch (ai.voiceBefore) {
+      case "whisper":
+        return `Speqify has a new speech model. Check that you speak ${lang.name} and download it in Settings → Voice & AI: your voice notes aren’t transcribed until then.`;
+      case "remote":
+        return `Speqify now turns your voice into text on this computer, no longer through a server or an API. Check that you speak ${lang.name} and download its model in Settings → Voice & AI: your voice notes aren’t transcribed until then.`;
+      default:
+        return `Download the ${lang.name} speech model in Settings → Voice & AI so your recording can be transcribed.`;
     }
   }
   // Transcription is set up, drafting isn't.
@@ -153,33 +148,29 @@ async function until<T>(signal: AbortSignal | undefined, work: Promise<T>): Prom
   }
 }
 
-/** Transcribe recorded audio. The text is "" when there's no audio or the Voice model isn't
- *  ready. */
+/** Transcribe recorded audio. The text is "" when there's no audio or no speech model. */
 export async function transcribeAudio(
   ai: AiConfig,
   audio: Blob | null,
   signal?: AbortSignal,
 ): Promise<Transcript> {
-  if (!audio) return { text: "" };
-  // Never trigger a model download here — only transcribe once the user has opted in
-  // (local Voice model downloaded, or a remote Voice endpoint configured).
-  if (!transcribeReady(ai)) return { text: "" };
-  // Let real failures (worker hang, 401, decode error) throw so the caller
-  // can surface "transcription failed"; "" text here means genuinely no speech.
-  const pcm = await blobToPcm16k(audio);
+  // The user downloads the model in Settings; it never downloads here.
+  if (!audio || !transcribeReady(ai)) return { text: "" };
+  // Let real failures (a sound that can't be read, a model that isn't there) throw so the caller
+  // can say so; "" text here means nothing was understood.
+  const sound = await soundOf(audio);
   signal?.throwIfAborted();
-  const remote = voiceEndpoint(ai);
-  if (!remote) {
-    const note = whisper(ai, false);
-    signal?.addEventListener("abort", () => note.cancel(), { once: true });
-    const second = 16_000;
-    for (let at = 0; at < pcm.length; at += second / 20)
-      note.hear(pcm.slice(at, at + second / 20), second);
-    return (await until(signal, note.finish())) ?? { text: "" };
-  }
-  // Send the sound alone: a recording is a video, and the speech service has no use for the
-  // picture (it is also far bigger than the 25 MB OpenAI takes).
-  return await remoteTranscribe(remote, wav16k(pcm), ai.detectedLang, signal);
+  const note = listen(ai)!;
+  signal?.addEventListener("abort", () => note.cancel(), { once: true });
+  for (let at = 0; at < sound.length; at += RATE) note.hear(sound.slice(at, at + RATE), RATE);
+  return (await until(signal, note.finish())) ?? { text: "" };
+}
+
+/** What to say when the user spoke and the speech model understood nothing. */
+export function notUnderstood({ text, spoken, lang }: Transcript): string | null {
+  if (text.trim() || !spoken || !lang) return null;
+  const expected = speechLanguage(lang)?.name ?? lang;
+  return `Speqify heard you, but it expected ${expected} and couldn’t make out any. If you spoke another language, choose it in Settings → Voice & AI`;
 }
 
 export interface DraftInput {
@@ -238,9 +229,7 @@ export async function draftTicket(
         signal,
       });
     } else {
-      // Drafting model only — don't re-load Whisper here.
-      const load = loadLocal(localModels(ai), undefined, { needAsr: false, needLlm: true });
-      await until(signal, load);
+      await until(signal, loadLocal(localModel(ai)));
       const o = { ...opts, brief: true };
       // Stop once the ticket's fields are written instead of letting the model ramble on.
       raw = await until(
@@ -255,30 +244,4 @@ export async function draftTicket(
     }
   }
   return ticketFromAnswer(raw, transcript, opts);
-}
-
-/** 16 kHz mono PCM as a 16-bit WAV file. */
-function wav16k(pcm: Float32Array): Blob {
-  const rate = 16_000;
-  const buf = new ArrayBuffer(44 + pcm.length * 2);
-  const v = new DataView(buf);
-  const text = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  text(0, "RIFF");
-  v.setUint32(4, 36 + pcm.length * 2, true);
-  text(8, "WAVE");
-  text(12, "fmt ");
-  v.setUint32(16, 16, true);
-  v.setUint16(20, 1, true); // PCM
-  v.setUint16(22, 1, true); // mono
-  v.setUint32(24, rate, true);
-  v.setUint32(28, rate * 2, true);
-  v.setUint16(32, 2, true);
-  v.setUint16(34, 16, true);
-  text(36, "data");
-  v.setUint32(40, pcm.length * 2, true);
-  for (let i = 0; i < pcm.length; i++) {
-    const x = Math.max(-1, Math.min(1, pcm[i]!));
-    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
-  }
-  return new Blob([buf], { type: "audio/wav" });
 }

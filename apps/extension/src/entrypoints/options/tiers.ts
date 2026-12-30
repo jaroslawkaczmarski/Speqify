@@ -2,14 +2,11 @@ import { writesQuick } from "@/ai/models";
 import type { GpuSupport } from "@/ai/webgpu";
 import type { AiConfig, LocalTier } from "@/store";
 
-// Each size bundles a Whisper (speech) and a Qwen (drafting) model that run in the browser. Only
-// the half a step uses is downloaded, so the sizes are listed separately.
+// The sizes of the Qwen model that drafts in the browser.
 export const LOCAL_TIERS: {
   id: LocalTier;
   name: string;
-  whisper: string;
   qwen: string;
-  speechSize: string;
   /** The drafting model comes in a smaller build for GPUs with 16-bit shaders. */
   llmSize: string;
   llmSizeF16: string;
@@ -19,9 +16,7 @@ export const LOCAL_TIERS: {
   {
     id: "light",
     name: "Fast",
-    whisper: "Whisper tiny",
     qwen: "Qwen3 0.6B",
-    speechSize: "~0.1 GB",
     llmSize: "~0.9 GB",
     llmSizeF16: "~0.6 GB",
     memory: "~1 GB RAM",
@@ -30,24 +25,11 @@ export const LOCAL_TIERS: {
   {
     id: "medium",
     name: "Accurate",
-    whisper: "Whisper base",
     qwen: "Qwen3 1.7B",
-    speechSize: "~0.2 GB",
     llmSize: "~2.1 GB",
     llmSizeF16: "~1.4 GB",
     memory: "~2.5 GB RAM · WebGPU recommended",
     desc: "Sharper drafts & multilingual.",
-  },
-  {
-    id: "large",
-    name: "Best speech",
-    whisper: "Whisper small",
-    qwen: "Qwen3 1.7B",
-    speechSize: "~0.3 GB",
-    llmSize: "~2.1 GB",
-    llmSizeF16: "~1.4 GB",
-    memory: "~3 GB RAM · WebGPU recommended",
-    desc: "Clearest transcripts, especially outside English. Slower without WebGPU.",
   },
 ];
 

@@ -5,9 +5,11 @@ import {
   baseCapture,
   expect,
   openPageAndPanel,
+  pretendSpeech,
   saveSettings,
   startRecording,
   test,
+  voiceReady,
 } from "./extension";
 
 /** The `chrome` API in an extension page, as far as these tests use it. */
@@ -69,22 +71,21 @@ test("capture, review and send", async ({ context, serviceWorker, extensionId })
   await saveSettings(serviceWorker, {
     capture: { ...baseCapture, mic: true },
     ai: {
-      voiceMode: "remote",
-      voiceRemote: { preset: "custom", endpoint: AI, apiKey: "test", model: "whisper-1" },
-      draftMode: "remote",
-      draftRemote: { preset: "custom", endpoint: AI, apiKey: "test", model: "test-model" },
+      ...voiceReady,
+      draftWriter: "cloud",
+      draftCloud: { preset: "custom", endpoint: AI, apiKey: "test", model: "test-model" },
       translateTo: "off",
       autoLabels: true,
     },
     tracker: { kind: "gitlab", baseUrl: GITLAB, token: "test", projectId: "acme/web" },
   });
+  let heard = (_text: string) => {};
+  await pretendSpeech(context, serviceWorker, () => new Promise((resolve) => (heard = resolve)));
   const { page, panel } = await openPageAndPanel(context, serviceWorker, extensionId);
   await panel.setViewportSize(PANEL);
   await page.bringToFront();
 
-  const transcription = held();
   const issue = held();
-  await panel.route(`${AI}/audio/transcriptions`, transcription.handler);
   await panel.route(`${AI}/chat/completions`, (route) =>
     route.fulfill({
       json: {
@@ -136,9 +137,9 @@ test("capture, review and send", async ({ context, serviceWorker, extensionId })
   await page.click("#go"); // a step, a failed request and an error for the captured context
   await panel.getByRole("button", { name: /Stop/ }).first().click();
 
-  const transcribing = await transcription.route;
+  await panel.getByRole("heading", { name: "Transcribing your voice note" }).waitFor();
   await check(panel, "transcribing");
-  await transcribing.fulfill({ json: { text: "The save button does nothing." } });
+  heard("The save button does nothing.");
 
   await panel.getByRole("button", { name: /Create issue/ }).waitFor({ timeout: 30_000 });
   await check(panel, "review");
@@ -254,15 +255,12 @@ test("settings: GitHub sign-in and the repository list", async ({
   await expect(options.getByText(/acme\/web · signed in as octocat/)).toBeVisible();
 });
 
-/** Voice & AI settings in today's shape. Both `voiceSource` and `draftWriter` must be present,
- *  or the store reads the blob as an older shape and resets the choices. */
+/** Voice & AI settings in today's shape. */
 const voiceAi = {
-  voiceSource: "browser",
+  ...voiceReady,
   draftWriter: "browser",
   localTier: "light",
-  speechDownloaded: true,
   llmDownloaded: false,
-  detectedLang: "auto",
   translateTo: "off",
   autoLabels: true,
 };
@@ -277,20 +275,20 @@ test("settings: Voice & AI options and the agent setup", async ({
     ai: voiceAi,
     tracker: { kind: "gitlab", baseUrl: GITLAB, token: "test", projectId: "acme/web" },
   });
+  await pretendSpeech(context, serviceWorker);
   const options = await context.newPage();
   await options.goto(`chrome-extension://${extensionId}/options.html#voice`);
-  const voice = options.getByRole("group", { name: "Where your voice becomes text" });
   const writer = options.getByRole("group", { name: "Who writes the issue?" });
   await expect(writer).toBeVisible();
 
-  await voice.getByRole("button", { name: /^A speech server on this computer/ }).click();
-  await expect(options.getByLabel("Server address")).toHaveValue("http://localhost:8000/v1");
-  await check(options, "voice: a speech server on this computer");
-  await voice.getByRole("button", { name: /^A cloud API/ }).click();
-  await expect(options.getByLabel("Endpoint URL")).toHaveValue("https://api.openai.com/v1");
-  await check(options, "voice: a cloud API");
-  await voice.getByRole("button", { name: /^In your browser/ }).click();
-  await expect(options.getByText("Whisper tiny installed")).toBeVisible();
+  await expect(options.getByText("English speech model installed")).toBeVisible();
+  await options.getByLabel("Language you speak").selectOption("Polish");
+  await expect(options.getByText("Polish speech model not downloaded")).toBeVisible();
+  await expect(options.getByText(/Also on this computer: English, Russian,/)).toBeVisible();
+  await check(options, "voice: a language whose model isn't here");
+  // Another language of a model that is here needs no download.
+  await options.getByLabel("Language you speak").selectOption("Ukrainian");
+  await expect(options.getByText("Ukrainian speech model installed")).toBeVisible();
 
   await expect(writer.getByRole("button", { name: /^In your browser/ })).toHaveAttribute(
     "aria-pressed",
