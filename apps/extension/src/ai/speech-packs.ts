@@ -204,7 +204,7 @@ const PACKS: Record<string, Pack> = {
   "tt-ba": {
     bytes: 37754681,
     sha256: "3417ec872ce7cd9fff0935534a01d788d05b66d5c3e1b6c84f2b46d020442052",
-    speaks: ["tt", "ba"],
+    speaks: ["tt", { code: "ba", name: "Bashkir" }],
   },
   "uz": {
     bytes: 34192838,
