@@ -6,6 +6,7 @@
 #   podman compose run --rm build        # turbo build (everything)
 #   podman compose run --rm check        # oxlint + typecheck + test (what .githooks/pre-push runs)
 #   podman compose run --rm e2e          # build + browser tests (by hand, before a release)
+#   podman compose run --rm tinyasr      # rebuild the speech engine's WebAssembly
 #   podman compose run --rm audit
 #   podman compose run --rm shell
 #
@@ -98,6 +99,17 @@ services:
         "-lc",
         "npm install -g -s --prefix /tmp/pnpm pnpm@9.15.0 && export PATH=/tmp/pnpm/bin:$PATH && pnpm ext:build && pnpm ext:e2e",
       ]
+  # Rebuilds the speech engine's WebAssembly (apps/extension/public/tinyasr) from TinyASR's sources;
+  # with --check it compares the result with the committed files instead of replacing them.
+  tinyasr:
+    image: docker.io/library/rust:1.101.0-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19
+    working_dir: /app/apps/extension/tinyasr
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    volumes:
+      - .:/app
+    entrypoint: ["./build.sh"]
   audit:
     <<: *node
     command:
