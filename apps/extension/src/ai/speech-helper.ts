@@ -1,6 +1,14 @@
 // A helper thread of the speech engine: the same WebAssembly on the same memory, with a stack and
 // thread-local storage of its own. It does its share of every step, and sleeps in between.
-import { DONE, SPIN, STEP, doTasks, type Exports, type HelperStart } from "./speech-threads";
+import {
+  DONE,
+  FAILED,
+  SPIN,
+  STEP,
+  doTasks,
+  type Exports,
+  type HelperStart,
+} from "./speech-threads";
 
 const ctx = globalThis as unknown as {
   onmessage: ((e: MessageEvent<HelperStart>) => void) | null;
@@ -20,7 +28,13 @@ ctx.onmessage = ({ data: { module, memory, control, stack, tls } }) => {
     for (let k = 0; Atomics.load(control, STEP) === seen; k++)
       if (k > SPIN) Atomics.wait(control, STEP, seen);
     seen = Atomics.load(control, STEP);
-    doTasks(control, x);
+    try {
+      doTasks(control, x);
+    } catch (e) {
+      // The others wait for this step: tell them, or they'd wait forever.
+      console.error("[speqify] A thread of the speech model failed:", e);
+      Atomics.store(control, FAILED, 1);
+    }
     Atomics.add(control, DONE, 1);
     Atomics.notify(control, DONE);
   }

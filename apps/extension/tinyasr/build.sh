@@ -6,24 +6,25 @@
 # The output doesn't depend on the machine: same compiler, same sources, same bytes.
 set -euo pipefail
 cd "$(dirname "$0")"
-OUT=../public/tinyasr
+OUT=$PWD/../public/tinyasr
 
 # Apache-2.0 since ded454f (2026-12-29); GPL-3.0 before that, so never go back past it. The speech
 # packs in src/ai/speech-packs.ts must be ones this revision reads.
 REVISION=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
-# Only the code: the repository also holds over a gigabyte of models.
-if [ "$(git -C upstream rev-parse HEAD 2>/dev/null)" != "$REVISION" ]; then
-  rm -rf upstream
-  git init --quiet upstream
-  git -C upstream remote add origin https://github.com/dkaraush/tinyasr
-  git -C upstream sparse-checkout set --no-cone /src /Cargo.toml /LICENSE
-  git -C upstream fetch --quiet --depth 1 --filter=blob:none origin "$REVISION"
-  git -C upstream checkout --quiet FETCH_HEAD
-fi
 
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-export CARGO_TARGET_DIR="$WORK/target"
+# Always in the same place, away from the sources: Cargo's output depends on the folder.
+WORK=/tmp/speqify-tinyasr
+rm -rf "$WORK"
+mkdir "$WORK"
+cp -r Cargo.toml Cargo.lock src "$WORK"
+cd "$WORK"
+
+# Only the code: the repository also holds over a gigabyte of models.
+git init --quiet upstream
+git -C upstream remote add origin https://github.com/dkaraush/tinyasr
+git -C upstream sparse-checkout set --no-cone /src /Cargo.toml /LICENSE
+git -C upstream fetch --quiet --depth 1 --filter=blob:none origin "$REVISION"
+git -C upstream checkout --quiet FETCH_HEAD
 
 rustup --quiet target add wasm32-unknown-unknown
 rustup --quiet component add rust-src
@@ -34,7 +35,7 @@ wasm() { # <name> <rustflags> [cargo arguments]
   local name=$1 flags=$2
   shift 2
   RUSTFLAGS="$PATHS $flags" cargo build --quiet --locked --release --target wasm32-unknown-unknown "$@"
-  cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/speqify_tinyasr.wasm" "$WORK/$name.wasm"
+  cp target/wasm32-unknown-unknown/release/speqify_tinyasr.wasm "$name.wasm"
 }
 
 # One thread: Firefox, whose extension pages can't share memory between threads, and any browser
@@ -53,10 +54,10 @@ done
 RUSTC_BOOTSTRAP=1 wasm tinyasr-threads "$SHARED" -Z build-std=std,panic_abort
 
 if [ "${1:-}" = "--check" ]; then
-  for f in "$WORK"/*.wasm; do cmp "$f" "$OUT/$(basename "$f")"; done
+  for f in *.wasm; do cmp "$f" "$OUT/$f"; done
   echo "The committed files are what the sources build."
 else
   mkdir -p "$OUT"
-  install -m 644 "$WORK"/*.wasm upstream/LICENSE "$OUT/"
+  install -m 644 ./*.wasm upstream/LICENSE "$OUT/"
   ls -l "$OUT"
 fi

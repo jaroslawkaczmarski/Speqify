@@ -31,9 +31,6 @@ export default defineConfig({
       "apps/extension/public/ort/**",
       "apps/extension/public/icon/**",
       "apps/landing/scripts/tour/out/**",
-      // What building the speech engine downloads and leaves behind.
-      "apps/extension/tinyasr/upstream/**",
-      "apps/extension/tinyasr/target/**",
     ],
   },
   // ORT's wasm is served same-origin from public/ort (copy-ort.mjs) and ORT is pointed

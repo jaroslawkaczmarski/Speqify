@@ -4,7 +4,16 @@
 import type { SpeechLanguage } from "./speech-packs";
 import SpeechHelper from "./speech-helper?worker";
 import { RATE, Resampler } from "./sound";
-import { COUNT, DONE, SPIN, STEP, doTasks, type Exports, type HelperStart } from "./speech-threads";
+import {
+  COUNT,
+  DONE,
+  FAILED,
+  SPIN,
+  STEP,
+  doTasks,
+  type Exports,
+  type HelperStart,
+} from "./speech-threads";
 
 /** More threads than this make it no faster. */
 const MOST_THREADS = 4;
@@ -73,7 +82,7 @@ export class SpeechEngine {
   private static async withThreads(module: WebAssembly.Module, threads: number) {
     // The limits the module was built with (tinyasr/build.sh).
     const memory = new WebAssembly.Memory({ initial: 1024, maximum: 16384, shared: true });
-    const control = new Int32Array(new SharedArrayBuffer(6 * 4));
+    const control = new Int32Array(new SharedArrayBuffer(7 * 4));
     const helpers: Worker[] = [];
     const parallel_for = (n: number, task: number, ctx: number) => {
       control.set([n, 0, 0, task, ctx], COUNT);
@@ -83,6 +92,7 @@ export class SpeechEngine {
       // Every helper reports once per step: `ctx` is gone when this returns.
       for (let k = 0, done; (done = Atomics.load(control, DONE)) < helpers.length; k++)
         if (k > SPIN) Atomics.wait(control, DONE, done, 1);
+      if (Atomics.load(control, FAILED)) throw new Error("A thread of the speech model failed");
     };
     const instance = await WebAssembly.instantiate(module, { env: { memory, parallel_for } });
     const x = instance.exports as unknown as Exports;
@@ -141,10 +151,12 @@ export class SpeechEngine {
     const ear = this.using([vad], ([v]) => x.speqify_ear_new(v!, vad.length));
     this.open.set(pack, (this.open.get(pack) ?? 0) + 1);
 
-    const words: string[] = [];
+    let text = "";
     const read = () => {
       for (let at; (at = x.tinyasr_file_next(file)); )
-        words.push(...(JSON.parse(this.text(at)) as { text: string }[]).map((w) => w.text));
+        // `join`: written without a space before it, as Chinese characters are.
+        for (const word of JSON.parse(this.text(at)) as { text: string; join?: boolean }[])
+          text += (word.join ? "" : " ") + word.text;
     };
     const push = (pcm: Float32Array) => {
       const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
@@ -168,25 +180,23 @@ export class SpeechEngine {
         if (resampler) push(resampler.end());
         x.tinyasr_file_finish(file);
         read();
-        const text = words.join(" ").replace(/\s+/g, " ").trim();
-        return { text, spoken: drop() >= SPOKEN_S };
+        return { text: text.replace(/\s+/g, " ").trim(), spoken: drop() >= SPOKEN_S };
       },
       drop: () => void drop(),
     };
   }
 
-  /** Copy bytes into the WebAssembly's memory for as long as `use` runs. */
+  /** Copy bytes into the WebAssembly's memory for as long as `use` runs. When it throws, they stay:
+   *  this engine is over then (speech.ts), and its allocator may be stuck. */
   private using<T>(parts: Uint8Array[], use: (at: number[]) => T): T {
     const at = parts.map((p) => {
       const to = this.x.speqify_alloc(p.length);
       new Uint8Array(this.memory.buffer).set(p, to);
       return to;
     });
-    try {
-      return use(at);
-    } finally {
-      at.forEach((p, i) => this.x.speqify_dealloc(p, parts[i]!.length));
-    }
+    const result = use(at);
+    at.forEach((p, i) => this.x.speqify_dealloc(p, parts[i]!.length));
+    return result;
   }
 
   /** Call something that returns 0 and writes why when it fails. */

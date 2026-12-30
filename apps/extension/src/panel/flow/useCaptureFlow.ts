@@ -487,8 +487,8 @@ export function useCaptureFlow({
     goTo(agentWrites() ? "queue" : "drafts");
   };
 
-  /** Open a saved capture. */
-  const resume = (rec: DraftRecord) => {
+  /** Open a saved capture. `byHand`: for the user to write, even if its note is still sound. */
+  const resume = (rec: DraftRecord, byHand = false) => {
     reset();
     const run = newRun(rec);
     const q = rec.queue;
@@ -503,7 +503,7 @@ export function useCaptureFlow({
     setContext(rec.context);
     setFiled(rec.filed ?? null);
     goTo("home");
-    if (!undrafted || !(rec.audio || rec.video)) return review(rec.ticket);
+    if (byHand || !undrafted || !(rec.audio || rec.video)) return review(rec.ticket);
     if (agentWrites()) void enqueue(run, {}, true);
     else void draftFrom(run);
   };

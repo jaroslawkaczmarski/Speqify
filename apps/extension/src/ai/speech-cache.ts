@@ -25,13 +25,15 @@ export async function packsHere(): Promise<string[]> {
 /** Download what a pack needs and isn't here yet. */
 export async function downloadPack(id: string, onProgress: (done: number) => void): Promise<void> {
   const cache = await caches.open(CACHE);
-  const missing: SpeechFile[] = [];
-  for (const file of [VOICE_FINDER, packFile(id)])
-    if (!(await cache.match(file.url))) missing.push(file);
-  const total = missing.reduce((n, f) => n + f.bytes, 0);
+  const missing = async (file: SpeechFile) => !(await cache.match(file.url));
+  // The voice finder last: removing the only other pack meanwhile takes it away.
+  const files = [packFile(id), VOICE_FINDER];
+  let total = 0;
+  for (const file of files) if (await missing(file)) total += file.bytes;
   let got = 0;
-  for (const file of missing) {
-    const bytes = await fetchFile(file, (n) => onProgress((got += n) / total));
+  for (const file of files) {
+    if (!(await missing(file))) continue;
+    const bytes = await fetchFile(file, (n) => onProgress(Math.min(1, (got += n) / total)));
     await cache.put(file.url, new Response(bytes));
   }
 }

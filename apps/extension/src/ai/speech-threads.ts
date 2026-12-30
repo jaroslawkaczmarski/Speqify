@@ -47,6 +47,8 @@ export const NEXT = 2;
 export const DONE = 3;
 export const TASK = 4;
 export const CTX = 5;
+/** Set when a helper couldn't do its share. */
+export const FAILED = 6;
 /** How many times a thread looks for work before it goes to sleep: the next step usually comes
  *  within microseconds. */
 export const SPIN = 2000;

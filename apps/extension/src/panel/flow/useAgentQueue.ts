@@ -87,13 +87,19 @@ export function useAgentQueue({
    *  end-of-capture screen for a capture without a voice note. */
   const writeMyself = async (id: string, note?: string) => {
     let taken: DraftRecord | null;
+    let problem: string | undefined;
     try {
       taken = await updateDraft(id, (d) => {
         const rec = note !== undefined && d.queue?.held ? { ...d, transcript: note.trim() } : d;
         if (rec.queue?.state === "transcribing")
           return { ...rec, queue: { ...rec.queue, held: true } };
         const ticket = stubDraft(rec.context, rec.transcript);
-        return { ...rec, title: rec.title || ticket.title, ticket, queue: undefined };
+        const title = rec.title || ticket.title;
+        // A note that isn't text yet can still become text later, unless the user writes now.
+        const failed = rec.queue?.failure === "transcribe";
+        const undrafted = failed || rec.queue?.state === "needsVoice" || undefined;
+        problem = failed ? rec.queue?.reason : undefined;
+        return { ...rec, title, ticket, queue: undefined, undrafted };
       });
     } catch (e) {
       // It is still in the agent's queue, so it isn't the user's to write yet. The
@@ -106,7 +112,11 @@ export function useAgentQueue({
     }
     refresh();
     if (!taken) return flow.reset(); // deleted meanwhile
-    if (!taken.queue) return flow.resume(taken);
+    if (!taken.queue) {
+      flow.resume(taken, true);
+      if (problem) flow.setError(problem);
+      return;
+    }
     flow.waitForNote();
     setWaitingFor(id);
   };

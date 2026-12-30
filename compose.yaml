@@ -106,7 +106,8 @@ services:
     working_dir: /app/apps/extension/tinyasr
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
-    tmpfs: ["/tmp"]
+    # Building Rust's standard library runs programs there, which Docker forbids by default.
+    tmpfs: ["/tmp:exec"]
     volumes:
       - .:/app
     # Named to bash: the sources package for reviewers (a zip) keeps no executable bit.

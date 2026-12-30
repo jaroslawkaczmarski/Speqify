@@ -468,6 +468,30 @@ test("a note in another language than the chosen one", async ({
   await expect(title(panel)).toHaveValue("Drafted later");
 });
 
+test("a note for the agent in another language, written by hand instead", async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const capture = { ...baseCapture, mode: "screenshot" as const, mic: true };
+  await saveSettings(serviceWorker, { capture, ai: { ...cloudAi, draftWriter: "agent" } });
+  const notes = held<(text: string) => void>();
+  await pretendSpeech(context, serviceWorker, () => new Promise(notes.handler));
+  const { panel } = await openPageAndPanel(context, serviceWorker, extensionId);
+  await dictate(panel, serviceWorker);
+  const heard = await notes.nth(0);
+  await panel.getByRole("button", { name: /Write it myself/ }).click();
+  heard("");
+  await expect(panel.getByText(/expected English and couldn’t make out any/)).toBeVisible();
+  await expect(title(panel)).toBeVisible();
+  // Left as it is, the note is heard again the next time.
+  await panel.keyboard.press("Escape");
+  await panel.getByRole("button", { name: /^Agent queue/ }).click({ timeout: 5000 });
+  await panel.getByRole("button", { name: /^Resume/ }).click({ timeout: 5000 });
+  (await notes.nth(1))("A note.");
+  await expect(panel.getByText(/Waiting for the agent/).first()).toBeVisible();
+});
+
 /** Settings as they are stored after Speqify has read them. */
 async function storedSettings(panel: Page) {
   const stored = await panel.evaluate(
