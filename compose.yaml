@@ -109,7 +109,8 @@ services:
     tmpfs: ["/tmp"]
     volumes:
       - .:/app
-    entrypoint: ["./build.sh"]
+    # Named to bash: the sources package for reviewers (a zip) keeps no executable bit.
+    entrypoint: ["bash", "./build.sh"]
   audit:
     <<: *node
     command:
