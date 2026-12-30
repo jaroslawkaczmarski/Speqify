@@ -76,3 +76,12 @@ export async function readFile(file: SpeechFile): Promise<Uint8Array> {
   const plain = kept.body.pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(plain).arrayBuffer());
 }
+
+/** Whisper turned voice into text before TinyASR did (until 0.10): free the disk space it took. The
+ *  drafting models are in the same cache, and stay. */
+export async function removeWhisper(): Promise<void> {
+  if (!(await caches.has("transformers-cache"))) return;
+  const cache = await caches.open("transformers-cache");
+  const whisper = (await cache.keys()).filter(({ url }) => /\/whisper-/.test(url));
+  await Promise.all(whisper.map((request) => cache.delete(request)));
+}

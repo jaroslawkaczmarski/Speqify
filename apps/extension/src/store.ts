@@ -4,7 +4,7 @@ import { browser } from "#imports";
 import { projectId, type TicketType, type TrackerConfig, type TrackerKind } from "@speqify/core";
 import { DRAFT_CLOUDS, DRAFT_SERVERS, startingEndpoint, withLivingModel } from "@/ai/presets";
 import { defaultTemplates, type TemplateMap } from "@/ai/prompt";
-import { packsHere } from "@/ai/speech-cache";
+import { packsHere, removeWhisper } from "@/ai/speech-cache";
 import { browserLanguage, spokenFrom } from "@/ai/speech-packs";
 import { DEFAULT_PORT, type AgentClient } from "@/agent/constants";
 
@@ -342,6 +342,7 @@ try {
 // can move on from one): look once per page, so Settings and the panel ask for it again.
 const stopWaiting = useSettings.persist.onFinishHydration(() => {
   stopWaiting();
+  removeWhisper().catch(() => {});
   packsHere()
     .then((here) => {
       const { ai, setAi } = useSettings.getState();

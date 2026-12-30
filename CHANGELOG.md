@@ -25,8 +25,8 @@ All notable changes to Speqify are documented here. The format is based on
   recording you attach to an issue.
 
 ### Removed
-- Whisper, the “Best speech” size and the automatic language detection. The update frees the disk
-  space Whisper took. “Best speech” becomes “Accurate”, with the same drafting model.
+- Whisper, the “Best speech” size and the automatic language detection. Speqify deletes Whisper's
+  files the first time you open it. “Best speech” becomes “Accurate”, with the same drafting model.
 - Speech servers and cloud APIs as the source of voice notes, with the addresses and keys saved for
   them. Servers and APIs that draft your issues aren't affected.
 - Voice notes in languages the new model doesn't know, such as Catalan, Filipino, Nepali, Swahili

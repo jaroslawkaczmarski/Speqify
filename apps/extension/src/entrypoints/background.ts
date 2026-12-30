@@ -14,18 +14,6 @@ export default defineBackground(() => {
     .setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" })
     .catch((err: unknown) => console.warn("[speqify] setAccessLevel failed", err));
 
-  // Whisper turned voice into text before TinyASR did (until 0.10): free the disk space it took.
-  // The drafting models are in the same cache, and stay.
-  browser.runtime.onInstalled.addListener(() => {
-    const removeWhisper = async () => {
-      if (!(await caches.has("transformers-cache"))) return;
-      const cache = await caches.open("transformers-cache");
-      const whisper = (await cache.keys()).filter(({ url }) => /\/whisper-/.test(url));
-      await Promise.all(whisper.map((request) => cache.delete(request)));
-    };
-    removeWhisper().catch((err: unknown) => console.warn("[speqify] Whisper wasn't removed", err));
-  });
-
   // Stop a recording while the page has the keyboard. The panel that is recording acts on it.
   // (Opera's manifest has no commands.)
   browser.commands?.onCommand.addListener((command) => {

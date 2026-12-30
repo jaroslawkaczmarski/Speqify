@@ -523,6 +523,11 @@ test("settings from 0.9.0: voice moves to this computer, drafting stays", async 
     autoLabels: false,
   };
   await saveSettings(serviceWorker, { capture: baseCapture, ai: old }, 2);
+  const models = ["whisper-tiny", "Qwen3-1.7B-ONNX"].map((m) => `https://huggingface.co/x/${m}/y`);
+  await serviceWorker.evaluate(async (urls) => {
+    const cache = await caches.open("transformers-cache");
+    for (const url of urls) await cache.put(url, new Response(""));
+  }, models);
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
   await expect(panel.getByText(/no longer through a server or an API.*Polish/)).toBeVisible();
@@ -540,6 +545,12 @@ test("settings from 0.9.0: voice moves to this computer, drafting stays", async 
     autoLabels: false,
   });
   expect(JSON.stringify(state)).not.toMatch(/voice-key|voice-server-key|voiceCloud|whisper-1/);
+  // Whisper's files are gone, the drafting model's aren't.
+  const kept = () =>
+    serviceWorker.evaluate(async () =>
+      (await (await caches.open("transformers-cache")).keys()).map((r) => r.url),
+    );
+  await expect.poll(kept).toEqual(models.slice(1));
 
   // Whisper on this computer: a new model to download.
   await panel.close();

@@ -180,7 +180,9 @@ export class SpeechEngine {
         if (resampler) push(resampler.end());
         x.tinyasr_file_finish(file);
         read();
-        return { text: text.replace(/\s+/g, " ").trim(), spoken: drop() >= SPOKEN_S };
+        // The Japanese model doesn't know that 。 ends a sentence, so TinyASR adds a full stop to it.
+        text = text.replace(/([。？！])\./g, "$1").replace(/\s+/g, " ");
+        return { text: text.trim(), spoken: drop() >= SPOKEN_S };
       },
       drop: () => void drop(),
     };
